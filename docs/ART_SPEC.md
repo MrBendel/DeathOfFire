@@ -56,7 +56,7 @@ The game is **2:1 isometric** (pixel-art isometric: lines step 2 across, 1 down)
 
 | Name | Size | Notes |
 |---|---|---|
-| `arena` | 256×256, 16 colours | **2:1 isometric** room. Butano centres the map, so screen pixel (x, y) is map pixel (x+8, y+48). The floor is a diamond: world square |wx|, |wy| ≤ 56 drawn at screen (wx − wy, (wx + wy)/2 + 8) from screen centre, i.e. 224×112 px, with 32×16 px floor tiles. Back walls rise 24 px from the two top edges; the front edges drop to a cliff and lava. Repeated 8×8 tiles are free, unique ones cost VRAM. |
+| `arena` | 256×256, 16 colours | **2:1 isometric** room. Butano centres the map, so screen pixel (x, y) is map pixel (x+8, y+48). The floor is a diamond: world square with wx and wy each in −56…56 drawn at screen (wx − wy, (wx + wy)/2 + 8) from screen centre, i.e. 224×112 px, with 32×16 px floor tiles. Back walls rise 24 px from the two top edges; the front edges drop to a cliff and lava. Repeated 8×8 tiles are free, unique ones cost VRAM. |
 
 ## Sound effects
 
