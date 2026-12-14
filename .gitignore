@@ -1,0 +1,10 @@
+# Extracted reference archive: never committed, never pushed
+/assets/
+
+# Build output
+/build/
+/gen/
+*.gba
+*.elf
+*.sav
+__pycache__/

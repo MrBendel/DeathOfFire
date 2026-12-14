@@ -1,0 +1,6 @@
+[submodule "butano"]
+	path = butano
+	url = https://github.com/GValiente/butano.git
+[submodule "art"]
+	path = art
+	url = https://github.com/MrBendel/DeathOfFire-art.git

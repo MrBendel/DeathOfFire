@@ -1,0 +1,66 @@
+# Death of Fire — Art Spec
+
+Everything the game currently draws, with the exact size, frame order and colour
+budget a replacement needs. Each entry has an original procedural stand-in in
+`graphics/` (made by `scripts/make_standins.py`) so the game always builds.
+
+To replace one, draw your sheet, run `scripts/convert_sheet.py` (or export a
+4bpp BMP yourself) into `art/graphics/` with the **same name and frame order**,
+and rebuild. Files in `art/` override stand-ins; nothing else changes.
+
+![stand-ins](standins_preview.png)
+
+## Hardware rules (GBA)
+
+- **Sprite sizes are fixed:** 8×8, 16×16, 32×32, 64×64, 16×8, 32×8, 32×16,
+  64×32, 8×16, 8×32, 16×32, 32×64. Bigger things are built from several sprites.
+- **16 colours per sprite** (4bpp), and the first colour is transparent. A
+  sheet's frames all share one palette.
+- **16 sprite palettes total** on screen, and **128 sprites**. Keep palettes
+  shared where you can (the stand-ins all use one).
+- **Screen is 240×160.** At that size the hero's body is ~16×24 px; leave the
+  rest of the 32×32 frame for the weapon, flame and squash/stretch.
+- Sheets are **one column of frames, top to bottom**.
+- Draw **5 facings** (S, SE, E, NE, N). West-facing frames are mirrored in code.
+- Rotating effects (the slash) are drawn **pointing east**; the game rotates them.
+
+## Sprites
+
+| Name | Frame | Frames | Order |
+|---|---|---|---|
+| `hero` | 32×32 | 28 | For each facing S, SE, E, NE, N: idle, walk 1–4 (frames 0–24). 25: hit flash (solid light silhouette). 26: burning out. 27: ash pile. Feet on row 29. |
+| `slash` | 32×32 | 4 | Swing arc pointing east: start, full, trailing, fading. |
+| `imp` (Cinder Imp, fodder) | 16×16 | 3 | Hop 1, hop 2, hit flash. |
+| `wraith` (Ash Wraith, caster) | 32×32 | 4 | Float 1, float 2, casting, hit flash. |
+| `warden` (Cinder Warden, boss) | 64×64 | 5 | Idle 1, idle 2, wind-up (sword raised), slam, hit flash. |
+| `fireball` | 8×8 | 2 | Flicker 1, 2. |
+| `ember` (currency pickup) | 8×8 | 2 | Glint 1, 2. Also used for the boss health bar. |
+| `heart` | 8×8 | 2 | Full, empty. |
+| `portal` (exit gate) | 32×32 | 2 | Flame loop 1, 2. |
+| `boons` | 16×16 | 6 | Kindled Blade (+damage), Quickstep (speed), Hearthstone (+max HP), Tailwind (dash), Wide Arc (slash size), Second Wind (heal). |
+| `shadow` | 16×8 | 1 | Ground shadow under the hero. |
+
+## Backgrounds
+
+| Name | Size | Notes |
+|---|---|---|
+| `arena` | 256×256, 16 colours | Butano centres it, so screen pixel (x, y) is map pixel (x+8, y+48). Screen rows 0–23 are the back wall (HUD sits on it), 24–151 the floor, 152–159 the lava trench; columns 0–5 and 234–239 are side walls. Repeated 8×8 tiles are free, unique ones cost VRAM. |
+
+## Sound effects
+
+8- or 16-bit mono WAV, short. Names: `sfx_slash`, `sfx_hit`, `sfx_dash`,
+`sfx_hurt`, `sfx_ember`, `sfx_boom`, `sfx_select`. Put replacements in
+`art/audio/`. Music isn't in yet; it will be `.xm`/`.mod`/`.s3m`/`.it` tracker modules.
+
+## What we'll want next (from the reference study)
+
+The reference archive shows what a full cast of this genre needs, so plan for:
+
+- **Hero, per facing:** idle, walk (4–6), dash, 3-hit attack combo, special
+  cast, hurt, death. Plus a transformed "NG+" form with the same set.
+- **Slash/smear trails** as separate effect sheets (one per weapon).
+- **Enemies:** ~4–6 types per biome, each with move, attack wind-up, attack,
+  hurt/flash, death; palette swaps for elite variants (same pixels, new palette).
+- **Bosses:** one per biome, 64×64 or built from several sprites, 4–8 poses.
+- **Per biome:** arena tiles, wall, hazard (lava/spikes), door/portal.
+- **UI:** font, boon icons, currency icons, portraits for boon-givers.

@@ -1,0 +1,35 @@
+// Death of Fire: a Hades-style action roguelite for the Game Boy Advance.
+
+#include "bn_core.h"
+#include "bn_colors.h"
+#include "bn_bg_palettes.h"
+
+#include "dof_scenes.h"
+
+int main()
+{
+    bn::core::init();
+    bn::bg_palettes::set_transparent_color(bn::color(1, 0, 1));
+
+    dof::save_data save = dof::load_save();
+    dof::scene next = dof::scene::title;
+
+    while(true)
+    {
+        switch(next)
+        {
+        case dof::scene::title:
+            next = dof::title_scene(save);
+            break;
+
+        case dof::scene::hearth:
+            next = dof::hearth_scene(save);
+            break;
+
+        default:
+            dof::result_scene(save, dof::run_scene(save));
+            next = dof::scene::title;
+            break;
+        }
+    }
+}

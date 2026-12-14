@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Build the folders Butano actually imports: gen/graphics and gen/audio.
+
+Starts from the committed stand-ins (graphics/, audio/) and overlays anything
+with the same file name from the private art repo checkout (art/graphics,
+art/audio) when it is present. Files only change when their bytes differ, so
+make doesn't rebuild everything each time. Run automatically by the Makefile.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import shutil
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def sync(kind: str) -> list[str]:
+    layers = [ROOT / kind, ROOT / "art" / kind]
+    out = ROOT / "gen" / kind
+    out.mkdir(parents=True, exist_ok=True)
+    chosen: dict[str, pathlib.Path] = {}
+    overridden = []
+    for layer in layers:
+        if not layer.is_dir():
+            continue
+        for f in sorted(layer.iterdir()):
+            if f.is_file() and not f.name.startswith("."):
+                if f.name in chosen and layer != layers[0]:
+                    overridden.append(f.name)
+                chosen[f.name] = f
+    for name, src in chosen.items():
+        dst = out / name
+        if not dst.exists() or dst.read_bytes() != src.read_bytes():
+            shutil.copy2(src, dst)
+    for stale in out.iterdir():
+        if stale.name not in chosen:
+            stale.unlink()
+    return overridden
+
+
+if __name__ == "__main__":
+    replaced = sync("graphics") + sync("audio")
+    if replaced:
+        print("art overrides: " + ", ".join(sorted(set(replaced))))
