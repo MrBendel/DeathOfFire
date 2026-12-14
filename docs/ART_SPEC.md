@@ -10,6 +10,18 @@ and rebuild. Files in `art/` override stand-ins; nothing else changes.
 
 ![stand-ins](standins_preview.png)
 
+## Perspective
+
+The game is **2:1 isometric** (pixel-art isometric: lines step 2 across, 1 down).
+- Floor tiles are 32×16 diamonds; walls and floor edges follow 2:1 lines.
+- Characters are drawn from a slightly-above front view, facing S, SE, E, NE, N.
+  On the d-pad, diagonals walk along the grid lines and straight presses walk across them.
+- Each sprite stands on a ground point: keep feet on the same row in every frame
+  (hero row 29 of 32, imp row 14 of 16, Warden row 61 of 64). Wraiths float.
+- Shadows are separate sprites, so don't draw them into character frames.
+
+![isometric mock-up](iso_mock.png)
+
 ## Hardware rules (GBA)
 
 - **Sprite sizes are fixed:** 8×8, 16×16, 32×32, 64×64, 16×8, 32×8, 32×16,
@@ -44,7 +56,7 @@ and rebuild. Files in `art/` override stand-ins; nothing else changes.
 
 | Name | Size | Notes |
 |---|---|---|
-| `arena` | 256×256, 16 colours | Butano centres it, so screen pixel (x, y) is map pixel (x+8, y+48). Screen rows 0–23 are the back wall (HUD sits on it), 24–151 the floor, 152–159 the lava trench; columns 0–5 and 234–239 are side walls. Repeated 8×8 tiles are free, unique ones cost VRAM. |
+| `arena` | 256×256, 16 colours | **2:1 isometric** room. Butano centres the map, so screen pixel (x, y) is map pixel (x+8, y+48). The floor is a diamond: world square |wx|, |wy| ≤ 56 drawn at screen (wx − wy, (wx + wy)/2 + 8) from screen centre, i.e. 224×112 px, with 32×16 px floor tiles. Back walls rise 24 px from the two top edges; the front edges drop to a cliff and lava. Repeated 8×8 tiles are free, unique ones cost VRAM. |
 
 ## Sound effects
 

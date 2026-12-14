@@ -1,6 +1,6 @@
 # Death of Fire
 
-A Hades / Death Must Die-style action roguelite for the **Game Boy Advance**,
+A Hades / Diablo-style **isometric** action roguelite for the **Game Boy Advance**,
 built with [Butano](https://github.com/GValiente/butano).
 
 Descend through burning rooms, pick a boon after each one, and face the Cinder
