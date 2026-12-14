@@ -155,9 +155,17 @@ def draw_flame(c: Canvas, cx: float, top: float, phase: int, size: float = 1.0) 
     c.set(cx, top + 5 * size, HOT)
 
 
-def hero_frame(direction: str, phase: int, walking: bool) -> Canvas:
+TRAIL = {"s": (0, -1), "se": (-1, -1), "e": (-1, 0), "ne": (-1, 1), "n": (0, 1)}
+
+
+def hero_frame(direction: str, phase: int, walking: bool, dash: bool = False) -> Canvas:
     c = Canvas(32, 32)
     ll, rl, bob = WALK[phase] if walking else (0, 0, 0)
+    if dash:
+        ll, rl, bob = -2, 1, 1  # long stride, crouched
+        tx, ty = TRAIL[direction]
+        # cloak flaring out behind the direction of travel
+        c.poly([(9, 24), (22, 24), (16 + tx * 12, 25 + ty * 6)], CLK_D)
     # legs
     c.rect(12, 24 + ll, 14, 28 + ll, CLK_D)
     c.rect(17, 24 + rl, 19, 28 + rl, CLK_D)
@@ -202,6 +210,11 @@ def hero_frame(direction: str, phase: int, walking: bool) -> Canvas:
     else:
         c.line(16, 6 + by, 16, 14 + by, CLK_D)  # hood seam from behind
     draw_flame(c, 16, 0 + by, phase, 0.8)
+    if dash:
+        tx, ty = TRAIL[direction]
+        for i in range(1, 7):  # flame streaming back
+            c.set(16 + tx * i * 1.5, 3 + by + ty * i, EMB_L if i < 3 else EMB)
+            c.set(16 + tx * i * 1.5 + (ty != 0), 3 + by + ty * i + (tx != 0), EMB if i < 4 else EMB_D)
     c.outline()
     return c
 
@@ -224,6 +237,7 @@ def hero_frames() -> list[Canvas]:
     draw_flame(g, 16, 18, 1, 0.8)
     g.outline()
     frames.append(g)
+    frames += [hero_frame(d, 1, True, dash=True) for d in DIRS]  # 28-32: dash pose per facing
     return frames
 
 
@@ -275,6 +289,32 @@ def heart(c: Canvas, f: int) -> None:
     c.poly(pts, EMB if f == 0 else ASH_D)
     if f == 0:
         c.set(2, 2, EMB_L), c.set(1, 2, HOT)
+
+
+def dust_frames() -> list[Canvas]:
+    """16x16 puff kicked up by a dash: billows out and thins away."""
+    out = []
+    for f in range(4):
+        c = Canvas(16, 16)
+        r = 2.5 + f * 1.4
+        for i, (ox, oy) in enumerate(((-3, 1), (3, 1), (0, -1))):
+            if f == 3 and i == 2:
+                continue
+            c.ellipse(7.5 + ox * (1 + f * 0.3), 9 + oy - f * 0.6, r * (0.8 if i == 2 else 0.6), r * 0.5,
+                      BONE if f < 2 else ASH)
+        if f >= 2:  # thin out with a dither
+            for y in range(16):
+                for x in range(16):
+                    if (x + y) % 2 == 0 or (f == 3 and (x // 2 + y) % 2 == 0):
+                        c.px[y * 16 + x] = T
+        out.append(c)
+    return out
+
+
+def pip(c: Canvas, f: int) -> None:
+    c.poly([(3.5, 0.5), (6.5, 3.5), (3.5, 6.5), (0.5, 3.5)], HOT if f == 0 else ASH_D)
+    if f == 0:
+        c.set(3, 3, EMB_L)
 
 
 def shadow(c: Canvas, f: int) -> None:
@@ -411,7 +451,7 @@ def boon_icon(kind: int) -> Canvas:
 
 
 # ------------------------------------------------------------- background ---
-def arena_bg() -> None:
+def arena_bg(name: str = "arena", lab: bool = False) -> None:
     """256x256 isometric (2:1) arena. Butano centres the map, so screen pixel
     (x, y) is map pixel (x+8, y+48). The floor is the diamond of world squares
     |wx|, |wy| <= ARENA_R projected with sx = wx - wy, sy = (wx + wy) / 2 + 8
@@ -432,7 +472,7 @@ def arena_bg() -> None:
                 # floor
                 tx, ty = math.floor(wx / TILE), math.floor(wy / TILE)
                 if (tx, ty) not in shades:
-                    shades[(tx, ty)] = rng.choice((6, 7, 7, 8))
+                    shades[(tx, ty)] = (7 if (tx + ty) % 2 else 6) if lab else rng.choice((6, 7, 7, 8))
                 fx, fy = wx - tx * TILE, wy - ty * TILE
                 if fx < 1.0 or fy < 1.0:
                     c = 5
@@ -440,7 +480,9 @@ def arena_bg() -> None:
                     c = min(shades[(tx, ty)] + 1, 8)
                 else:
                     c = shades[(tx, ty)]
-                if (tx, ty) in cracks and abs(fy - 8 - (fx - 8) * 0.3) < 0.8 and 3 < fx < 13:
+                if lab and (tx, ty) == (0, 0) or lab and (tx, ty) == (-1, -1):
+                    c = 8 if c != 5 else 5  # centre marker
+                if not lab and (tx, ty) in cracks and abs(fy - 8 - (fx - 8) * 0.3) < 0.8 and 3 < fx < 13:
                     c = 9 if int(fx) % 3 else 12
             else:
                 # back walls: the pixel sits h pixels above a back edge
@@ -487,8 +529,8 @@ def arena_bg() -> None:
             for x in range(-w, w + 1):
                 px[int(base_dy + 88 + 48 + y) * W + (bx + 128 + x)] = 15 if abs(x) < w // 2 + 1 and y > -11 else 11
 
-    write_bmp4(GFX / "arena.bmp", W, W, px, BG_PAL)
-    (GFX / "arena.json").write_text('{\n    "type": "regular_bg",\n    "bpp_mode": "bpp_4_manual"\n}\n')
+    write_bmp4(GFX / f"{name}.bmp", W, W, px, BG_PAL)
+    (GFX / f"{name}.json").write_text('{\n    "type": "regular_bg",\n    "bpp_mode": "bpp_4_manual"\n}\n')
 
 
 # ------------------------------------------------------------------- audio --
@@ -563,11 +605,14 @@ def main() -> None:
     sheets["heart"] = save_sprite("heart", small(heart, 2))
     sheets["portal"] = save_sprite("portal", [portal_frame(0), portal_frame(1)])
     sheets["boons"] = save_sprite("boons", [boon_icon(k) for k in range(6)])
+    sheets["dust"] = save_sprite("dust", dust_frames())
+    sheets["pip"] = save_sprite("pip", small(pip, 2))
     sh = [Canvas(16, 8)]
     sh[0].ellipse(7.5, 3.5, 6.5, 2.5, ASH_D)
     write_bmp4(GFX / "shadow.bmp", 16, 8, sh[0].px, SPRITE_PAL)
     (GFX / "shadow.json").write_text('{\n    "type": "sprite",\n    "width": 16,\n    "height": 8,\n    "bpp_mode": "bpp_4"\n}\n')
     arena_bg()
+    arena_bg("lab", lab=True)
     sfx()
     preview(sheets)
     print(f"wrote stand-ins to {GFX.relative_to(ROOT)}/ and {AUDIO.relative_to(ROOT)}/")

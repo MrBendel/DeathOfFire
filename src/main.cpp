@@ -26,6 +26,10 @@ int main()
             next = dof::hearth_scene(save);
             break;
 
+        case dof::scene::lab:
+            next = dof::lab_scene();
+            break;
+
         default:
             dof::result_scene(save, dof::run_scene(save));
             next = dof::scene::title;

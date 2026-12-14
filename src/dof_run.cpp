@@ -22,7 +22,6 @@
 #include "bn_sprite_text_generator.h"
 
 #include "bn_regular_bg_items_arena.h"
-#include "bn_sprite_items_hero.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_slash.h"
 #include "bn_sprite_items_imp.h"
@@ -37,23 +36,16 @@
 
 #include "common_variable_8x16_sprite_font.h"
 
+#include "dof_iso.h"
+#include "dof_motor.h"
+#include "dof_avatar.h"
+
 namespace dof
 {
 
 namespace
 {
-    // Half size of the floor square in world units (matches scripts/make_standins.py).
-    constexpr int arena_r = 56;
-
-    // Screen y of the diamond centre, relative to the screen centre.
-    constexpr int arena_screen_y = 8;
-
-    // Hero sheet: 5 directions x (idle + 4 walk), then flash and burn-out frames.
-    constexpr int hero_flash_frame = 25;
-    constexpr int hero_burn_frame = 26;
-
     // How far above its ground point each sprite's centre is drawn.
-    constexpr int hero_lift = 13;
     constexpr int imp_lift = 6;
     constexpr int wraith_lift = 16;
     constexpr int warden_lift = 29;
@@ -118,33 +110,6 @@ namespace
 
     constexpr int boons_count = 6;
 
-    // D-pad direction (screen) -> world direction. Diagonals run along the
-    // isometric grid lines, like walls; straight presses run across them.
-    struct dpad_dir
-    {
-        bn::fixed wx;
-        bn::fixed wy;
-        int slash_angle;  // screen angle of that direction, counter-clockwise from east
-    };
-
-    // Indexed [dy + 1][dx + 1].
-    constexpr dpad_dir dpad_dirs[3][3] = {
-        { { -1, 0, 153 }, { -0.7071, -0.7071, 90 }, { 0, -1, 27 } },
-        { { -0.7071, 0.7071, 180 }, { 0, 0, 0 }, { 0.7071, -0.7071, 0 } },
-        { { 0, 1, 207 }, { 0.7071, 0.7071, 270 }, { 1, 0, 333 } },
-    };
-
-    bn::fixed_point project(const bn::fixed_point& world, int lift = 0)
-    {
-        return bn::fixed_point(world.x() - world.y(), (world.x() + world.y()) / 2 + arena_screen_y - lift);
-    }
-
-    int depth_z(const bn::fixed_point& world)
-    {
-        // Nearer the viewer (bigger wx + wy) draws on top: lower z order.
-        return -((world.x() + world.y()).round_integer() / 4);
-    }
-
     bn::fixed dist2(const bn::fixed_point& a, const bn::fixed_point& b)
     {
         bn::fixed dx = a.x() - b.x();
@@ -196,8 +161,7 @@ namespace
             _save(save),
             _camera(bn::camera_ptr::create(0, 0)),
             _bg(bn::regular_bg_items::arena.create_bg(0, 0)),
-            _hero(bn::sprite_items::hero.create_sprite(0, 40)),
-            _hero_shadow(bn::sprite_items::shadow.create_sprite(0, 52)),
+            _avatar(_camera),
             _text(common::variable_8x16_sprite_font)
         {
             for(int i = 0; i < save.runs * 3 + save.heat; ++i)
@@ -208,12 +172,10 @@ namespace
             _max_hp = 3 + save.up_hp;
             _hp = _max_hp;
             _damage = 1 + save.up_damage;
-            _dash_cooldown = 42 - save.up_dash * 7;
+            _tuning = tuning();  // whatever the Movement Lab is set to
+            _tuning.recharge_frames = bn::max(_tuning.recharge_frames - save.up_dash * 5, 6);
 
             _bg.set_camera(_camera);
-            _hero.set_camera(_camera);
-            _hero_shadow.set_camera(_camera);
-            _hero_shadow.set_z_order(1000);
         }
 
         run_result play()
@@ -241,33 +203,27 @@ namespace
         bn::random _rng;
         bn::camera_ptr _camera;
         bn::regular_bg_ptr _bg;
-        bn::sprite_ptr _hero;
-        bn::sprite_ptr _hero_shadow;
+        hero_motor _motor;
+        hero_avatar _avatar;
+        motor_tuning _tuning;
         bn::optional<bn::sprite_ptr> _slash;
         bn::optional<bn::sprite_ptr> _portal;
         bn::sprite_text_generator _text;
         bn::vector<enemy, 16> _enemies;
-        bn::vector<projectile, 28> _projectiles;
-        bn::vector<pickup, 20> _pickups;
+        bn::vector<projectile, 24> _projectiles;
+        bn::vector<pickup, 16> _pickups;
         bn::vector<bn::sprite_ptr, 12> _hearts;
         bn::vector<bn::sprite_ptr, 8> _ember_hud;
         bn::vector<bn::sprite_ptr, 12> _boss_bar;
         bn::vector<bn::sprite_ptr, 24> _banner;
 
         // hero state (world coordinates)
-        bn::fixed_point _pos;
-        int _face_x = 0;   // last d-pad direction, screen space
-        int _face_y = -1;
+        bn::fixed_point _pos;  // copy of _motor.pos(), updated every frame
         int _max_hp = 3;
         int _hp = 3;
         int _damage = 1;
-        bn::fixed _speed = 1.1;
-        int _dash_cooldown = 42;
         bn::fixed _slash_scale = 1;
         int _walk_tick = 0;
-        int _dash_timer = 0;
-        int _dash_cd = 0;
-        bn::fixed_point _dash_vel;
         int _attack_cd = 0;
         int _swing_timer = 0;
         int _swing_id = 0;
@@ -279,7 +235,7 @@ namespace
 
         bn::fixed_point facing_world() const
         {
-            const dpad_dir& d = dpad_dirs[_face_y + 1][_face_x + 1];
+            const dpad_dir& d = dpad(_motor.face_x(), _motor.face_y());
             return bn::fixed_point(d.wx, d.wy);
         }
 
@@ -309,8 +265,8 @@ namespace
         {
             bool boss_room = room == rooms_per_run;
             _pos = bn::fixed_point(arena_r - 14, arena_r - 14);
-            _face_x = 0;
-            _face_y = -1;
+            _motor.reset(_pos, 0, -1);
+            _avatar.clear_effects();
             _portal.reset();
             _projectiles.clear();
             _pickups.clear();
@@ -318,7 +274,7 @@ namespace
             _boss_bar.clear();
             _boss_bucket = -1;
             refresh_hud();
-            update_hero_sprite(false);
+            _avatar.update(_motor, _tuning.dash_charges);
 
             int waves = boss_room ? 1 : room < 3 ? 2 : 3;
             int wave = 0;
@@ -510,13 +466,13 @@ namespace
         {
             bn::sound_items::sfx_boom.play(0.6);
             _slash.reset();
-            _hero.set_horizontal_flip(false);
 
             for(int i = 0; i < 90; ++i)
             {
-                int frame = i < 30 ? ((i / 4) % 2 ? 0 : hero_flash_frame) : i < 55 ? hero_burn_frame : hero_burn_frame + 1;
-                _hero.set_visible(true);
-                _hero.set_tiles(bn::sprite_items::hero.tiles_item(), frame);
+                int frame = i < 30 ? ((i / 4) % 2 ? 0 : hero_avatar::flash_frame) :
+                                     i < 55 ? hero_avatar::burn_frame : hero_avatar::burn_frame + 1;
+                _avatar.set_forced_frame(frame);
+                _avatar.update(_motor, _tuning.dash_charges);
                 update_camera();
                 bn::core::update();
             }
@@ -612,7 +568,7 @@ namespace
                 break;
 
             case 1:
-                _speed += bn::fixed(0.18);
+                _tuning.run_speed_x100 += 18;
                 break;
 
             case 2:
@@ -625,7 +581,7 @@ namespace
                 break;
 
             case 3:
-                _dash_cooldown = bn::max(_dash_cooldown * 3 / 4, 12);
+                _tuning.recharge_frames = bn::max(_tuning.recharge_frames * 3 / 4, 6);
                 break;
 
             case 4:
@@ -642,35 +598,21 @@ namespace
 
         void update_hero()
         {
-            int dx = int(bn::keypad::right_held()) - int(bn::keypad::left_held());
-            int dy = int(bn::keypad::down_held()) - int(bn::keypad::up_held());
-            bool walking = false;
+            motor_input input;
 
-            if(_hp > 0 && _dash_timer > 0)
+            if(_hp > 0)
             {
-                --_dash_timer;
-                _pos += _dash_vel;
-                walking = true;
-            }
-            else if(_hp > 0 && (dx != 0 || dy != 0))
-            {
-                _face_x = dx;
-                _face_y = dy;
-                bn::fixed_point dir = facing_world();
-                _pos += bn::fixed_point(dir.x() * _speed, dir.y() * _speed);
-                walking = true;
+                input.dx = int(bn::keypad::right_held()) - int(bn::keypad::left_held());
+                input.dy = int(bn::keypad::down_held()) - int(bn::keypad::up_held());
+                input.dash_pressed = bn::keypad::b_pressed();
             }
 
-            _pos = clamp_to_arena(_pos, 4);
+            _motor.update(input, _tuning);
+            _pos = _motor.pos();
 
-            if(_hp > 0 && bn::keypad::b_pressed() && _dash_cd == 0)
+            if(_motor.dash_started())
             {
-                bn::fixed_point dir = facing_world();
-                _dash_vel = bn::fixed_point(dir.x() * 3, dir.y() * 3);
-                _dash_timer = 9;
-                _dash_cd = _dash_cooldown;
-                _invuln = bn::max(_invuln, 12);
-                bn::sound_items::sfx_dash.play(0.5);
+                bn::sound_items::sfx_dash.play(_motor.chained() ? 0.6 : 0.45, _motor.chained() ? 1.25 : 1, 0);
             }
 
             if(_hp > 0 && bn::keypad::a_pressed() && _attack_cd == 0)
@@ -679,11 +621,6 @@ namespace
                 _attack_cd = 16;
                 ++_swing_id;
                 bn::sound_items::sfx_slash.play(0.6);
-            }
-
-            if(_dash_cd > 0)
-            {
-                --_dash_cd;
             }
 
             if(_attack_cd > 0)
@@ -701,32 +638,10 @@ namespace
                 --_hit_flash;
             }
 
-            if(walking)
-            {
-                ++_walk_tick;
-            }
-
-            update_hero_sprite(walking);
+            ++_walk_tick;
+            bool blink = _invuln > 0 && ! _motor.dashing() && (_invuln / 3) % 2;
+            _avatar.update(_motor, _tuning.dash_charges, _hit_flash > 0, blink);
             update_slash();
-        }
-
-        void update_hero_sprite(bool walking)
-        {
-            int ax = _face_x < 0 ? -_face_x : _face_x;
-            int dir = _face_y > 0 ? (ax ? 1 : 0) : _face_y < 0 ? (ax ? 3 : 4) : 2;
-            int frame = dir * 5 + (walking ? 1 + (_walk_tick / 6) % 4 : 0);
-
-            if(_hit_flash > 0)
-            {
-                frame = hero_flash_frame;
-            }
-
-            _hero.set_tiles(bn::sprite_items::hero.tiles_item(), frame);
-            _hero.set_horizontal_flip(_face_x < 0);
-            _hero.set_position(project(_pos, hero_lift));
-            _hero.set_z_order(depth_z(_pos));
-            _hero.set_visible(_invuln == 0 || _dash_timer > 0 || (_invuln / 3) % 2 == 0);
-            _hero_shadow.set_position(project(_pos));
         }
 
         void update_slash()
@@ -751,7 +666,7 @@ namespace
 
             _slash->set_position(project(centre, 8));
             _slash->set_tiles(bn::sprite_items::slash.tiles_item(), frame);
-            _slash->set_rotation_angle(dpad_dirs[_face_y + 1][_face_x + 1].slash_angle);
+            _slash->set_rotation_angle(dpad(_motor.face_x(), _motor.face_y()).screen_angle);
             _slash->set_scale(_slash_scale);
             _slash->set_z_order(depth_z(centre) - 1);
 
@@ -790,7 +705,7 @@ namespace
 
         void hurt_hero()
         {
-            if(_invuln > 0 || _hp <= 0)
+            if(_invuln > 0 || _motor.invulnerable() || _hp <= 0)
             {
                 return;
             }
@@ -1070,7 +985,7 @@ namespace
                 if(_hp > 0 && dist2(it->pos, _pos) < 6 * 6)
                 {
                     hurt_hero();
-                    out = _invuln > 0 && _dash_timer == 0;
+                    out = ! _motor.invulnerable();
                 }
 
                 if(out || it->life <= 0)

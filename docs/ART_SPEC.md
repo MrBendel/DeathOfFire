@@ -40,7 +40,7 @@ The game is **2:1 isometric** (pixel-art isometric: lines step 2 across, 1 down)
 
 | Name | Frame | Frames | Order |
 |---|---|---|---|
-| `hero` | 32×32 | 28 | For each facing S, SE, E, NE, N: idle, walk 1–4 (frames 0–24). 25: hit flash (solid light silhouette). 26: burning out. 27: ash pile. Feet on row 29. |
+| `hero` | 32×32 | 33 | For each facing S, SE, E, NE, N: idle, walk 1–4 (frames 0–24). 25: hit flash (solid light silhouette). 26: burning out. 27: ash pile. 28–32: dash pose for S, SE, E, NE, N (long stride, leaning in, cloak and flame streaming back). Feet on row 29. The walk cycle advances by distance travelled, so 4 frames covers about 24 floor units. Dash afterimages are this sheet recoloured in code, so they need no art. |
 | `slash` | 32×32 | 4 | Swing arc pointing east: start, full, trailing, fading. |
 | `imp` (Cinder Imp, fodder) | 16×16 | 3 | Hop 1, hop 2, hit flash. |
 | `wraith` (Ash Wraith, caster) | 32×32 | 4 | Float 1, float 2, casting, hit flash. |
@@ -50,12 +50,15 @@ The game is **2:1 isometric** (pixel-art isometric: lines step 2 across, 1 down)
 | `heart` | 8×8 | 2 | Full, empty. |
 | `portal` (exit gate) | 32×32 | 2 | Flame loop 1, 2. |
 | `boons` | 16×16 | 6 | Kindled Blade (+damage), Quickstep (speed), Hearthstone (+max HP), Tailwind (dash), Wide Arc (slash size), Second Wind (heal). |
-| `shadow` | 16×8 | 1 | Ground shadow under the hero. |
+| `shadow` | 16×8 | 1 | Ground shadow under the hero and enemies. |
+| `dust` | 16×16 | 4 | Puff kicked up at the start of a dash: small, billowing, thinning, gone. Played over 12 frames. |
+| `pip` | 8×8 | 2 | Dash charge: ready, spent. Shown top-left. |
 
 ## Backgrounds
 
 | Name | Size | Notes |
 |---|---|---|
+| `lab` | 256×256, 16 colours | The Movement Lab floor: same shape as `arena`, plain checkerboard so speed and distance are easy to read. |
 | `arena` | 256×256, 16 colours | **2:1 isometric** room. Butano centres the map, so screen pixel (x, y) is map pixel (x+8, y+48). The floor is a diamond: world square with wx and wy each in −56…56 drawn at screen (wx − wy, (wx + wy)/2 + 8) from screen centre, i.e. 224×112 px, with 32×16 px floor tiles. Back walls rise 24 px from the two top edges; the front edges drop to a cliff and lava. Repeated 8×8 tiles are free, unique ones cost VRAM. |
 
 ## Sound effects

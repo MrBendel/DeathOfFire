@@ -65,8 +65,12 @@ scene title_scene(save_data& save)
     text.set_center_alignment();
     text_sprites lines;
     text.generate(0, -52, "DEATH OF FIRE", lines);
-    text.generate(0, 40, "START  descend", lines);
-    text.generate(0, 56, "SELECT  the Hearth", lines);
+
+    constexpr const char* items[] = { "Descend", "Movement Lab", "The Hearth" };
+    constexpr scene targets[] = { scene::run, scene::lab, scene::hearth };
+    static int selected = 1;
+    text_sprites menu;
+    bool dirty = true;
 
     text_sprites stats;
     bn::string<32> heat_line = number_line("Heat ", save.heat);
@@ -74,8 +78,8 @@ scene title_scene(save_data& save)
     heat_line += bn::to_string<8>(save.embers);
     text.generate(0, -34, heat_line, stats);
 
-    bn::sprite_ptr portal = bn::sprite_items::portal.create_sprite(0, -4);
-    bn::sprite_ptr hero = bn::sprite_items::hero.create_sprite(0, 16);
+    bn::sprite_ptr portal = bn::sprite_items::portal.create_sprite(0, -14);
+    bn::sprite_ptr hero = bn::sprite_items::hero.create_sprite(0, 4);
     hero.set_tiles(bn::sprite_items::hero.tiles_item(), 20);  // facing north, into the gate
 
     fade_from_black();
@@ -85,18 +89,32 @@ scene title_scene(save_data& save)
         portal.set_tiles(bn::sprite_items::portal.tiles_item(), (frame / 10) % 2);
         hero.set_tiles(bn::sprite_items::hero.tiles_item(), 20 + ((frame / 30) % 2));
 
+        if(dirty)
+        {
+            dirty = false;
+            menu.clear();
+
+            for(int i = 0; i < 3; ++i)
+            {
+                bn::string<24> item = i == selected ? "> " : "";
+                item += items[i];
+                item += i == selected ? " <" : "";
+                text.generate(0, 34 + i * 14, item, menu);
+            }
+        }
+
+        if(bn::keypad::up_pressed() || bn::keypad::down_pressed())
+        {
+            selected = (selected + (bn::keypad::up_pressed() ? 2 : 1)) % 3;
+            bn::sound_items::sfx_ember.play(0.3);
+            dirty = true;
+        }
+
         if(bn::keypad::start_pressed() || bn::keypad::a_pressed())
         {
             bn::sound_items::sfx_select.play(0.6);
             fade_to_black();
-            return scene::run;
-        }
-
-        if(bn::keypad::select_pressed())
-        {
-            bn::sound_items::sfx_select.play(0.6);
-            fade_to_black(8);
-            return scene::hearth;
+            return targets[selected];
         }
 
         bn::core::update();

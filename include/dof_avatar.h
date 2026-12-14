@@ -1,0 +1,71 @@
+#ifndef DOF_AVATAR_H
+#define DOF_AVATAR_H
+
+// How the hero looks while moving: sprite and animation, shadow, dash
+// afterimages, dust puffs, squash and stretch, and the dash-charge pips.
+
+#include "bn_vector.h"
+#include "bn_optional.h"
+#include "bn_camera_ptr.h"
+#include "bn_sprite_ptr.h"
+#include "bn_sprite_palette_ptr.h"
+
+#include "dof_motor.h"
+
+namespace dof
+{
+    class hero_avatar
+    {
+
+    public:
+        explicit hero_avatar(const bn::camera_ptr& camera);
+
+        // flash: draw the hit-flash frame. blink: hide this frame (hurt flicker).
+        void update(const hero_motor& motor, int max_charges, bool flash = false, bool blink = false);
+
+        // Override the frame (e.g. the death animation). -1 returns to normal.
+        void set_forced_frame(int frame)
+        {
+            _forced_frame = frame;
+        }
+
+        void clear_effects();
+
+        static constexpr int flash_frame = 25;
+        static constexpr int burn_frame = 26;
+        static constexpr int dash_frame = 28;
+
+    private:
+        struct ghost
+        {
+            bn::sprite_ptr sprite;
+            int life;
+        };
+
+        struct puff
+        {
+            bn::sprite_ptr sprite;
+            int life;
+        };
+
+        bn::camera_ptr _camera;
+        bn::sprite_ptr _sprite;
+        bn::sprite_ptr _shadow;
+        bn::sprite_palette_ptr _ghost_palette;
+        bn::vector<ghost, 6> _ghosts;
+        bn::vector<puff, 4> _puffs;
+        bn::vector<bn::sprite_ptr, 4> _pips;
+        bn::fixed _anim;
+        int _shown_charges = -1;
+        int _shown_max = -1;
+        int _squash = 0;
+        bool _squash_wide = true;
+        int _forced_frame = -1;
+        int _tick = 0;
+
+        void _spawn_puff(const bn::fixed_point& world, int lift);
+        void _update_pips(int charges, int max_charges);
+    };
+}
+
+#endif

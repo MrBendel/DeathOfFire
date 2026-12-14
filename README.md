@@ -13,9 +13,25 @@ Warden. Die and you keep your embers to spend at the Hearth. Win and the
 |---|---|
 | D-pad | Move (8 directions) |
 | A | Slash |
-| B | Dash (brief invulnerability) |
-| Start | Begin a descent |
-| Select | The Hearth (permanent upgrades) |
+| B | Dash (invulnerable while dashing). Press again mid-dash to chain a second one |
+| Start / A | Choose on the title menu: Descend, Movement Lab, The Hearth |
+
+## Movement Lab
+
+An empty room for tuning how the hero moves, before anything else is built
+on top. It uses the same movement code as the game, so whatever you set
+there also applies to the next descent.
+
+| Button | In the lab |
+|---|---|
+| D-pad / B | Run / dash (double dash: press B again mid-dash) |
+| Select | Tuning panel: up/down picks a value, left/right changes it, A resets it; `*` marks changed values |
+| L | Slow motion (one game step every 4 frames) |
+| R | Back to the centre |
+| Start | Back to the title |
+
+Values live in RAM only. When something feels right, note the numbers and
+they become the new defaults in `include/dof_motor.h`.
 
 ## Building (Windows)
 
