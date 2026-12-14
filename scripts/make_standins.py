@@ -40,7 +40,7 @@ BG_PAL = [
     (8, 4, 8), (24, 16, 20), (48, 36, 40), (80, 64, 64),
     (112, 92, 84), (36, 32, 40), (60, 54, 62), (78, 72, 80),
     (96, 90, 96), (112, 36, 24), (200, 72, 24), (248, 160, 48),
-    (64, 26, 22), (140, 132, 136), (28, 24, 30), (248, 232, 176),
+    (64, 26, 22), (44, 38, 46), (28, 24, 30), (248, 232, 176),
 ]
 
 
@@ -412,71 +412,81 @@ def boon_icon(kind: int) -> Canvas:
 
 # ------------------------------------------------------------- background ---
 def arena_bg() -> None:
-    """256x256 map; with Butano centring it, screen pixel (x, y) is map (x+8, y+48)."""
-    W = 256
+    """256x256 isometric (2:1) arena. Butano centres the map, so screen pixel
+    (x, y) is map pixel (x+8, y+48). The floor is the diamond of world squares
+    |wx|, |wy| <= ARENA_R projected with sx = wx - wy, sy = (wx + wy) / 2 + 8
+    (relative to screen centre); walls rise from the two back edges."""
+    W, R, TILE, WALL_H, CLIFF_H = 256, 56, 16, 24, 10
     px = [0] * (W * W)
     rng = random.Random(7)
+    cracks = {(rng.randint(-4, 3), rng.randint(-4, 3)) for _ in range(9)}
+    shades = {}
 
-    def put(x, y, c):
-        if 0 <= x < W and 0 <= y < W:
-            px[y * W + x] = c
-
-    def scr(x, y, c):
-        put(x + 8, y + 48, c)
-
-    # whole map: dark masonry
-    for y in range(W):
-        for x in range(W):
-            px[y * W + x] = 1 if (x // 8 + y // 8) % 2 else 14
-    # back wall (screen y 0..23): bricks
-    for y in range(0, 24):
-        for x in range(240):
-            brick_row = y // 6
-            off = 6 if brick_row % 2 else 0
-            edge = (y % 6 == 5) or ((x + off) % 12 == 11)
-            c = 1 if edge else (4 if y % 6 == 0 else 3 if (x + off) % 12 < 3 else 2)
-            scr(x, y, c)
-    # wall base trim + braziers
-    for x in range(240):
-        scr(x, 22, 1), scr(x, 23, 12)
-    for bx in (40, 120, 200):
-        for y in range(8, 22):
-            for x in range(bx - 3, bx + 4):
-                scr(x, y, 1 if abs(x - bx) == 3 else 2)
-        for x in range(bx - 5, bx + 6):
-            scr(x, 8, 4), scr(x, 9, 3)
-        for y in range(2, 8):
-            w = (8 - y) // 2
-            for x in range(bx - w - 1, bx + w + 2):
-                scr(x, y, 11 if abs(x - bx) <= w // 2 else 10)
-    # floor (screen y 24..151): 16x16 flagstones with jittered shading
-    for ty in range(24, 152, 16):
-        for tx in range(0, 240, 16):
-            base = rng.choice((6, 7, 7, 8))
-            for y in range(ty, min(ty + 16, 152)):
-                for x in range(tx, tx + 16):
-                    lx, ly = x - tx, y - ty
-                    if lx == 15 or ly == 15:
-                        c = 5
-                    elif lx == 0 or ly == 0:
-                        c = min(base + 1, 8)
+    for my in range(W):
+        for mx in range(W):
+            dx = (mx - 8) - 120          # relative to screen centre
+            dy = (my - 48) - 80 - 8      # relative to the diamond centre
+            wx, wy = dx / 2 + dy, dy - dx / 2
+            c = 0
+            if abs(wx) <= R and abs(wy) <= R:
+                # floor
+                tx, ty = math.floor(wx / TILE), math.floor(wy / TILE)
+                if (tx, ty) not in shades:
+                    shades[(tx, ty)] = rng.choice((6, 7, 7, 8))
+                fx, fy = wx - tx * TILE, wy - ty * TILE
+                if fx < 1.0 or fy < 1.0:
+                    c = 5
+                elif fx < 2.0 or fy < 2.0:
+                    c = min(shades[(tx, ty)] + 1, 8)
+                else:
+                    c = shades[(tx, ty)]
+                if (tx, ty) in cracks and abs(fy - 8 - (fx - 8) * 0.3) < 0.8 and 3 < fx < 13:
+                    c = 9 if int(fx) % 3 else 12
+            else:
+                # back walls: the pixel sits h pixels above a back edge
+                if dx >= 0:
+                    h, along = (dx / 2 - R) - dy, dx          # NE edge (wy = -R)
+                    left_face = False
+                else:
+                    h, along = (-dx / 2 - R) - dy, -dx        # NW edge (wx = -R)
+                    left_face = True
+                if 0 <= h <= WALL_H and along <= 2 * R:
+                    row = int(h) // 6
+                    brick = (int(along) + (6 if row % 2 else 0)) % 12
+                    if h > WALL_H - 2:
+                        c = 4
+                    elif int(h) % 6 == 0 or brick == 0:
+                        c = 1
                     else:
-                        c = base
-                    scr(x, y, c)
-            # occasional ember crack
-            if rng.random() < 0.18:
-                x, y = tx + rng.randint(3, 11), ty + rng.randint(3, 11)
-                for _ in range(rng.randint(4, 8)):
-                    scr(x, y, 9 if rng.random() < 0.6 else 12)
-                    x += rng.choice((-1, 0, 1)); y += rng.choice((0, 1))
-                scr(x, y, 10)
-    # side walls + bottom lava trench
-    for y in range(24, 160):
-        for x in list(range(0, 6)) + list(range(234, 240)):
-            scr(x, y, 2 if x in (5, 234) else 1)
-    for y in range(152, 160):
-        for x in range(240):
-            scr(x, y, 11 if y == 153 and (x // 3) % 2 else 10 if y < 156 else 9)
+                        c = 3 if left_face else 2
+                    if abs(dx) < 1 and h <= WALL_H:
+                        c = 1  # back corner seam
+                else:
+                    # front cliffs and the lava below them
+                    if dx <= 0:
+                        depth = dy - (dx / 2 + R)               # below SW edge
+                    else:
+                        depth = dy - (-dx / 2 + R)              # below SE edge
+                    if abs(dx) <= 2 * R and 0 <= depth <= CLIFF_H:
+                        c = 13 if depth < CLIFF_H - 3 else 14
+                        if int(depth) % 4 == 0:
+                            c = 14
+                    elif abs(dx) <= 2 * R + 6 and depth > CLIFF_H:
+                        glow = depth - CLIFF_H
+                        c = 11 if glow < 2 and (mx // 3) % 2 else 10 if glow < 6 else 9 if glow < 14 else 0
+            px[my * W + mx] = c
+
+    # braziers on the back walls
+    for bx in (-60, 60):
+        base_dy = abs(bx) / 2 - R - 10
+        for y in range(-8, 0):
+            for x in range(-2, 3):
+                px[int(base_dy + 88 + 48 + y) * W + (bx + 120 + 8 + x)] = 1 if abs(x) == 2 else 2
+        for y in range(-14, -8):
+            w = (y + 15) // 2
+            for x in range(-w, w + 1):
+                px[int(base_dy + 88 + 48 + y) * W + (bx + 128 + x)] = 15 if abs(x) < w // 2 + 1 and y > -11 else 11
+
     write_bmp4(GFX / "arena.bmp", W, W, px, BG_PAL)
     (GFX / "arena.json").write_text('{\n    "type": "regular_bg",\n    "bpp_mode": "bpp_4_manual"\n}\n')
 

@@ -1,4 +1,8 @@
-// One descent: a string of arena rooms, a boon after each, and the Warden at the end.
+// One descent: a string of isometric arena rooms, a boon after each, and the Warden at the end.
+//
+// Everything lives in "world" floor coordinates: a square of side 2 * arena_r,
+// drawn as a 2:1 isometric diamond. Positions are ground points (feet); sprites
+// are drawn above them with project().
 
 #include "dof_scenes.h"
 
@@ -38,15 +42,24 @@ namespace dof
 
 namespace
 {
-    // Floor bounds for sprite centres (screen centre is 0, 0).
-    constexpr int arena_left = -106;
-    constexpr int arena_right = 106;
-    constexpr int arena_top = -52;
-    constexpr int arena_bottom = 58;
+    // Half size of the floor square in world units (matches scripts/make_standins.py).
+    constexpr int arena_r = 56;
+
+    // Screen y of the diamond centre, relative to the screen centre.
+    constexpr int arena_screen_y = 8;
 
     // Hero sheet: 5 directions x (idle + 4 walk), then flash and burn-out frames.
     constexpr int hero_flash_frame = 25;
     constexpr int hero_burn_frame = 26;
+
+    // How far above its ground point each sprite's centre is drawn.
+    constexpr int hero_lift = 13;
+    constexpr int imp_lift = 6;
+    constexpr int wraith_lift = 16;
+    constexpr int warden_lift = 29;
+    constexpr int fireball_lift = 8;
+
+    const bn::fixed_point portal_spot(-arena_r + 12, -arena_r + 12);
 
     enum class enemy_kind
     {
@@ -59,6 +72,7 @@ namespace
     {
         enemy_kind kind;
         bn::sprite_ptr sprite;
+        bn::sprite_ptr shadow;
         bn::fixed_point pos;
         bn::fixed_point knock;
         int hp;
@@ -104,6 +118,33 @@ namespace
 
     constexpr int boons_count = 6;
 
+    // D-pad direction (screen) -> world direction. Diagonals run along the
+    // isometric grid lines, like walls; straight presses run across them.
+    struct dpad_dir
+    {
+        bn::fixed wx;
+        bn::fixed wy;
+        int slash_angle;  // screen angle of that direction, counter-clockwise from east
+    };
+
+    // Indexed [dy + 1][dx + 1].
+    constexpr dpad_dir dpad_dirs[3][3] = {
+        { { -1, 0, 153 }, { -0.7071, -0.7071, 90 }, { 0, -1, 27 } },
+        { { -0.7071, 0.7071, 180 }, { 0, 0, 0 }, { 0.7071, -0.7071, 0 } },
+        { { 0, 1, 207 }, { 0.7071, 0.7071, 270 }, { 1, 0, 333 } },
+    };
+
+    bn::fixed_point project(const bn::fixed_point& world, int lift = 0)
+    {
+        return bn::fixed_point(world.x() - world.y(), (world.x() + world.y()) / 2 + arena_screen_y - lift);
+    }
+
+    int depth_z(const bn::fixed_point& world)
+    {
+        // Nearer the viewer (bigger wx + wy) draws on top: lower z order.
+        return -((world.x() + world.y()).round_integer() / 4);
+    }
+
     bn::fixed dist2(const bn::fixed_point& a, const bn::fixed_point& b)
     {
         bn::fixed dx = a.x() - b.x();
@@ -138,10 +179,12 @@ namespace
         return bn::fixed_point(bn::degrees_lut_cos(degrees) * speed, bn::degrees_lut_sin(degrees) * speed);
     }
 
-    bn::fixed_point clamp_to_arena(bn::fixed_point p)
+    bn::fixed_point clamp_to_arena(bn::fixed_point p, int margin)
     {
-        p.set_x(bn::clamp(p.x(), bn::fixed(arena_left), bn::fixed(arena_right)));
-        p.set_y(bn::clamp(p.y(), bn::fixed(arena_top), bn::fixed(arena_bottom)));
+        bn::fixed lo = -arena_r + margin;
+        bn::fixed hi = arena_r - margin;
+        p.set_x(bn::clamp(p.x(), lo, hi));
+        p.set_y(bn::clamp(p.y(), lo, hi));
         return p;
     }
 
@@ -171,7 +214,6 @@ namespace
             _hero.set_camera(_camera);
             _hero_shadow.set_camera(_camera);
             _hero_shadow.set_z_order(1000);
-            _hero_shadow.set_bg_priority(3);
         }
 
         run_result play()
@@ -204,22 +246,22 @@ namespace
         bn::optional<bn::sprite_ptr> _slash;
         bn::optional<bn::sprite_ptr> _portal;
         bn::sprite_text_generator _text;
-        bn::vector<enemy, 20> _enemies;
-        bn::vector<projectile, 32> _projectiles;
-        bn::vector<pickup, 24> _pickups;
+        bn::vector<enemy, 16> _enemies;
+        bn::vector<projectile, 28> _projectiles;
+        bn::vector<pickup, 20> _pickups;
         bn::vector<bn::sprite_ptr, 12> _hearts;
         bn::vector<bn::sprite_ptr, 8> _ember_hud;
         bn::vector<bn::sprite_ptr, 12> _boss_bar;
         bn::vector<bn::sprite_ptr, 24> _banner;
 
-        // hero state
-        bn::fixed_point _pos = bn::fixed_point(0, 40);
-        int _face_x = 0;
+        // hero state (world coordinates)
+        bn::fixed_point _pos;
+        int _face_x = 0;   // last d-pad direction, screen space
         int _face_y = -1;
         int _max_hp = 3;
         int _hp = 3;
         int _damage = 1;
-        bn::fixed _speed = 1.25;
+        bn::fixed _speed = 1.1;
         int _dash_cooldown = 42;
         bn::fixed _slash_scale = 1;
         int _walk_tick = 0;
@@ -234,17 +276,11 @@ namespace
         int _shake = 0;
         int _run_embers = 0;
         int _boss_bucket = -1;
-        bool _boss_dead = false;
 
-        bn::fixed_point body() const
+        bn::fixed_point facing_world() const
         {
-            return bn::fixed_point(_pos.x(), _pos.y() + 6);
-        }
-
-        bn::fixed_point facing_unit() const
-        {
-            bn::fixed k = (_face_x != 0 && _face_y != 0) ? bn::fixed(0.7071) : bn::fixed(1);
-            return bn::fixed_point(_face_x * k, _face_y * k);
+            const dpad_dir& d = dpad_dirs[_face_y + 1][_face_x + 1];
+            return bn::fixed_point(d.wx, d.wy);
         }
 
         int heat() const
@@ -262,12 +298,17 @@ namespace
             return base + base * heat() * bn::fixed(0.08);
         }
 
+        static int radius(enemy_kind kind)
+        {
+            return kind == enemy_kind::imp ? 5 : kind == enemy_kind::wraith ? 7 : 14;
+        }
+
         // ---------------------------------------------------------------- rooms
 
         bool play_room(int room)
         {
             bool boss_room = room == rooms_per_run;
-            _pos = bn::fixed_point(0, 44);
+            _pos = bn::fixed_point(arena_r - 14, arena_r - 14);
             _face_x = 0;
             _face_y = -1;
             _portal.reset();
@@ -338,16 +379,16 @@ namespace
                 {
                     choose_boon();
                     boon_taken = true;
-                    _portal = bn::sprite_items::portal.create_sprite(0, -40);
+                    _portal = bn::sprite_items::portal.create_sprite(project(portal_spot, 14));
                     _portal->set_camera(_camera);
-                    _portal->set_z_order(900);
+                    _portal->set_z_order(depth_z(portal_spot) + 1);
                 }
 
                 if(_portal)
                 {
                     _portal->set_tiles(bn::sprite_items::portal.tiles_item(), (_walk_tick / 8) % 2);
 
-                    if(dist2(_pos, bn::fixed_point(0, -36)) < 14 * 14)
+                    if(dist2(_pos, portal_spot) < 10 * 10)
                     {
                         bn::sound_items::sfx_select.play(0.6);
                         fade_to_black();
@@ -380,10 +421,9 @@ namespace
 
             for(int tries = 0; tries < 12; ++tries)
             {
-                p = bn::fixed_point(_rng.get_int(arena_left + 8, arena_right - 8),
-                                    _rng.get_int(arena_top + 8, arena_bottom - 8));
+                p = bn::fixed_point(_rng.get_int(-arena_r + 8, arena_r - 8), _rng.get_int(-arena_r + 8, arena_r - 8));
 
-                if(dist2(p, _pos) > 70 * 70)
+                if(dist2(p, _pos) > 55 * 55)
                 {
                     break;
                 }
@@ -403,14 +443,18 @@ namespace
                     kind == enemy_kind::wraith ? bn::sprite_items::wraith : bn::sprite_items::warden;
             int base_hp = kind == enemy_kind::imp ? 2 : kind == enemy_kind::wraith ? 4 : 40;
             int hp = scaled_hp(base_hp);
-            _enemies.push_back(enemy{ kind, item.create_sprite(p), p, bn::fixed_point(), hp, hp });
+            _enemies.push_back(enemy{ kind, item.create_sprite(project(p)), bn::sprite_items::shadow.create_sprite(project(p)),
+                                      p, bn::fixed_point(), hp, hp });
             enemy& e = _enemies.back();
             e.sprite.set_camera(_camera);
+            e.shadow.set_camera(_camera);
+            e.shadow.set_z_order(1000);
             e.timer = kind == enemy_kind::wraith ? 90 + _rng.get_int(60) : 80;
 
             if(kind == enemy_kind::warden)
             {
                 e.spawn = 45;
+                e.shadow.set_scale(2);
             }
         }
 
@@ -418,7 +462,7 @@ namespace
         {
             if(boss_room)
             {
-                add_enemy(enemy_kind::warden, bn::fixed_point(0, -16));
+                add_enemy(enemy_kind::warden, bn::fixed_point(-16, -16));
 
                 for(int i = 0; i < heat() / 2 && i < 3; ++i)
                 {
@@ -466,13 +510,13 @@ namespace
         {
             bn::sound_items::sfx_boom.play(0.6);
             _slash.reset();
+            _hero.set_horizontal_flip(false);
 
             for(int i = 0; i < 90; ++i)
             {
+                int frame = i < 30 ? ((i / 4) % 2 ? 0 : hero_flash_frame) : i < 55 ? hero_burn_frame : hero_burn_frame + 1;
                 _hero.set_visible(true);
-                _hero.set_horizontal_flip(false);
-                _hero.set_tiles(bn::sprite_items::hero.tiles_item(), i < 30 ? hero_flash_frame - (i / 4) % 2 * 25 :
-                                                                    i < 55 ? hero_burn_frame : hero_burn_frame + 1);
+                _hero.set_tiles(bn::sprite_items::hero.tiles_item(), frame);
                 update_camera();
                 bn::core::update();
             }
@@ -568,7 +612,7 @@ namespace
                 break;
 
             case 1:
-                _speed += bn::fixed(0.2);
+                _speed += bn::fixed(0.18);
                 break;
 
             case 2:
@@ -612,17 +656,17 @@ namespace
             {
                 _face_x = dx;
                 _face_y = dy;
-                bn::fixed_point unit = facing_unit();
-                _pos += bn::fixed_point(unit.x() * _speed, unit.y() * _speed);
+                bn::fixed_point dir = facing_world();
+                _pos += bn::fixed_point(dir.x() * _speed, dir.y() * _speed);
                 walking = true;
             }
 
-            _pos = clamp_to_arena(_pos);
+            _pos = clamp_to_arena(_pos, 4);
 
             if(_hp > 0 && bn::keypad::b_pressed() && _dash_cd == 0)
             {
-                bn::fixed_point unit = facing_unit();
-                _dash_vel = bn::fixed_point(unit.x() * 4, unit.y() * 4);
+                bn::fixed_point dir = facing_world();
+                _dash_vel = bn::fixed_point(dir.x() * 3, dir.y() * 3);
                 _dash_timer = 9;
                 _dash_cd = _dash_cooldown;
                 _invuln = bn::max(_invuln, 12);
@@ -679,10 +723,10 @@ namespace
 
             _hero.set_tiles(bn::sprite_items::hero.tiles_item(), frame);
             _hero.set_horizontal_flip(_face_x < 0);
-            _hero.set_position(_pos);
-            _hero.set_z_order(-(_pos.y().round_integer() / 4));
+            _hero.set_position(project(_pos, hero_lift));
+            _hero.set_z_order(depth_z(_pos));
             _hero.set_visible(_invuln == 0 || _dash_timer > 0 || (_invuln / 3) % 2 == 0);
-            _hero_shadow.set_position(_pos.x(), _pos.y() + 13);
+            _hero_shadow.set_position(project(_pos));
         }
 
         void update_slash()
@@ -695,34 +739,28 @@ namespace
 
             --_swing_timer;
             int frame = (11 - _swing_timer) / 3;
-            bn::fixed_point unit = facing_unit();
-            bn::fixed reach = 12 * _slash_scale;
-            bn::fixed_point centre(body().x() + unit.x() * reach, body().y() - 4 + unit.y() * reach);
+            bn::fixed_point dir = facing_world();
+            bn::fixed reach = 11 * _slash_scale;
+            bn::fixed_point centre(_pos.x() + dir.x() * reach, _pos.y() + dir.y() * reach);
 
             if(! _slash)
             {
-                _slash = bn::sprite_items::slash.create_sprite(centre);
+                _slash = bn::sprite_items::slash.create_sprite(project(centre, 8));
                 _slash->set_camera(_camera);
             }
 
-            // The slash art points east; rotate it to the facing direction.
-            static constexpr int angles[3][3] = {
-                { 135, 90, 45 },    // dy = -1: NW, N, NE
-                { 180, 0, 0 },      // dy =  0: W, -, E
-                { 225, 270, 315 },  // dy =  1: SW, S, SE
-            };
-            _slash->set_position(centre);
+            _slash->set_position(project(centre, 8));
             _slash->set_tiles(bn::sprite_items::slash.tiles_item(), frame);
-            _slash->set_rotation_angle(angles[_face_y + 1][_face_x + 1]);
+            _slash->set_rotation_angle(dpad_dirs[_face_y + 1][_face_x + 1].slash_angle);
             _slash->set_scale(_slash_scale);
-            _slash->set_z_order(-200);
+            _slash->set_z_order(depth_z(centre) - 1);
 
             if(frame > 2)
             {
                 return;
             }
 
-            bn::fixed radius = 13 * _slash_scale;
+            bn::fixed hit_radius = 12 * _slash_scale;
 
             for(enemy& e : _enemies)
             {
@@ -731,8 +769,7 @@ namespace
                     continue;
                 }
 
-                bn::fixed r = e.kind == enemy_kind::imp ? 6 : e.kind == enemy_kind::wraith ? 9 : 20;
-                bn::fixed reach_sq = (radius + r) * (radius + r);
+                bn::fixed reach_sq = (hit_radius + radius(e.kind)) * (hit_radius + radius(e.kind));
 
                 if(dist2(centre, e.pos) < reach_sq)
                 {
@@ -742,7 +779,7 @@ namespace
 
                     if(e.kind != enemy_kind::warden)
                     {
-                        e.knock = bn::fixed_point(unit.x() * 3, unit.y() * 3);
+                        e.knock = bn::fixed_point(dir.x() * 3, dir.y() * 3);
                     }
 
                     bn::sound_items::sfx_hit.play(0.7);
@@ -775,18 +812,18 @@ namespace
                 return;
             }
 
-            _projectiles.push_back(projectile{ bn::sprite_items::fireball.create_sprite(from), from,
-                                              from_angle(angle, speed), 240 });
+            _projectiles.push_back(projectile{ bn::sprite_items::fireball.create_sprite(project(from, fireball_lift)), from,
+                                              from_angle(angle, speed), 300 });
             _projectiles.back().sprite.set_camera(_camera);
-            _projectiles.back().sprite.set_z_order(-300);
         }
 
         void drop_embers(const bn::fixed_point& at, int count)
         {
             for(int i = 0; i < count && ! _pickups.full(); ++i)
             {
-                bn::fixed_point p(at.x() + _rng.get_int(-8, 9), at.y() + _rng.get_int(-8, 9));
-                _pickups.push_back(pickup{ bn::sprite_items::ember.create_sprite(p), p, 1 });
+                bn::fixed_point p = clamp_to_arena(bn::fixed_point(at.x() + _rng.get_int(-6, 7),
+                                                                   at.y() + _rng.get_int(-6, 7)), 2);
+                _pickups.push_back(pickup{ bn::sprite_items::ember.create_sprite(project(p, 3)), p, 1 });
                 _pickups.back().sprite.set_camera(_camera);
                 _pickups.back().sprite.set_z_order(500);
             }
@@ -794,8 +831,6 @@ namespace
 
         void update_enemies()
         {
-            bn::fixed_point target = body();
-
             for(enemy& e : _enemies)
             {
                 ++e.anim;
@@ -807,7 +842,7 @@ namespace
                     const bn::sprite_item& item = e.kind == enemy_kind::imp ? bn::sprite_items::imp :
                             e.kind == enemy_kind::wraith ? bn::sprite_items::wraith : bn::sprite_items::warden;
                     e.sprite.set_tiles(item.tiles_item(), (e.spawn / 3) % 2 ? flash_frame : 0);
-                    e.sprite.set_position(e.pos);
+                    place_enemy(e);
                     continue;
                 }
 
@@ -816,28 +851,28 @@ namespace
                     continue;
                 }
 
-                bn::fixed d2 = dist2(e.pos, target);
-                bn::fixed to_hero = angle_between(e.pos, target);
+                bn::fixed d2 = dist2(e.pos, _pos);
+                bn::fixed to_hero = angle_between(e.pos, _pos);
 
                 switch(e.kind)
                 {
                 case enemy_kind::imp:
-                    e.pos += from_angle(to_hero, enemy_speed(0.7));
+                    e.pos += from_angle(to_hero, enemy_speed(0.6));
                     break;
 
                 case enemy_kind::wraith:
-                    if(d2 > 85 * 85)
+                    if(d2 > 70 * 70)
                     {
-                        e.pos += from_angle(to_hero, enemy_speed(0.35));
+                        e.pos += from_angle(to_hero, enemy_speed(0.3));
                     }
-                    else if(d2 < 55 * 55)
+                    else if(d2 < 45 * 45)
                     {
-                        e.pos -= from_angle(to_hero, enemy_speed(0.35));
+                        e.pos -= from_angle(to_hero, enemy_speed(0.3));
                     }
 
                     if(--e.timer <= 0)
                     {
-                        fire(e.pos, to_hero, enemy_speed(1.3));
+                        fire(e.pos, to_hero, enemy_speed(1.0));
                         e.timer = 130 - heat() * 8 + _rng.get_int(40);
                     }
                     break;
@@ -849,11 +884,11 @@ namespace
 
                 e.pos += e.knock;
                 e.knock = bn::fixed_point(e.knock.x() * bn::fixed(0.75), e.knock.y() * bn::fixed(0.75));
-                e.pos = clamp_to_arena(e.pos);
+                e.pos = clamp_to_arena(e.pos, radius(e.kind));
 
-                bn::fixed r = e.kind == enemy_kind::imp ? 6 : e.kind == enemy_kind::wraith ? 9 : 18;
+                int touch = radius(e.kind) + 4;
 
-                if(d2 < (r + 5) * (r + 5))
+                if(d2 < touch * touch)
                 {
                     hurt_hero();
                 }
@@ -874,7 +909,6 @@ namespace
                     {
                         bn::sound_items::sfx_boom.play(1);
                         _shake = 30;
-                        _boss_dead = true;
                     }
                     else
                     {
@@ -899,11 +933,11 @@ namespace
             switch(e.state)
             {
             case 0:  // stalk
-                e.pos += from_angle(to_hero, enemy_speed(0.35));
+                e.pos += from_angle(to_hero, enemy_speed(0.3));
 
                 if(e.timer <= 0)
                 {
-                    if(d2 < 70 * 70)
+                    if(d2 < 50 * 50)
                     {
                         e.state = 1;
                         e.timer = 36 - heat() * 2;
@@ -914,7 +948,7 @@ namespace
 
                         for(int i = 0; i < spread; ++i)
                         {
-                            fire(e.pos, to_hero + (i - spread / 2) * 18, enemy_speed(1.2));
+                            fire(e.pos, to_hero + (i - spread / 2) * 18, enemy_speed(0.95));
                         }
 
                         e.timer = 90 - heat() * 4;
@@ -932,8 +966,7 @@ namespace
 
                     for(int i = 0; i < ring; ++i)
                     {
-                        fire(bn::fixed_point(e.pos.x() + 16, e.pos.y() + 20), offset + bn::fixed(360 * i) / ring,
-                             enemy_speed(1.1));
+                        fire(e.pos, offset + bn::fixed(360 * i) / ring, enemy_speed(0.85));
                     }
 
                     bn::sound_items::sfx_boom.play(0.7);
@@ -949,6 +982,20 @@ namespace
                 }
                 break;
             }
+        }
+
+        void place_enemy(enemy& e)
+        {
+            int lift = e.kind == enemy_kind::imp ? imp_lift : e.kind == enemy_kind::wraith ? wraith_lift : warden_lift;
+
+            if(e.kind == enemy_kind::wraith)
+            {
+                lift += (e.anim / 12) % 2;  // gentle hover
+            }
+
+            e.sprite.set_position(project(e.pos, lift));
+            e.sprite.set_z_order(depth_z(e.pos));
+            e.shadow.set_position(project(e.pos));
         }
 
         void update_enemy_sprite(enemy& e)
@@ -974,9 +1021,8 @@ namespace
             }
 
             e.sprite.set_tiles(item->tiles_item(), frame);
-            e.sprite.set_position(e.pos);
-            e.sprite.set_horizontal_flip(_pos.x() < e.pos.x() && e.kind != enemy_kind::imp);
-            e.sprite.set_z_order(-(e.pos.y().round_integer() / 4));
+            e.sprite.set_horizontal_flip(project(_pos).x() < project(e.pos).x() && e.kind != enemy_kind::imp);
+            place_enemy(e);
         }
 
         void update_boss_bar()
@@ -1003,7 +1049,7 @@ namespace
 
             for(int i = 0; i < bucket; ++i)
             {
-                _boss_bar.push_back(bn::sprite_items::ember.create_sprite(-40 + i * 9, 72));
+                _boss_bar.push_back(bn::sprite_items::ember.create_sprite(-40 + i * 9, 74));
             }
         }
 
@@ -1011,18 +1057,17 @@ namespace
 
         void update_projectiles()
         {
-            bn::fixed_point target = body();
-
             for(auto it = _projectiles.begin(); it != _projectiles.end();)
             {
                 it->pos += it->vel;
                 --it->life;
-                it->sprite.set_position(it->pos);
+                it->sprite.set_position(project(it->pos, fireball_lift));
+                it->sprite.set_z_order(depth_z(it->pos) - 1);
                 it->sprite.set_tiles(bn::sprite_items::fireball.tiles_item(), (it->life / 4) % 2);
-                bool out = it->pos.x() < arena_left - 12 || it->pos.x() > arena_right + 12 ||
-                           it->pos.y() < arena_top - 20 || it->pos.y() > arena_bottom + 16;
+                bool out = it->pos.x() < -arena_r - 4 || it->pos.x() > arena_r + 4 ||
+                           it->pos.y() < -arena_r - 4 || it->pos.y() > arena_r + 4;
 
-                if(dist2(it->pos, target) < 7 * 7 && _hp > 0)
+                if(_hp > 0 && dist2(it->pos, _pos) < 6 * 6)
                 {
                     hurt_hero();
                     out = _invuln > 0 && _dash_timer == 0;
@@ -1041,22 +1086,20 @@ namespace
 
         void update_pickups()
         {
-            bn::fixed_point target = body();
-
             for(auto it = _pickups.begin(); it != _pickups.end();)
             {
                 ++it->life;
-                bn::fixed d2 = dist2(it->pos, target);
+                bn::fixed d2 = dist2(it->pos, _pos);
 
-                if(it->life > 20 && d2 < 56 * 56)
+                if(it->life > 20 && d2 < 40 * 40)
                 {
-                    it->pos += from_angle(angle_between(it->pos, target), 2.5);
+                    it->pos += from_angle(angle_between(it->pos, _pos), 2);
                 }
 
-                it->sprite.set_position(it->pos.x(), it->pos.y() - ((it->life / 10) % 2));
+                it->sprite.set_position(project(it->pos, 3 + (it->life / 10) % 2));
                 it->sprite.set_tiles(bn::sprite_items::ember.tiles_item(), (it->life / 6) % 2);
 
-                if(it->life > 20 && d2 < 9 * 9)
+                if(it->life > 20 && d2 < 7 * 7)
                 {
                     _run_embers += it->value;
                     bn::sound_items::sfx_ember.play(0.4);
