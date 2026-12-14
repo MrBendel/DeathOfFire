@@ -10,6 +10,7 @@
 #include "bn_sprite_ptr.h"
 #include "bn_regular_bg_ptr.h"
 #include "bn_bg_palettes.h"
+#include "bn_math.h"
 #include "bn_sprite_palettes.h"
 #include "bn_sprite_text_generator.h"
 
@@ -24,12 +25,21 @@
 namespace dof
 {
 
+void dim_bg(bn::fixed amount)
+{
+    // Brightness only goes 0..1 (brighter); darkening is a fade towards black.
+    bn::bg_palettes::set_fade(bn::colors::black, amount);
+}
+
 void fade_to_black(int frames)
 {
+    // Start from any dimming already on the background, so it never flashes brighter.
+    bn::fixed bg_start = bn::bg_palettes::fade_intensity();
+
     for(int i = 1; i <= frames; ++i)
     {
         bn::fixed t = bn::fixed(i) / frames;
-        bn::bg_palettes::set_fade(bn::colors::black, t);
+        bn::bg_palettes::set_fade(bn::colors::black, bn::max(t, bg_start));
         bn::sprite_palettes::set_fade(bn::colors::black, t);
         bn::core::update();
     }
@@ -126,7 +136,7 @@ scene hearth_scene(save_data& save)
     bn::regular_bg_ptr bg = bn::regular_bg_items::arena.create_bg(0, 0);
     bn::bg_palettes::set_fade(bn::colors::black, 0);
     bn::sprite_palettes::set_fade(bn::colors::black, 0);
-    bn::bg_palettes::set_brightness(-0.4);
+    dim_bg(0.4);
 
     bn::sprite_text_generator text(common::variable_8x16_sprite_font);
     text_sprites header;
@@ -212,7 +222,6 @@ scene hearth_scene(save_data& save)
         else if(bn::keypad::b_pressed() || bn::keypad::select_pressed())
         {
             fade_to_black(8);
-            bn::bg_palettes::set_brightness(0);
             return scene::title;
         }
 

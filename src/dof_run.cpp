@@ -503,7 +503,7 @@ namespace
                 }
             }
 
-            bn::bg_palettes::set_brightness(-0.5);
+            dim_bg(0.5);
             bn::vector<bn::sprite_ptr, 3> icons;
 
             for(int i = 0; i < 3; ++i)
@@ -555,7 +555,7 @@ namespace
                 bn::core::update();
             }
 
-            bn::bg_palettes::set_brightness(0);
+            dim_bg(0);
             refresh_hud();
         }
 

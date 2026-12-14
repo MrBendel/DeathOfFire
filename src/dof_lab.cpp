@@ -189,13 +189,13 @@ namespace
 
             if(_panel_open)
             {
-                bn::bg_palettes::set_brightness(-0.6);
+                dim_bg(0.6);
                 _help.clear();
                 draw_panel();
             }
             else
             {
-                bn::bg_palettes::set_brightness(0);
+                dim_bg(0);
                 _panel.clear();
                 show_help();
             }

@@ -1,6 +1,7 @@
 #ifndef DOF_SCENES_H
 #define DOF_SCENES_H
 
+#include "bn_fixed.h"
 #include "dof_save.h"
 
 namespace dof
@@ -30,6 +31,8 @@ namespace dof
     void result_scene(save_data& save, const run_result& result);
 
     // Screen fades shared by every scene.
+    // Darken the background (0 = normal, 1 = black) for menus over a scene.
+    void dim_bg(bn::fixed amount);
     void fade_to_black(int frames = 16);
     void fade_from_black(int frames = 16);
 }
