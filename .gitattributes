@@ -3,3 +3,5 @@
 *.wav binary
 *.png binary
 *.gba binary
+*.bin binary
+*.wasm binary

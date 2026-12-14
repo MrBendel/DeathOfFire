@@ -8,3 +8,6 @@
 *.elf
 *.sav
 __pycache__/
+/harness/core/target/
+/replays/
+/node_modules/

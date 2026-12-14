@@ -1,0 +1,19 @@
+{
+  "name": "death-of-fire",
+  "private": true,
+  "type": "module",
+  "description": "Death of Fire: an isometric roguelite for the Game Boy Advance, built with Butano",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "rebuild": "node scripts/build.mjs --clean",
+    "play": "node scripts/serve.mjs --open",
+    "play:lan": "node scripts/serve.mjs --host 0.0.0.0",
+    "run": "node harness/cli.mjs run",
+    "vars": "node harness/cli.mjs vars",
+    "bundle": "node scripts/bundle.mjs",
+    "core": "bash harness/core/build.sh"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -67,3 +67,30 @@ gen/               merged assets Butano imports (generated)
 scripts/           asset tools
 butano/            Butano engine (submodule, pinned)
 ```
+
+## Test harness (phone playtests, headless runs)
+
+`harness/` is a GBA emulator built for testing this game: the MIT-licensed
+[RustBoyAdvance-NG](https://github.com/michelhe/rustboyadvance-ng) core
+(vendored in `harness/core/rba`, local fixes marked `DOF:`), compiled from Rust
+to wasm, with the open-source [Cult-of-GBA BIOS](https://github.com/Cult-of-GBA/BIOS)
+(MIT). No Nintendo BIOS is needed or used. The same wasm runs in the browser
+and in Node, so a recording made on a phone replays frame-for-frame on the
+desktop.
+
+| Command | What it does |
+| --- | --- |
+| `npm run build` | build the ROM (devkitARM via MSYS2) and `build/DeathOfFire.sym` |
+| `npm run play` | local playtest page with live rebuild + reload (`http://127.0.0.1:8080/`) |
+| `npm run play:lan` | same, reachable from a phone on the same Wi-Fi |
+| `npm run bundle` | `build/playtest.html`: page + core + BIOS + ROM in one file, for the hosted playtest |
+| `npm run run -- --input "200:A 201:- 290-400:RIGHT 330:RIGHT+B" --shots-every 6` | headless run with scripted input and screenshots |
+| `npm run run -- --replay replays/bugs/<report>.json` | replay a bug report, check it reproduces |
+| `npm run vars` | RAM variables you can watch (`--watch name:type`) |
+| `npm run core` | rebuild the wasm core (Rust `stable-x86_64-pc-windows-gnu` + `wasm32-unknown-unknown`, wasm-bindgen 0.2.130) |
+
+The playtest page has touch controls (d-pad, A/B, L/R, Start/Select, portrait
+and landscape), keyboard and gamepad input, pause/step/speed, save states,
+rewind, recording, and bug reports (the last ~20 s of input, a save state and
+a screenshot), which land in `replays/` locally or in the hosted page's
+database.
