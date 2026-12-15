@@ -53,8 +53,9 @@ namespace
     constexpr int run_arena_r = 84;
 
     // How far above its ground point each sprite's centre is drawn.
-    // imp_lift adapts automatically to 16x16 stand-ins (6) or 32x32 art overrides (12).
+    // imp_lift and prop_lift adapt automatically to stand-in vs art/ override sprite sizes.
     constexpr int imp_lift = bn::sprite_items::imp.shape_size().height() / 2 - 2;
+    constexpr int prop_lift = bn::sprite_items::props.shape_size().height() / 2 - 4;
     constexpr int wraith_lift = 16;
     constexpr int warden_lift = 29;
     constexpr int fireball_lift = 8;
@@ -289,7 +290,7 @@ namespace
             };
             for(const bn::fixed_point& p : pillar_spots)
             {
-                bn::sprite_ptr spr = bn::sprite_items::props.create_sprite(project(p, hero_lift), pillar_frame);
+                bn::sprite_ptr spr = bn::sprite_items::props.create_sprite(project(p, prop_lift), pillar_frame);
                 bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p));
                 spr.set_camera(_camera);
                 sh.set_camera(_camera);
@@ -304,7 +305,7 @@ namespace
             };
             for(const bn::fixed_point& p : brazier_spots)
             {
-                bn::sprite_ptr spr = bn::sprite_items::props.create_sprite(project(p, hero_lift), 0);
+                bn::sprite_ptr spr = bn::sprite_items::props.create_sprite(project(p, prop_lift), 0);
                 bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p));
                 spr.set_camera(_camera);
                 sh.set_camera(_camera);
