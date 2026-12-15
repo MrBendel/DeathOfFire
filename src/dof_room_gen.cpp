@@ -90,20 +90,93 @@ namespace dof
         int count = 0;
         bn::fixed_point spawn = hero_spawn();
 
-        // Mix of tactical interior cover (visible right in the clearing/terraces)
-        // and outer flank landmarks, guaranteed to be on 3x3 walkable pads.
-        static constexpr int candidates[][2] = {
-            // Interior tactical cover (near center/mid-ground, like BoF IV forest trees)
-            { 19, 13 }, { 12, 18 }, { 21, 19 }, { 10, 12 },
-            { 14, 9 },  { 18, 22 }, { 9, 16 },  { 22, 15 },
-            // Outer terrace / ring flanks
-            { 7, 7 },   { 24, 7 },  { 7, 24 },  { 24, 24 },
-            { 15, 5 },  { 16, 26 }, { 5, 15 },  { 26, 16 },
+        // Biome-specific architectural anchor pools (32x32 grid, 16px per cell):
+        // - Forest Glade: organic grove framing the clearing + 2-3 mid-ground cover trees
+        //   offset from the central crossroad (like BoF IV forest clearings).
+        // - Twin Bridges: pillars framing the two sunlit terraces & corners, keeping BOTH
+        //   carved sun medallions (upper-left ~7..10,5..8 and lower-right ~22..25,24..27)
+        //   and BOTH arched bridges completely clear!
+        // - Sanctum Ring: ceremonial obsidian monoliths around the outer octagonal walkway
+        //   ring (N/S/E/W landings & corners), keeping the central rune altar & all 4
+        //   diagonal bridges wide open for boss combat!
+        static constexpr int forest_spots[][2] = {
+            // Mid-ground tactical cover trees (offset from center spawn 16,16)
+            { 11, 12 }, { 21, 13 }, { 12, 21 }, { 20, 21 },
+            // Outer grove trees framing the clearing edges
+            { 6, 15 },  { 25, 16 }, { 15, 6 },  { 16, 26 },
+            { 8, 8 },   { 23, 8 },  { 8, 23 },  { 23, 23 },
         };
-        constexpr int n_cand = int(sizeof(candidates) / sizeof(candidates[0]));
+        static constexpr int sandstone_spots[][2] = {
+            // West/upper-left terrace cleanly framing the upper sun medallion (never on steps/railings)
+            { 4, 4 },   { 13, 4 },  { 4, 13 },  { 17, 5 },
+            { 2, 10 },  { 10, 1 },
+            // East/lower-right terrace cleanly framing the lower sun medallion
+            { 27, 19 }, { 19, 27 }, { 27, 27 }, { 29, 23 },
+            { 22, 29 },
+        };
+        static constexpr int sanctum_spots[][2] = {
+            // Central altar island flanks (clear of all 4 diagonal bridge ramps & center spawn)
+            { 11, 16 }, { 20, 16 },
+            // Outer octagonal ring diagonal landings & N/S flat stone pads (zero parapet/step overlap)
+            { 8, 7 },   { 23, 7 },  { 7, 25 },  { 24, 25 },
+            { 15, 5 },  { 16, 29 },
+        };
 
+        const int (*candidates)[2] = forest_spots;
+        int n_cand = int(sizeof(forest_spots) / sizeof(forest_spots[0]));
+        if(_shape == room_shape::sandstone_bridges)
+        {
+            candidates = sandstone_spots;
+            n_cand = int(sizeof(sandstone_spots) / sizeof(sandstone_spots[0]));
+        }
+        else if(_shape == room_shape::sanctum_ring)
+        {
+            candidates = sanctum_spots;
+            n_cand = int(sizeof(sanctum_spots) / sizeof(sanctum_spots[0]));
+        }
+
+        // Helper: ensure (gx, gy) sits on solid ground, not on a bridge bottleneck,
+        // and not overhanging a chasm or lava moat.
+        auto is_good_spot = [&](int gx, int gy) -> bool
+        {
+            // 1) Require a 3x3 walkable floor pad around the obstacle base
+            for(int dy = -1; dy <= 1; ++dy)
+            {
+                for(int dx = -1; dx <= 1; ++dx)
+                {
+                    if(grid_at(gx + dx, gy + dy) != room_tile::floor)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            // 2) Reject narrow bridge / causeway bottlenecks (pits on opposite sides within 3 tiles)
+            bool pit_w = false, pit_e = false, pit_n = false, pit_s = false;
+            for(int d = 1; d <= 3; ++d)
+            {
+                if(grid_at(gx - d, gy) == room_tile::pit) pit_w = true;
+                if(grid_at(gx + d, gy) == room_tile::pit) pit_e = true;
+                if(grid_at(gx, gy - d) == room_tile::pit) pit_n = true;
+                if(grid_at(gx, gy + d) == room_tile::pit) pit_s = true;
+            }
+            if((pit_w && pit_e) || (pit_n && pit_s))
+            {
+                return false;
+            }
+
+            // 3) Avoid overhanging a south pit drop-off (tall sprite base visually clips cliff)
+            if(grid_at(gx, gy + 2) == room_tile::pit)
+            {
+                return false;
+            }
+
+            return true;
+        };
+
+        // Pick a seeded subset so each room has clean variation while preserving
+        // balanced coverage (start offset within first 4 primary spots).
         unsigned rng = seed ^ 0x5A17u;
-        // Start within the first 4 interior candidates so every room gets immediate mid-ground cover
         int start = int(next_rng(rng) % 4u);
 
         for(int step = 0; step < n_cand && count < max_count; ++step)
@@ -112,20 +185,7 @@ namespace dof
             int gx = candidates[idx][0];
             int gy = candidates[idx][1];
 
-            // Require a 3x3 walkable pad so props never overhang a chasm or lava moat
-            bool ok = true;
-            for(int dy = -1; dy <= 1 && ok; ++dy)
-            {
-                for(int dx = -1; dx <= 1; ++dx)
-                {
-                    if(grid_at(gx + dx, gy + dy) != room_tile::floor)
-                    {
-                        ok = false;
-                        break;
-                    }
-                }
-            }
-            if(! ok)
+            if(! is_good_spot(gx, gy))
             {
                 continue;
             }
@@ -134,19 +194,21 @@ namespace dof
             bn::fixed sy = (gy - grid_h / 2) * tile_px + tile_px / 2;
             bn::fixed_point w = screen_to_world(sx, sy);
 
+            // Keep generous clearance around hero spawn so combat starts cleanly
             bn::fixed dx = w.x() - spawn.x();
             bn::fixed dy = w.y() - spawn.y();
-            if(dx * dx + dy * dy < 36 * 36)
+            if(dx * dx + dy * dy < 52 * 52)
             {
                 continue;
             }
 
+            // Keep generous spacing between obstacles so player & Warden never get wedged
             bool too_close = false;
             for(int j = 0; j < count; ++j)
             {
                 bn::fixed px = w.x() - out_world[j].x();
                 bn::fixed py = w.y() - out_world[j].y();
-                if(px * px + py * py < 56 * 56)
+                if(px * px + py * py < 70 * 70)
                 {
                     too_close = true;
                     break;
