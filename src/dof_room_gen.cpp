@@ -90,18 +90,21 @@ namespace dof
         int count = 0;
         bn::fixed_point spawn = hero_spawn();
 
-        // Perimeter-biased walkable spots so 3D props frame the painted isometric arena
-        // without blocking bridges or the central combat space
+        // Mix of tactical interior cover (visible right in the clearing/terraces)
+        // and outer flank landmarks, guaranteed to be on 3x3 walkable pads.
         static constexpr int candidates[][2] = {
-            { 6, 6 },   { 25, 6 },  { 6, 25 },  { 25, 25 },
-            { 15, 4 },  { 16, 27 }, { 4, 15 },  { 27, 16 },
-            { 9, 10 },  { 22, 10 }, { 9, 21 },  { 22, 21 },
-            { 11, 5 },  { 20, 5 },  { 11, 26 }, { 20, 26 },
+            // Interior tactical cover (near center/mid-ground, like BoF IV forest trees)
+            { 19, 13 }, { 12, 18 }, { 21, 19 }, { 10, 12 },
+            { 14, 9 },  { 18, 22 }, { 9, 16 },  { 22, 15 },
+            // Outer terrace / ring flanks
+            { 7, 7 },   { 24, 7 },  { 7, 24 },  { 24, 24 },
+            { 15, 5 },  { 16, 26 }, { 5, 15 },  { 26, 16 },
         };
         constexpr int n_cand = int(sizeof(candidates) / sizeof(candidates[0]));
 
         unsigned rng = seed ^ 0x5A17u;
-        int start = int(next_rng(rng) % unsigned(n_cand));
+        // Start within the first 4 interior candidates so every room gets immediate mid-ground cover
+        int start = int(next_rng(rng) % 4u);
 
         for(int step = 0; step < n_cand && count < max_count; ++step)
         {

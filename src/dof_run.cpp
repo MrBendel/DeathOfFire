@@ -32,6 +32,9 @@
 #include "bn_sprite_items_heart.h"
 #include "bn_sprite_items_portal.h"
 #include "bn_sprite_items_props.h"
+#include "bn_sprite_items_prop_tree.h"
+#include "bn_sprite_items_prop_pillar.h"
+#include "bn_sprite_items_prop_monolith.h"
 #include "bn_sprite_items_boons.h"
 #include "bn_sound_items.h"
 
@@ -275,7 +278,11 @@ namespace
         void spawn_props_for_biome(int biome_idx)
         {
             _props.clear();
-            int pillar_frame = 2 + (biome_idx % 3);  // 2=stump, 3=sandstone pillar, 4=obsidian obelisk
+            const bn::sprite_item& obs_item =
+                (biome_idx % 3) == 1 ? bn::sprite_items::prop_pillar :
+                (biome_idx % 3) == 2 ? bn::sprite_items::prop_monolith :
+                                       bn::sprite_items::prop_tree;
+            constexpr int obs_lift = 28;  // 64x64 obstacle anchored on row 60
 
             bn::fixed_point spots[8];
             int n = _room.fill_prop_spots(spots, 8, unsigned(_rng.get_int(0, 65535)));
@@ -283,10 +290,13 @@ namespace
             for(int i = 0; i < n; ++i)
             {
                 const bn::fixed_point& p = spots[i];
-                bool is_brazier = (i % 2) == 1;
-                int frame = is_brazier ? 0 : pillar_frame;
-                bn::sprite_ptr spr = bn::sprite_items::props.create_sprite(project(p, prop_lift), frame);
-                bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p));
+                // First 6 spots are lush biome obstacles (trees / sandstone pillars / obsidian monoliths);
+                // last 2 are flickering stone braziers for atmosphere.
+                bool is_brazier = (i >= 6);
+                bn::sprite_ptr spr = is_brazier
+                    ? bn::sprite_items::props.create_sprite(project(p, prop_lift), 0)
+                    : obs_item.create_sprite(project(p, obs_lift));
+                bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p, is_brazier ? 0 : 4));
                 spr.set_camera(_camera);
                 sh.set_camera(_camera);
                 spr.set_z_order(depth_z(p));
@@ -1202,7 +1212,7 @@ namespace
                 bool hit_prop = false;
                 for(const arena_prop& pr : _props)
                 {
-                    if(dist2(it->pos, pr.pos) < 10 * 10)
+                    if(dist2(it->pos, pr.pos) < 12 * 12)
                     {
                         hit_prop = true;
                         break;
