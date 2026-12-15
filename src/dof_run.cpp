@@ -1168,7 +1168,9 @@ namespace
 
         void update_camera()
         {
-            bn::fixed_point target = project(_pos, hero_lift);
+            // A little lead in the direction of travel, so dashes open up space ahead.
+            bn::fixed_point lead(_pos.x() + _motor.vel().x() * 6, _pos.y() + _motor.vel().y() * 6);
+            bn::fixed_point target = project(lead, hero_lift);
             // Clamp camera inside the 512x256 baked BoF IV forest clearing
             target.set_x(bn::clamp(target.x(), bn::fixed(-116), bn::fixed(116)));
             target.set_y(bn::clamp(target.y(), bn::fixed(-44), bn::fixed(44)));
@@ -1180,12 +1182,13 @@ namespace
                 --_shake;
                 int m = _shake > 6 ? 3 : 2;
                 _camera.set_position(
-                    _cam_pos.x() + _rng.get_int(-m, m + 1),
-                    _cam_pos.y() + _rng.get_int(-m, m + 1));
+                    _cam_pos.x().round_integer() + _rng.get_int(-m, m + 1),
+                    _cam_pos.y().round_integer() + _rng.get_int(-m, m + 1));
             }
             else
             {
-                _camera.set_position(_cam_pos);
+                // Whole pixels, so the hero and the floor never round apart.
+                _camera.set_position(_cam_pos.x().round_integer(), _cam_pos.y().round_integer());
             }
         }
 

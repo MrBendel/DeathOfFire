@@ -12,18 +12,39 @@ namespace dof
     struct motor_tuning
     {
         int run_speed_x100 = 125;   // top run speed, world units per frame x100
-        int accel_frames = 5;       // frames from standing to top speed
-        int stop_frames = 4;        // frames from top speed to standing
+        int accel_frames = 3;       // frames from standing to top speed
+        int stop_frames = 3;        // frames from top speed to standing
         int turn_boost_x10 = 20;    // extra grip when reversing (x10: 20 = twice as fast)
+        int screen_even_pct = 40;   // 0: same floor speed every way; 100: same screen speed every way
         int dash_distance = 30;     // world units covered by one dash
-        int dash_frames = 9;        // how long a dash lasts
+        int dash_frames = 8;        // how long a dash lasts
+        int dash_hold_pct = 55;     // % of the dash spent at full speed before easing out
         int dash_charges = 2;       // dashes in a row before recharging (2 = double dash)
         int recharge_frames = 30;   // frames after the last dash ends until charges refill
-        int chain_after = 4;        // frames into a dash before the next one can start
+        int chain_after = 5;        // frames into a dash before the next one can start
         int buffer_frames = 8;      // an early press still counts for this long
+        int aim_frames = 2;         // a dash can still be re-aimed this many frames in
+        int diag_grace = 3;         // frames a released diagonal still counts (d-pads let go one side first)
         int exit_speed_pct = 90;    // % of run speed carried out of a dash
         int iframes_after = 2;      // invulnerable frames after a dash ends
     };
+
+    // Speed multiplier for a d-pad direction (see screen_even_pct).
+    [[nodiscard]] bn::fixed direction_scale(int dx, int dy, int screen_even_pct);
+
+    // The last motor update, in a fixed place in RAM for the test harness
+    // (watch dof::motor_probe). Values are raw 20.12 fixed point.
+    struct motor_probe_t
+    {
+        int x;
+        int y;
+        int speed;
+        int dash_t;     // frames into the current dash, -1 when not dashing
+        int charges;
+        int face;       // (face_y + 1) * 3 + face_x + 1
+    };
+
+    extern motor_probe_t motor_probe;
 
     // The live tuning (RAM only), edited by the Movement Lab.
     motor_tuning& tuning();
@@ -98,6 +119,24 @@ namespace dof
             return _chained;
         }
 
+        // True only on the frame a dash ends without chaining into another.
+        [[nodiscard]] bool dash_ended() const
+        {
+            return _dash_ended;
+        }
+
+        // True only on the frame the hero sets off from standing.
+        [[nodiscard]] bool started_running() const
+        {
+            return _started_running;
+        }
+
+        // True only on the frame a fast run is reversed (a skid).
+        [[nodiscard]] bool skidded() const
+        {
+            return _skidded;
+        }
+
         [[nodiscard]] int charges() const
         {
             return _charges;
@@ -119,6 +158,8 @@ namespace dof
         bn::fixed_point _vel;
         bn::fixed_point _dash_dir;
         bn::fixed _speed;
+        bn::fixed _dash_scale = 1;
+        bn::fixed _dash_travel;     // distance covered by the current dash so far
         int _face_x = 0;
         int _face_y = 1;
         int _dash_face_x = 0;
@@ -128,11 +169,18 @@ namespace dof
         int _buffer = 0;
         int _dash_t = 0;
         int _iframes = 0;
+        int _diag_x = 0;
+        int _diag_y = 0;
+        int _since_diag = 99;
         bool _dashing = false;
         bool _dash_started = false;
         bool _chained = false;
+        bool _dash_ended = false;
+        bool _started_running = false;
+        bool _skidded = false;
 
-        void _start_dash(const motor_input& input, const motor_tuning& tuning);
+        void _aim_dash(int ax, int ay, const motor_tuning& tuning);
+        void _start_dash(int ax, int ay, const motor_tuning& tuning);
     };
 }
 

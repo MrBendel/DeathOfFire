@@ -1,4 +1,4 @@
-// The Movement Lab: an empty room to make moving feel good before anything else.
+// The Movement Lab: an endless empty floor to make moving feel good before anything else.
 //
 //   SELECT  open / close the tuning panel (up/down pick, left/right change, A reset one)
 //   L       slow motion on / off
@@ -17,7 +17,7 @@
 #include "bn_bg_palettes.h"
 #include "bn_sprite_text_generator.h"
 
-#include "bn_regular_bg_items_lab.h"
+#include "bn_regular_bg_items_lab_floor.h"
 #include "bn_sound_items.h"
 
 #include "common_variable_8x8_sprite_font.h"
@@ -46,12 +46,16 @@ namespace
         { "Accel frames", &motor_tuning::accel_frames, 1, 1, 40, 0 },
         { "Stop frames", &motor_tuning::stop_frames, 1, 1, 40, 0 },
         { "Turn grip x10", &motor_tuning::turn_boost_x10, 2, 10, 60, 0 },
+        { "Even screen %", &motor_tuning::screen_even_pct, 10, 0, 100, 0 },
         { "Dash distance", &motor_tuning::dash_distance, 2, 6, 100, 0 },
         { "Dash frames", &motor_tuning::dash_frames, 1, 2, 40, 0 },
+        { "Dash full speed %", &motor_tuning::dash_hold_pct, 5, 0, 100, 0 },
         { "Dash charges", &motor_tuning::dash_charges, 1, 1, 4, 0 },
         { "Recharge frames", &motor_tuning::recharge_frames, 2, 0, 180, 0 },
         { "Chain after", &motor_tuning::chain_after, 1, 0, 30, 0 },
         { "Input buffer", &motor_tuning::buffer_frames, 1, 0, 30, 0 },
+        { "Dash aim frames", &motor_tuning::aim_frames, 1, 0, 8, 0 },
+        { "Diagonal grace", &motor_tuning::diag_grace, 1, 0, 10, 0 },
         { "Exit speed %", &motor_tuning::exit_speed_pct, 10, 0, 200, 0 },
         { "I-frames after", &motor_tuning::iframes_after, 1, 0, 30, 0 },
     };
@@ -89,7 +93,7 @@ namespace
     public:
         lab() :
             _camera(bn::camera_ptr::create(0, 0)),
-            _bg(bn::regular_bg_items::lab.create_bg(0, 0)),
+            _bg(bn::regular_bg_items::lab_floor.create_bg(0, 0)),
             _avatar(_camera),
             _text(common::variable_8x8_sprite_font)
         {
@@ -131,6 +135,8 @@ namespace
                     {
                         _motor.reset(bn::fixed_point(0, 0), _motor.face_x(), _motor.face_y());
                         _avatar.clear_effects();
+                        _cam_pos = bn::fixed_point();
+                        _camera.set_position(0, 0);
                     }
 
                     // In slow motion the world steps every 4th frame; input is still read every frame.
@@ -141,7 +147,7 @@ namespace
                     {
                         _pending.dx = int(bn::keypad::right_held()) - int(bn::keypad::left_held());
                         _pending.dy = int(bn::keypad::down_held()) - int(bn::keypad::up_held());
-                        _motor.update(_pending, tuning());
+                        _motor.update(_pending, tuning(), 0, endless);
 
                         if(_motor.dash_started())
                         {
@@ -149,6 +155,7 @@ namespace
                         }
 
                         _avatar.update(_motor, tuning().dash_charges);
+                        update_camera();
                         _pending = motor_input();
                     }
                 }
@@ -171,6 +178,20 @@ namespace
         int _frame = 0;
         bool _panel_open = false;
         bool _slow = false;
+        bn::fixed_point _cam_pos;
+
+        // The floor repeats, so the hero never meets a wall here.
+        static constexpr int endless = 30000;
+
+        void update_camera()
+        {
+            // Follow with a little lead in the direction of travel, so a dash
+            // opens up space ahead instead of running off the screen edge.
+            bn::fixed_point lead(_motor.pos().x() + _motor.vel().x() * 6, _motor.pos().y() + _motor.vel().y() * 6);
+            bn::fixed_point target = project(lead, hero_lift);
+            _cam_pos += (target - _cam_pos) / 8;
+            _camera.set_position(_cam_pos.x().round_integer(), _cam_pos.y().round_integer());
+        }
 
         void show_help()
         {

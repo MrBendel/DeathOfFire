@@ -227,7 +227,11 @@ impl<I: MemoryInterface> Arm7tdmiCore<I> {
                 Some(result)
             }
         } else {
-            let c = carry as u32;
+            // DOF: ADC/SBC/RSC take the C flag as it was before this instruction,
+            // not the barrel shifter's carry-out (which only feeds the flags of
+            // logical ops). Using the shifter carry broke e.g. "adc r0, r3, r0, lsl #1"
+            // in gba-modern's isqrt32, so every bn::sqrt returned 0.
+            let c = self.cpsr.C() as u32;
             // TST/TEQ/CMP/CMN with s_flag=false is only reachable after the
             // `rd == REG_PC && s_flag` block above called transfer_spsr_mode()
             // and cleared s_flag. Those opcodes never write to Rd, so return None.

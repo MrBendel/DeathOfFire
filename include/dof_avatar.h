@@ -51,9 +51,11 @@ namespace dof
         bn::camera_ptr _camera;
         bn::sprite_ptr _sprite;
         bn::sprite_ptr _shadow;
-        bn::sprite_palette_ptr _ghost_palette;
-        bn::vector<ghost, 6> _ghosts;
-        bn::vector<puff, 4> _puffs;
+        bn::sprite_palette_ptr _ghost_hot;
+        bn::sprite_palette_ptr _ghost_warm;
+        bn::sprite_palette_ptr _ghost_dim;
+        bn::vector<ghost, 8> _ghosts;
+        bn::vector<puff, 6> _puffs;
         bn::vector<bn::sprite_ptr, 4> _pips;
         bn::fixed _anim;
         int _shown_charges = -1;
@@ -62,8 +64,9 @@ namespace dof
         bool _squash_wide = true;
         int _forced_frame = -1;
         int _tick = 0;
+        int _dash_tick = 0;
 
-        void _spawn_puff(const bn::fixed_point& world, int lift);
+        void _spawn_puff(const bn::fixed_point& world, int lift, int first_frame = 0);
         void _update_pips(int charges, int max_charges);
     };
 }
