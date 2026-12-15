@@ -21,9 +21,6 @@
 #include "bn_sprite_palettes.h"
 #include "bn_sprite_text_generator.h"
 
-#include "bn_regular_bg_items_arena.h"
-#include "bn_regular_bg_items_arena_sandstone.h"
-#include "bn_regular_bg_items_arena_sanctum.h"
 #include "bn_regular_bg_items_canopy.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_slash.h"
@@ -43,14 +40,15 @@
 #include "dof_iso.h"
 #include "dof_motor.h"
 #include "dof_avatar.h"
+#include "dof_room_gen.h"
 
 namespace dof
 {
 
 namespace
 {
-    // Spacious isometric clearing matching the real 3D-baked 512x256 BoF IV forest arena.
-    constexpr int run_arena_r = 84;
+    // Wide safety bound for 512x512 procedural rooms (actual walls/pits enforced by procedural_room).
+    constexpr int run_arena_r = 320;
 
     // How far above its ground point each sprite's centre is drawn.
     // imp_lift and prop_lift adapt automatically to stand-in vs art/ override sprite sizes.
@@ -190,7 +188,6 @@ namespace
             _tuning = tuning();  // whatever the Movement Lab is set to
             _tuning.recharge_frames = bn::max(_tuning.recharge_frames - save.up_dash * 5, 6);
 
-            set_biome(0);
             _canopy.set_camera(_camera);
             _canopy.set_priority(2);
             _text.set_bg_priority(1);
@@ -220,7 +217,7 @@ namespace
         const save_data& _save;
         bn::random _rng;
         bn::camera_ptr _camera;
-        bn::optional<bn::regular_bg_ptr> _bg;
+        procedural_room _room;
         bn::regular_bg_ptr _canopy;
         hero_motor _motor;
         hero_avatar _avatar;
@@ -239,6 +236,7 @@ namespace
 
         // hero state (world coordinates)
         bn::fixed_point _pos;  // copy of _motor.pos(), updated every frame
+        bn::fixed_point _last_safe_pos;
         bn::fixed_point _cam_pos;
         bn::fixed_point _portal_pos;
         int _max_hp = 3;
@@ -255,25 +253,13 @@ namespace
         int _run_embers = 0;
         int _boss_bucket = -1;
         int _biome_idx = 0;
+        int _shape_idx = 0;
 
-        void set_biome(int idx)
+        void load_room_layout(int shape_idx, int biome_idx, unsigned seed)
         {
-            _biome_idx = idx % 3;
-            _bg.reset();  // Free old biome tiles from GBA VRAM before allocating the next one!
-            switch(_biome_idx)
-            {
-            case 0:
-                _bg = bn::regular_bg_items::arena.create_bg(0, 0);
-                break;
-            case 1:
-                _bg = bn::regular_bg_items::arena_sandstone.create_bg(0, 0);
-                break;
-            default:
-                _bg = bn::regular_bg_items::arena_sanctum.create_bg(0, 0);
-                break;
-            }
-            _bg->set_camera(_camera);
-            _bg->set_priority(3);
+            _shape_idx = shape_idx % int(room_shape::count);
+            _biome_idx = biome_idx % 3;
+            _room.generate(static_cast<room_shape>(_shape_idx), _biome_idx, seed, _camera);
             spawn_props_for_biome(_biome_idx);
         }
 
@@ -282,12 +268,10 @@ namespace
             _props.clear();
             int pillar_frame = 2 + (biome_idx % 3);  // 2=stump, 3=sandstone pillar, 4=obsidian obelisk
 
-            constexpr bn::fixed_point pillar_spots[4] = {
-                { -34, -34 },
-                {  34, -34 },
-                { -34,  34 },
-                {  34,  34 },
-            };
+            bn::vector<bn::fixed_point, 6> pillar_spots;
+            bn::vector<bn::fixed_point, 4> brazier_spots;
+            _room.fill_prop_spots(pillar_spots, brazier_spots);
+
             for(const bn::fixed_point& p : pillar_spots)
             {
                 bn::sprite_ptr spr = bn::sprite_items::props.create_sprite(project(p, prop_lift), pillar_frame);
@@ -299,10 +283,6 @@ namespace
                 _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, false });
             }
 
-            constexpr bn::fixed_point brazier_spots[2] = {
-                { -52,  10 },
-                {  10, -52 },
-            };
             for(const bn::fixed_point& p : brazier_spots)
             {
                 bn::sprite_ptr spr = bn::sprite_items::props.create_sprite(project(p, prop_lift), 0);
@@ -376,9 +356,15 @@ namespace
         bool play_room(int room)
         {
             bool boss_room = room == rooms_per_run;
-            set_biome(boss_room ? 2 : (room >= 2 ? 1 : 0));
-            _pos = bn::fixed_point(0, 0);
+            int biome = boss_room ? 2 : (room >= 2 ? 1 : 0);
+            int shape = boss_room ? int(room_shape::courtyard) : ((room - 1 + _save.runs) % int(room_shape::count));
+            load_room_layout(shape, biome, unsigned(_rng.get_int(0, 65535)));
+
+            _pos = _room.hero_spawn();
+            _last_safe_pos = _pos;
             _cam_pos = project(_pos, hero_lift);
+            _cam_pos.set_x(bn::clamp(_cam_pos.x(), bn::fixed(-136), bn::fixed(136)));
+            _cam_pos.set_y(bn::clamp(_cam_pos.y(), bn::fixed(-176), bn::fixed(176)));
             _camera.set_position(_cam_pos);
             _motor.reset(_pos, 0, -1);
             _avatar.clear_effects();
@@ -405,7 +391,14 @@ namespace
             {
                 if(bn::keypad::select_pressed())
                 {
-                    set_biome(_biome_idx + 1);
+                    int next_shape = (_shape_idx + 1) % int(room_shape::count);
+                    int next_biome = (_biome_idx + 1) % 3;
+                    load_room_layout(next_shape, next_biome, unsigned(_rng.get_int(0, 65535)));
+                    _pos = _room.hero_spawn();
+                    _last_safe_pos = _pos;
+                    _motor.reset(_pos, 0, -1);
+                    show_banner(_room.shape_name());
+                    banner_timer = 75;
                 }
 
                 if(banner_timer > 0 && --banner_timer == 0)
@@ -456,7 +449,20 @@ namespace
                 {
                     choose_boon();
                     boon_taken = true;
-                    _portal_pos = clamp_to_arena(_pos + bn::fixed_point(-32, -32), 16);
+                    _portal_pos = _room.hero_spawn();
+                    static constexpr bn::fixed_point portal_offsets[] = {
+                        { -28, -28 }, { 28, -28 }, { -28, 28 }, { 28, 28 },
+                        { -20, 0 },   { 20, 0 },   { 0, -20 },  { 0, 20 },
+                    };
+                    for(const bn::fixed_point& off : portal_offsets)
+                    {
+                        bn::fixed_point cand = _pos + off;
+                        if(_room.can_stand(cand, false))
+                        {
+                            _portal_pos = cand;
+                            break;
+                        }
+                    }
                     _portal = bn::sprite_items::portal.create_sprite(project(_portal_pos, 14));
                     _portal->set_camera(_camera);
                     _portal->set_z_order(depth_z(_portal_pos) + 1);
@@ -495,19 +501,23 @@ namespace
 
         bn::fixed_point random_spawn()
         {
-            // Spawn enemies in a Vampire Survivors-style ring around the hero
-            bn::fixed_point p;
+            // Pick a guaranteed walkable floor tile in a ring around the hero
+            bn::fixed_point p = _room.hero_spawn();
 
-            for(int tries = 0; tries < 12; ++tries)
+            for(int tries = 0; tries < 24; ++tries)
             {
-                int ox = _rng.get_int(-110, 111);
-                int oy = _rng.get_int(-110, 111);
-                p = clamp_to_arena(_pos + bn::fixed_point(ox, oy), 12);
-
-                if(dist2(p, _pos) > 55 * 55)
+                int sx = _rng.get_int(-200, 201);
+                int sy = _rng.get_int(-180, 181);
+                if(_room.tile_at_screen(sx, sy) != room_tile::floor)
                 {
-                    break;
+                    continue;
                 }
+                bn::fixed_point cand = _room.screen_to_world(sx, sy);
+                if(dist2(cand, _pos) > 48 * 48 && dist2(cand, _pos) < 150 * 150)
+                {
+                    return cand;
+                }
+                p = cand;
             }
 
             return p;
@@ -732,8 +742,41 @@ namespace
                 input.dash_pressed = bn::keypad::b_pressed();
             }
 
+            bn::fixed_point prev_pos = _pos;
             _motor.update(input, _tuning, 4, run_arena_r);
-            _pos = _motor.pos();
+            bn::fixed_point next_pos = _motor.pos();
+            bool allow_pit = _motor.dashing();
+
+            if(!_room.can_stand(next_pos, allow_pit))
+            {
+                // Smooth axis-sliding along walls and pit ledges
+                bn::fixed_point slide_x(next_pos.x(), prev_pos.y());
+                bn::fixed_point slide_y(prev_pos.x(), next_pos.y());
+                if(_room.can_stand(slide_x, allow_pit))
+                {
+                    next_pos = slide_x;
+                }
+                else if(_room.can_stand(slide_y, allow_pit))
+                {
+                    next_pos = slide_y;
+                }
+                else
+                {
+                    next_pos = prev_pos;
+                }
+            }
+
+            // If a dash ended mid-pit, pull hero cleanly back to last safe ground
+            if(!allow_pit && !_room.can_stand(next_pos, false))
+            {
+                next_pos = _last_safe_pos;
+            }
+            else if(_room.can_stand(next_pos, false))
+            {
+                _last_safe_pos = next_pos;
+            }
+
+            _pos = next_pos;
             push_out_of_props(_pos, 11);
             _motor.set_pos(_pos);
 
@@ -893,6 +936,7 @@ namespace
                     continue;
                 }
 
+                bn::fixed_point prev_epos = e.pos;
                 bn::fixed d2 = dist2(e.pos, _pos);
                 bn::fixed to_hero = angle_between(e.pos, _pos);
 
@@ -927,6 +971,15 @@ namespace
                 e.pos += e.knock;
                 e.knock = bn::fixed_point(e.knock.x() * bn::fixed(0.75), e.knock.y() * bn::fixed(0.75));
                 e.pos = clamp_to_arena(e.pos, radius(e.kind));
+                bool can_float = (e.kind == enemy_kind::wraith);
+                if(!_room.can_stand(e.pos, can_float))
+                {
+                    bn::fixed_point sx(e.pos.x(), prev_epos.y());
+                    bn::fixed_point sy(prev_epos.x(), e.pos.y());
+                    if(_room.can_stand(sx, can_float)) e.pos = sx;
+                    else if(_room.can_stand(sy, can_float)) e.pos = sy;
+                    else e.pos = prev_epos;
+                }
 
                 int touch = radius(e.kind) + 4;
 
@@ -1117,6 +1170,7 @@ namespace
                 }
 
                 bool out = hit_prop ||
+                           _room.blocks_projectile(it->pos) ||
                            it->pos.x() < -run_arena_r - 4 || it->pos.x() > run_arena_r + 4 ||
                            it->pos.y() < -run_arena_r - 4 || it->pos.y() > run_arena_r + 4;
 
@@ -1171,9 +1225,9 @@ namespace
             // A little lead in the direction of travel, so dashes open up space ahead.
             bn::fixed_point lead(_pos.x() + _motor.vel().x() * 6, _pos.y() + _motor.vel().y() * 6);
             bn::fixed_point target = project(lead, hero_lift);
-            // Clamp camera inside the 512x256 baked BoF IV forest clearing
-            target.set_x(bn::clamp(target.x(), bn::fixed(-116), bn::fixed(116)));
-            target.set_y(bn::clamp(target.y(), bn::fixed(-44), bn::fixed(44)));
+            // Clamp camera inside the 512x512 procedural Hades room (240x160 viewport -> +/-136, +/-176)
+            target.set_x(bn::clamp(target.x(), bn::fixed(-136), bn::fixed(136)));
+            target.set_y(bn::clamp(target.y(), bn::fixed(-176), bn::fixed(176)));
             _cam_pos.set_x(_cam_pos.x() + (target.x() - _cam_pos.x()) / 6);
             _cam_pos.set_y(_cam_pos.y() + (target.y() - _cam_pos.y()) / 6);
 
