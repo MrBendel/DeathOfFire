@@ -268,30 +268,21 @@ namespace
             _props.clear();
             int pillar_frame = 2 + (biome_idx % 3);  // 2=stump, 3=sandstone pillar, 4=obsidian obelisk
 
-            bn::vector<bn::fixed_point, 6> pillar_spots;
-            bn::vector<bn::fixed_point, 4> brazier_spots;
-            _room.fill_prop_spots(pillar_spots, brazier_spots);
+            bn::fixed_point spots[8];
+            int n = _room.fill_prop_spots(spots, 8, unsigned(_rng.get_int(0, 65535)));
 
-            for(const bn::fixed_point& p : pillar_spots)
+            for(int i = 0; i < n; ++i)
             {
-                bn::sprite_ptr spr = bn::sprite_items::props.create_sprite(project(p, prop_lift), pillar_frame);
+                const bn::fixed_point& p = spots[i];
+                bool is_brazier = (i % 2) == 1;
+                int frame = is_brazier ? 0 : pillar_frame;
+                bn::sprite_ptr spr = bn::sprite_items::props.create_sprite(project(p, prop_lift), frame);
                 bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p));
                 spr.set_camera(_camera);
                 sh.set_camera(_camera);
                 spr.set_z_order(depth_z(p));
                 sh.set_z_order(1000);
-                _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, false });
-            }
-
-            for(const bn::fixed_point& p : brazier_spots)
-            {
-                bn::sprite_ptr spr = bn::sprite_items::props.create_sprite(project(p, prop_lift), 0);
-                bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p));
-                spr.set_camera(_camera);
-                sh.set_camera(_camera);
-                spr.set_z_order(depth_z(p));
-                sh.set_z_order(1000);
-                _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, true });
+                _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, is_brazier });
             }
         }
 
@@ -357,8 +348,7 @@ namespace
         {
             bool boss_room = room == rooms_per_run;
             int biome = boss_room ? 2 : (room >= 2 ? 1 : 0);
-            int shape = boss_room ? int(room_shape::courtyard) : ((room - 1 + _save.runs) % int(room_shape::count));
-            load_room_layout(shape, biome, unsigned(_rng.get_int(0, 65535)));
+            load_room_layout(biome, biome, unsigned(_rng.get_int(0, 65535)));
 
             _pos = _room.hero_spawn();
             _last_safe_pos = _pos;
@@ -391,11 +381,14 @@ namespace
             {
                 if(bn::keypad::select_pressed())
                 {
-                    int next_shape = (_shape_idx + 1) % int(room_shape::count);
                     int next_biome = (_biome_idx + 1) % 3;
-                    load_room_layout(next_shape, next_biome, unsigned(_rng.get_int(0, 65535)));
+                    load_room_layout(next_biome, next_biome, unsigned(_rng.get_int(0, 65535)));
                     _pos = _room.hero_spawn();
                     _last_safe_pos = _pos;
+                    _cam_pos = project(_pos, hero_lift);
+                    _cam_pos.set_x(bn::clamp(_cam_pos.x(), bn::fixed(-136), bn::fixed(136)));
+                    _cam_pos.set_y(bn::clamp(_cam_pos.y(), bn::fixed(-176), bn::fixed(176)));
+                    _camera.set_position(_cam_pos);
                     _motor.reset(_pos, 0, -1);
                     show_banner(_room.shape_name());
                     banner_timer = 75;
