@@ -64,6 +64,11 @@ jobs:
       - name: Boot the ROM headless
         run: node harness/cli.mjs run --frames 600 --shot build/pages-boot.png
 
+      - name: Stress-play the run (fails on a Butano error screen)
+        run: |
+          node scripts/stress.mjs --seed 7
+          node scripts/stress.mjs --seed 23
+
       - name: Bundle standalone playtest page
         run: |
           node scripts/bundle.mjs --standalone
