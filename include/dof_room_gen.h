@@ -47,6 +47,9 @@ namespace dof
 
         bn::fixed_point hero_spawn() const;
         int fill_prop_spots(bn::fixed_point* out_world, int max_count, unsigned seed) const;
+        int fill_destructible_spots(
+            bn::fixed_point* out_world, int max_count,
+            const bn::fixed_point* avoid_props, int avoid_count, unsigned seed) const;
 
         bn::string_view shape_name() const;
         room_shape current_shape() const { return _shape; }

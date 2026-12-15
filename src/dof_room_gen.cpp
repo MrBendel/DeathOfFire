@@ -224,6 +224,120 @@ namespace dof
         return count;
     }
 
+    int procedural_room::fill_destructible_spots(
+        bn::fixed_point* out_world, int max_count,
+        const bn::fixed_point* avoid_props, int avoid_count, unsigned seed) const
+    {
+        int count = 0;
+        bn::fixed_point spawn = hero_spawn();
+
+        // Smashable barrels/urns placed in inviting Hades-style side pockets & flanks
+        // (verified clear of steps, bridge railings, sun medallions, and spawn).
+        static constexpr int forest_dest[][2] = {
+            { 18, 15 }, { 13, 15 }, { 15, 19 }, { 16, 11 },
+            { 9, 14 },  { 22, 18 }, { 10, 19 }, { 21, 10 },
+        };
+        static constexpr int sandstone_dest[][2] = {
+            { 6, 11 },  { 11, 6 },  { 5, 6 },   { 14, 7 },
+            { 25, 20 }, { 20, 25 }, { 26, 25 }, { 18, 25 },
+        };
+        static constexpr int sanctum_dest[][2] = {
+            // Flanking the central altar (great for luring enemies into Ember Urn blasts!)
+            // plus outer ring pockets clear of bridge ramps
+            { 12, 14 }, { 19, 14 }, { 12, 18 }, { 19, 18 },
+            { 10, 6 },  { 21, 6 },  { 10, 26 }, { 21, 26 },
+        };
+
+        const int (*candidates)[2] = forest_dest;
+        int n_cand = int(sizeof(forest_dest) / sizeof(forest_dest[0]));
+        if(_shape == room_shape::sandstone_bridges)
+        {
+            candidates = sandstone_dest;
+            n_cand = int(sizeof(sandstone_dest) / sizeof(sandstone_dest[0]));
+        }
+        else if(_shape == room_shape::sanctum_ring)
+        {
+            candidates = sanctum_dest;
+            n_cand = int(sizeof(sanctum_dest) / sizeof(sanctum_dest[0]));
+        }
+
+        unsigned rng = seed ^ 0xD357u;
+        int start = int(next_rng(rng) % 2u);
+
+        for(int step = 0; step < n_cand && count < max_count; ++step)
+        {
+            int idx = (start + step) % n_cand;
+            int gx = candidates[idx][0];
+            int gy = candidates[idx][1];
+
+            // Require walkable floor and no adjacent pit drop-off
+            bool ok = true;
+            for(int dy = -1; dy <= 1 && ok; ++dy)
+            {
+                for(int dx = -1; dx <= 1; ++dx)
+                {
+                    if(grid_at(gx + dx, gy + dy) != room_tile::floor)
+                    {
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+            if(! ok)
+            {
+                continue;
+            }
+
+            bn::fixed sx = (gx - grid_w / 2) * tile_px + tile_px / 2;
+            bn::fixed sy = (gy - grid_h / 2) * tile_px + tile_px / 2;
+            bn::fixed_point w = screen_to_world(sx, sy);
+
+            // Clear of hero spawn
+            bn::fixed dx = w.x() - spawn.x();
+            bn::fixed dy = w.y() - spawn.y();
+            if(dx * dx + dy * dy < 28 * 28)
+            {
+                continue;
+            }
+
+            // Clear of solid obstacles
+            bool overlap = false;
+            for(int j = 0; j < avoid_count; ++j)
+            {
+                bn::fixed px = w.x() - avoid_props[j].x();
+                bn::fixed py = w.y() - avoid_props[j].y();
+                if(px * px + py * py < 30 * 30)
+                {
+                    overlap = true;
+                    break;
+                }
+            }
+            if(overlap)
+            {
+                continue;
+            }
+
+            // Clear of other destructibles
+            for(int j = 0; j < count; ++j)
+            {
+                bn::fixed px = w.x() - out_world[j].x();
+                bn::fixed py = w.y() - out_world[j].y();
+                if(px * px + py * py < 32 * 32)
+                {
+                    overlap = true;
+                    break;
+                }
+            }
+            if(overlap)
+            {
+                continue;
+            }
+
+            out_world[count++] = w;
+        }
+        return count;
+    }
+
     bn::string_view procedural_room::shape_name() const
     {
         switch(_shape)

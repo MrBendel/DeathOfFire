@@ -35,6 +35,7 @@
 #include "bn_sprite_items_prop_tree.h"
 #include "bn_sprite_items_prop_pillar.h"
 #include "bn_sprite_items_prop_monolith.h"
+#include "bn_sprite_items_destructibles.h"
 #include "bn_sprite_items_boons.h"
 #include "bn_sound_items.h"
 
@@ -108,6 +109,16 @@ namespace
         bn::sprite_ptr shadow;
         bn::fixed_point pos;
         bool brazier = false;
+    };
+
+    struct destructible_prop
+    {
+        bn::sprite_ptr sprite;
+        bn::optional<bn::sprite_ptr> shadow;
+        bn::fixed_point pos;
+        uint8_t biome = 0;   // 0=barrel, 1=sandstone urn, 2=sanctum ember urn
+        uint8_t state = 0;   // 0=intact, 1=impact flash, 2=shatter burst, 3=rubble
+        uint8_t timer = 0;
     };
 
     struct boon
@@ -241,6 +252,7 @@ namespace
         bn::vector<projectile, 24> _projectiles;
         bn::vector<pickup, 16> _pickups;
         bn::vector<arena_prop, 8> _props;
+        bn::vector<destructible_prop, 8> _destructibles;
         bn::vector<bn::sprite_ptr, 12> _hearts;
         bn::vector<bn::sprite_ptr, 8> _ember_hud;
         bn::vector<bn::sprite_ptr, 12> _boss_bar;
@@ -302,6 +314,114 @@ namespace
                 spr.set_z_order(depth_z(p));
                 sh.set_z_order(1000);
                 _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, is_brazier });
+            }
+
+            // Spawn smashable biome destructibles (barrels / sandstone urns / explosive ember urns)
+            _destructibles.clear();
+            bn::fixed_point dspots[6];
+            int dn = _room.fill_destructible_spots(dspots, 6, spots, n, unsigned(_rng.get_int(0, 65535)));
+            uint8_t b_id = uint8_t(biome_idx % 3);
+            constexpr int dest_lift = 13;  // 32x32 anchored on row 29
+
+            for(int i = 0; i < dn; ++i)
+            {
+                const bn::fixed_point& p = dspots[i];
+                bn::sprite_ptr spr = bn::sprite_items::destructibles.create_sprite(
+                    project(p, dest_lift), b_id * 4);
+                bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p));
+                spr.set_camera(_camera);
+                sh.set_camera(_camera);
+                spr.set_z_order(depth_z(p));
+                sh.set_z_order(1000);
+                _destructibles.push_back(destructible_prop{
+                    bn::move(spr), bn::move(sh), p, b_id, 0, 0
+                });
+            }
+        }
+
+        void shatter_destructible(destructible_prop& d)
+        {
+            if(d.state != 0)
+            {
+                return;
+            }
+            d.state = 1;
+            d.timer = 4;  // 4-frame impact flash & crack
+            d.sprite.set_tiles(bn::sprite_items::destructibles.tiles_item(), d.biome * 4 + 1);
+            bn::sound_items::sfx_hit.play(0.55, 1.35, 0);
+            _shake = bn::max(_shake, 3);
+        }
+
+        void update_destructibles()
+        {
+            for(destructible_prop& d : _destructibles)
+            {
+                if(d.state == 0)
+                {
+                    // Dash right through barrels/urns to smash them (Hades feel!)
+                    if(_motor.dashing() && dist2(_pos, d.pos) < 20 * 20)
+                    {
+                        shatter_destructible(d);
+                    }
+                    continue;
+                }
+
+                if(d.state == 1)
+                {
+                    if(--d.timer == 0)
+                    {
+                        d.state = 2;
+                        d.timer = 5;  // 5-frame flying splinters / fiery burst
+                        d.sprite.set_tiles(bn::sprite_items::destructibles.tiles_item(), d.biome * 4 + 2);
+                        d.shadow.reset();
+
+                        // Drop loot (1 ember, or rare +1 HP forest recovery when hurt)
+                        if(d.biome == 0 && _hp < _max_hp && _rng.get_int(4) == 0)
+                        {
+                            _hp = bn::min(_hp + 1, _max_hp);
+                            bn::sound_items::sfx_ember.play(0.7, 1.2, 0);
+                            refresh_hud();
+                        }
+                        else
+                        {
+                            drop_embers(d.pos, 1);
+                        }
+
+                        // Sanctum Ember Urn erupts in an AoE blast that damages nearby enemies!
+                        if(d.biome == 2)
+                        {
+                            _fx.spawn(fx_kind::burst, d.pos, false, 4);
+                            bn::sound_items::sfx_boom.play(0.75, 1.1, 0);
+                            _shake = bn::max(_shake, 8);
+                            for(enemy& e : _enemies)
+                            {
+                                if(e.spawn > 0 || e.hp <= 0)
+                                {
+                                    continue;
+                                }
+                                if(dist2(d.pos, e.pos) < 46 * 46)
+                                {
+                                    e.hp -= (_damage + 2);
+                                    e.flash = 8;
+                                    if(e.kind != enemy_kind::warden)
+                                    {
+                                        bn::fixed a = angle_between(d.pos, e.pos);
+                                        e.knock = from_angle(a, 4);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                else if(d.state == 2)
+                {
+                    if(--d.timer == 0)
+                    {
+                        d.state = 3;  // persistent rubble flat on floor behind characters
+                        d.sprite.set_tiles(bn::sprite_items::destructibles.tiles_item(), d.biome * 4 + 3);
+                        d.sprite.set_z_order(990);
+                    }
+                }
             }
         }
 
@@ -451,6 +571,7 @@ namespace
                 update_projectiles();
                 update_pickups();
                 update_props();
+                update_destructibles();
                 update_camera();
 
                 if(_hp <= 0)
@@ -886,6 +1007,20 @@ namespace
 
                     bn::sound_items::sfx_hit.play(0.7);
                     _shake = bn::max(_shake, 3);
+                }
+            }
+
+            // Sword slash also smashes destructible barrels & urns in the swing arc
+            for(destructible_prop& d : _destructibles)
+            {
+                if(d.state != 0)
+                {
+                    continue;
+                }
+                bn::fixed reach_sq = (hit_radius + 14) * (hit_radius + 14);
+                if(dist2(centre, d.pos) < reach_sq)
+                {
+                    shatter_destructible(d);
                 }
             }
         }
