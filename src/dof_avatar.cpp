@@ -6,7 +6,6 @@
 
 #include "bn_sprite_items_hero.h"
 #include "bn_sprite_items_shadow.h"
-#include "bn_sprite_items_dust.h"
 #include "bn_sprite_items_pip.h"
 
 #include "dof_iso.h"
@@ -52,7 +51,6 @@ namespace
     }
 
     constexpr int ghost_life = 9;
-    constexpr int puff_life = 12;
 
     // Hero sheet direction index for a facing (screen d-pad direction).
     int direction_index(int fx, int fy)
@@ -68,7 +66,8 @@ hero_avatar::hero_avatar(const bn::camera_ptr& camera) :
     _shadow(bn::sprite_items::shadow.create_sprite(0, 0)),
     _ghost_hot(bn::sprite_palette_item(ghost_hot_colors, bn::bpp_mode::BPP_4).create_palette()),
     _ghost_warm(bn::sprite_palette_item(ghost_warm_colors, bn::bpp_mode::BPP_4).create_palette()),
-    _ghost_dim(bn::sprite_palette_item(ghost_dim_colors, bn::bpp_mode::BPP_4).create_palette())
+    _ghost_dim(bn::sprite_palette_item(ghost_dim_colors, bn::bpp_mode::BPP_4).create_palette()),
+    _fx(camera)
 {
     _sprite.set_camera(_camera);
     _shadow.set_camera(_camera);
@@ -79,22 +78,9 @@ hero_avatar::hero_avatar(const bn::camera_ptr& camera) :
 void hero_avatar::clear_effects()
 {
     _ghosts.clear();
-    _puffs.clear();
+    _fx.clear();
     _squash = 0;
     _sprite.remove_affine_mat();
-}
-
-void hero_avatar::_spawn_puff(const bn::fixed_point& world, int lift, int first_frame)
-{
-    if(_puffs.full())
-    {
-        _puffs.erase(_puffs.begin());
-    }
-
-    _puffs.push_back(puff{ bn::sprite_items::dust.create_sprite(snap(project(world, lift))), puff_life - first_frame * 3 });
-    puff& p = _puffs.back();
-    p.sprite.set_camera(_camera);
-    p.sprite.set_z_order(depth_z(world) + 2);
 }
 
 void hero_avatar::_update_pips(int charges, int max_charges)
@@ -149,25 +135,32 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
         frame = _forced_frame;
     }
 
-    // Dash start: squash and stretch, a dust puff and the first afterimage.
+    // Dash start: squash and stretch, dust kicked out behind, and sparks when
+    // a second dash chains off the first.
     if(motor.dash_started())
     {
         _squash = 7;
         _squash_wide = fx != 0;
         const dpad_dir& d = dpad(fx, fy);
-        _spawn_puff(bn::fixed_point(pos.x() - d.wx * 3, pos.y() - d.wy * 3), 4);
+        _fx.spawn(fx_kind::dash_dust, bn::fixed_point(pos.x() - d.wx * 6, pos.y() - d.wy * 6), fx < 0, 3);
+
+        if(motor.chained())
+        {
+            _fx.spawn(fx_kind::sparks, pos, fx < 0, 2);
+        }
     }
     else if(motor.dash_ended())
     {
         // Landing: a short squash the other way and a puff at the feet.
         _squash = 4;
         _squash_wide = fx == 0;
-        _spawn_puff(pos, 3, 1);
+        _fx.spawn(fx_kind::step_dust, pos, false, 3);
     }
     else if(motor.skidded() || motor.started_running())
     {
         const dpad_dir& d = dpad(motor.face_x(), motor.face_y());
-        _spawn_puff(bn::fixed_point(pos.x() - d.wx * 4, pos.y() - d.wy * 4), 3, motor.skidded() ? 0 : 1);
+        _fx.spawn(fx_kind::step_dust, bn::fixed_point(pos.x() - d.wx * 4, pos.y() - d.wy * 4),
+                  motor.face_x() < 0, motor.skidded() ? 3 : 2);
     }
 
     _sprite.set_tiles(bn::sprite_items::hero.tiles_item(), frame);
@@ -243,19 +236,7 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
         }
     }
 
-    for(auto it = _puffs.begin(); it != _puffs.end();)
-    {
-        if(--it->life <= 0)
-        {
-            it = _puffs.erase(it);
-        }
-        else
-        {
-            it->sprite.set_tiles(bn::sprite_items::dust.tiles_item(), (puff_life - 1 - it->life) / 3);
-            ++it;
-        }
-    }
-
+    _fx.update();
     _update_pips(motor.charges(), max_charges);
 }
 

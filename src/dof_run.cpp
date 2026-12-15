@@ -40,6 +40,7 @@
 #include "dof_iso.h"
 #include "dof_motor.h"
 #include "dof_avatar.h"
+#include "dof_fx.h"
 #include "dof_room_gen.h"
 
 namespace dof
@@ -175,6 +176,7 @@ namespace
             _camera(bn::camera_ptr::create(0, 0)),
             _canopy(bn::regular_bg_items::canopy.create_bg(0, 0)),
             _avatar(_camera),
+            _fx(_camera),
             _text(common::variable_8x16_sprite_font)
         {
             for(int i = 0; i < save.runs * 3 + save.heat; ++i)
@@ -221,6 +223,13 @@ namespace
         bn::regular_bg_ptr _canopy;
         hero_motor _motor;
         hero_avatar _avatar;
+        fx_layer _fx;
+        int _spawn_sfx_wait = 0;
+
+        // Enemy arrival: a flickering scorch mark for the telegraph, then a
+        // flame burst with the enemy inside, flashing until it can act.
+        static constexpr int spawn_reveal = 14;     // frames from the burst until it acts
+        static constexpr int spawn_telegraph = 32;  // frames of warning before the burst
         motor_tuning _tuning;
         bn::optional<bn::sprite_ptr> _slash;
         bn::optional<bn::sprite_ptr> _portal;
@@ -358,6 +367,7 @@ namespace
             _camera.set_position(_cam_pos);
             _motor.reset(_pos, 0, -1);
             _avatar.clear_effects();
+            _fx.clear();
             _portal.reset();
             _projectiles.clear();
             _pickups.clear();
@@ -427,6 +437,7 @@ namespace
 
                 update_hero();
                 update_enemies();
+                _fx.update();
                 update_projectiles();
                 update_pickups();
                 update_props();
@@ -534,10 +545,13 @@ namespace
             e.shadow.set_camera(_camera);
             e.shadow.set_z_order(1000);
             e.timer = kind == enemy_kind::wraith ? 90 + _rng.get_int(60) : 80;
+            // Staggered, so a wave ripples in instead of popping all at once.
+            e.spawn = spawn_reveal + spawn_telegraph + _rng.get_int(28);
+            e.sprite.set_visible(false);
 
             if(kind == enemy_kind::warden)
             {
-                e.spawn = 45;
+                e.spawn = spawn_reveal + spawn_telegraph + 20;
                 e.shadow.set_scale(2);
             }
         }
@@ -909,6 +923,11 @@ namespace
 
         void update_enemies()
         {
+            if(_spawn_sfx_wait > 0)
+            {
+                --_spawn_sfx_wait;
+            }
+
             for(enemy& e : _enemies)
             {
                 ++e.anim;
@@ -916,6 +935,34 @@ namespace
                 if(e.spawn > 0)
                 {
                     --e.spawn;
+
+                    if(e.spawn > spawn_reveal)
+                    {
+                        // Telegraph: only the scorch mark shows, flickering faster as it nears.
+                        int rate = e.spawn > spawn_reveal + 16 ? 8 : 4;
+                        e.shadow.set_visible((e.spawn / rate) % 2 == 0);
+                        place_enemy(e);
+                        continue;
+                    }
+
+                    if(e.spawn == spawn_reveal)
+                    {
+                        e.sprite.set_visible(true);
+                        e.shadow.set_visible(true);
+                        _fx.spawn(fx_kind::burst, e.pos, _rng.get_int(2) == 0, 3);
+
+                        if(e.kind == enemy_kind::warden)
+                        {
+                            _shake = bn::max(_shake, 10);
+                            bn::sound_items::sfx_boom.play(0.8);
+                        }
+                        else if(_spawn_sfx_wait == 0)
+                        {
+                            bn::sound_items::sfx_boom.play(0.3, 1.6, 0);
+                            _spawn_sfx_wait = 6;
+                        }
+                    }
+
                     int flash_frame = e.kind == enemy_kind::imp ? 2 : e.kind == enemy_kind::wraith ? 3 : 4;
                     const bn::sprite_item& item = e.kind == enemy_kind::imp ? bn::sprite_items::imp :
                             e.kind == enemy_kind::wraith ? bn::sprite_items::wraith : bn::sprite_items::warden;

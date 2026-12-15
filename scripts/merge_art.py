@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Build the folders Butano actually imports: gen/graphics and gen/audio.
 
-Starts from the committed stand-ins (graphics/, audio/) and overlays anything
-with the same file name from the private art repo checkout (art/graphics,
-art/audio) when it is present. Files only change when their bytes differ, so
+Starts from the committed stand-ins (graphics/, audio/), overlays effects
+converted from the purchased packs in the private gameboy-art repo
+(build/packs/, see scripts/fx_sheets.py), then anything with the same file
+name from the private art repo checkout (art/graphics, art/audio) when present. Files only change when their bytes differ, so
 make doesn't rebuild everything each time. Run automatically by the Makefile.
 """
 
@@ -16,7 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def sync(kind: str) -> list[str]:
-    layers = [ROOT / kind, ROOT / "art" / kind]
+    layers = [ROOT / kind, ROOT / "build" / "packs" / kind, ROOT / "art" / kind]
     out = ROOT / "gen" / kind
     out.mkdir(parents=True, exist_ok=True)
     chosen: dict[str, pathlib.Path] = {}
@@ -40,6 +41,9 @@ def sync(kind: str) -> list[str]:
 
 
 if __name__ == "__main__":
+    import fx_sheets
+
+    fx_sheets.import_pack()
     replaced = sync("graphics") + sync("audio")
     if replaced:
         print("art overrides: " + ", ".join(sorted(set(replaced))))

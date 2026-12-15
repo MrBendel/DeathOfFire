@@ -11,6 +11,7 @@
 #include "bn_sprite_palette_ptr.h"
 
 #include "dof_motor.h"
+#include "dof_fx.h"
 
 namespace dof
 {
@@ -42,12 +43,6 @@ namespace dof
             int life;
         };
 
-        struct puff
-        {
-            bn::sprite_ptr sprite;
-            int life;
-        };
-
         bn::camera_ptr _camera;
         bn::sprite_ptr _sprite;
         bn::sprite_ptr _shadow;
@@ -55,7 +50,7 @@ namespace dof
         bn::sprite_palette_ptr _ghost_warm;
         bn::sprite_palette_ptr _ghost_dim;
         bn::vector<ghost, 8> _ghosts;
-        bn::vector<puff, 6> _puffs;
+        fx_layer _fx;
         bn::vector<bn::sprite_ptr, 4> _pips;
         bn::fixed _anim;
         int _shown_charges = -1;
@@ -66,7 +61,6 @@ namespace dof
         int _tick = 0;
         int _dash_tick = 0;
 
-        void _spawn_puff(const bn::fixed_point& world, int lift, int first_frame = 0);
         void _update_pips(int charges, int max_charges);
     };
 }
