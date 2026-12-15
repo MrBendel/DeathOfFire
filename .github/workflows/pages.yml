@@ -3,8 +3,11 @@ name: Build and Deploy Playtest to GitHub Pages
 # Builds the ROM and deploys the web emulator (the standalone playtest page
 # with the ROM built in) on every push to the default branch.
 #
-# The private art repo (art/) is not checked out here, so the public page is
-# built from the committed stand-ins in graphics/ and audio/ only.
+# The private art repo (art/) is not checked out here. The purchased effect
+# packs (private gameboy-art repo) are, when the ART_TOKEN secret is set: their
+# licences allow them in a published built game, and scripts/fx_sheets.py
+# converts them during the build without committing anything. Without the
+# secret the page uses the committed stand-ins.
 on:
   push:
   workflow_dispatch:
@@ -23,11 +26,14 @@ jobs:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     container: devkitpro/devkitarm:latest
+    env:
+      ART_TOKEN: ${{ secrets.ART_TOKEN }}
+      GB_ART: ${{ github.workspace }}/gameboy-art
     steps:
       - name: Install build tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends git python3 python-is-python3 ca-certificates
+          apt-get install -y --no-install-recommends git python3 python-is-python3 python3-pil ca-certificates
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,13 +43,23 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git submodule update --init --depth 1 butano
 
+      - name: Checkout purchased art packs (private)
+        if: env.ART_TOKEN != ''
+        uses: actions/checkout@v4
+        with:
+          repository: MrBendel/gameboy-art
+          token: ${{ secrets.ART_TOKEN }}
+          path: gameboy-art
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
       - name: Build ROM
-        run: node scripts/build.mjs
+        run: |
+          node scripts/build.mjs
+          ls build/packs/graphics 2>/dev/null || echo "no art packs: using stand-ins"
 
       - name: Boot the ROM headless
         run: node harness/cli.mjs run --frames 600 --shot build/pages-boot.png
