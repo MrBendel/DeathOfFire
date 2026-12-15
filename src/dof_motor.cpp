@@ -61,7 +61,7 @@ void hero_motor::_start_dash(const motor_input& input, const motor_tuning& t)
     _recharge = t.recharge_frames;
 }
 
-void hero_motor::update(const motor_input& input, const motor_tuning& t, int wall_margin)
+void hero_motor::update(const motor_input& input, const motor_tuning& t, int wall_margin, int bound_r)
 {
     _dash_started = false;
     _chained = false;
@@ -174,8 +174,8 @@ void hero_motor::update(const motor_input& input, const motor_tuning& t, int wal
     _pos += _vel;
 
     // Walls: stop the component pushing into them.
-    bn::fixed lo = -arena_r + wall_margin;
-    bn::fixed hi = arena_r - wall_margin;
+    bn::fixed lo = -bound_r + wall_margin;
+    bn::fixed hi = bound_r - wall_margin;
 
     if(_pos.x() < lo || _pos.x() > hi)
     {

@@ -22,6 +22,7 @@
 #include "bn_sprite_text_generator.h"
 
 #include "bn_regular_bg_items_arena.h"
+#include "bn_regular_bg_items_canopy.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_slash.h"
 #include "bn_sprite_items_imp.h"
@@ -45,13 +46,15 @@ namespace dof
 
 namespace
 {
+    // Spacious isometric clearing matching the real 3D-baked 512x256 BoF IV forest arena.
+    constexpr int run_arena_r = 84;
+
     // How far above its ground point each sprite's centre is drawn.
-    constexpr int imp_lift = 6;
+    // imp_lift adapts automatically to 16x16 stand-ins (6) or 32x32 art overrides (12).
+    constexpr int imp_lift = bn::sprite_items::imp.shape_size().height() / 2 - 2;
     constexpr int wraith_lift = 16;
     constexpr int warden_lift = 29;
     constexpr int fireball_lift = 8;
-
-    const bn::fixed_point portal_spot(-arena_r + 12, -arena_r + 12);
 
     enum class enemy_kind
     {
@@ -146,8 +149,8 @@ namespace
 
     bn::fixed_point clamp_to_arena(bn::fixed_point p, int margin)
     {
-        bn::fixed lo = -arena_r + margin;
-        bn::fixed hi = arena_r - margin;
+        bn::fixed lo = -run_arena_r + margin;
+        bn::fixed hi = run_arena_r - margin;
         p.set_x(bn::clamp(p.x(), lo, hi));
         p.set_y(bn::clamp(p.y(), lo, hi));
         return p;
@@ -161,6 +164,7 @@ namespace
             _save(save),
             _camera(bn::camera_ptr::create(0, 0)),
             _bg(bn::regular_bg_items::arena.create_bg(0, 0)),
+            _canopy(bn::regular_bg_items::canopy.create_bg(0, 0)),
             _avatar(_camera),
             _text(common::variable_8x16_sprite_font)
         {
@@ -176,6 +180,10 @@ namespace
             _tuning.recharge_frames = bn::max(_tuning.recharge_frames - save.up_dash * 5, 6);
 
             _bg.set_camera(_camera);
+            _bg.set_priority(3);
+            _canopy.set_camera(_camera);
+            _canopy.set_priority(2);
+            _text.set_bg_priority(1);
         }
 
         run_result play()
@@ -203,6 +211,7 @@ namespace
         bn::random _rng;
         bn::camera_ptr _camera;
         bn::regular_bg_ptr _bg;
+        bn::regular_bg_ptr _canopy;
         hero_motor _motor;
         hero_avatar _avatar;
         motor_tuning _tuning;
@@ -219,6 +228,8 @@ namespace
 
         // hero state (world coordinates)
         bn::fixed_point _pos;  // copy of _motor.pos(), updated every frame
+        bn::fixed_point _cam_pos;
+        bn::fixed_point _portal_pos;
         int _max_hp = 3;
         int _hp = 3;
         int _damage = 1;
@@ -264,7 +275,9 @@ namespace
         bool play_room(int room)
         {
             bool boss_room = room == rooms_per_run;
-            _pos = bn::fixed_point(arena_r - 14, arena_r - 14);
+            _pos = bn::fixed_point(0, 0);
+            _cam_pos = project(_pos, hero_lift);
+            _camera.set_position(_cam_pos);
             _motor.reset(_pos, 0, -1);
             _avatar.clear_effects();
             _portal.reset();
@@ -335,16 +348,17 @@ namespace
                 {
                     choose_boon();
                     boon_taken = true;
-                    _portal = bn::sprite_items::portal.create_sprite(project(portal_spot, 14));
+                    _portal_pos = clamp_to_arena(_pos + bn::fixed_point(-32, -32), 16);
+                    _portal = bn::sprite_items::portal.create_sprite(project(_portal_pos, 14));
                     _portal->set_camera(_camera);
-                    _portal->set_z_order(depth_z(portal_spot) + 1);
+                    _portal->set_z_order(depth_z(_portal_pos) + 1);
                 }
 
                 if(_portal)
                 {
                     _portal->set_tiles(bn::sprite_items::portal.tiles_item(), (_walk_tick / 8) % 2);
 
-                    if(dist2(_pos, portal_spot) < 10 * 10)
+                    if(dist2(_pos, _portal_pos) < 12 * 12)
                     {
                         bn::sound_items::sfx_select.play(0.6);
                         fade_to_black();
@@ -373,11 +387,14 @@ namespace
 
         bn::fixed_point random_spawn()
         {
+            // Spawn enemies in a Vampire Survivors-style ring around the hero
             bn::fixed_point p;
 
             for(int tries = 0; tries < 12; ++tries)
             {
-                p = bn::fixed_point(_rng.get_int(-arena_r + 8, arena_r - 8), _rng.get_int(-arena_r + 8, arena_r - 8));
+                int ox = _rng.get_int(-110, 111);
+                int oy = _rng.get_int(-110, 111);
+                p = clamp_to_arena(_pos + bn::fixed_point(ox, oy), 12);
 
                 if(dist2(p, _pos) > 55 * 55)
                 {
@@ -607,7 +624,7 @@ namespace
                 input.dash_pressed = bn::keypad::b_pressed();
             }
 
-            _motor.update(input, _tuning);
+            _motor.update(input, _tuning, 4, run_arena_r);
             _pos = _motor.pos();
 
             if(_motor.dash_started())
@@ -979,8 +996,8 @@ namespace
                 it->sprite.set_position(project(it->pos, fireball_lift));
                 it->sprite.set_z_order(depth_z(it->pos) - 1);
                 it->sprite.set_tiles(bn::sprite_items::fireball.tiles_item(), (it->life / 4) % 2);
-                bool out = it->pos.x() < -arena_r - 4 || it->pos.x() > arena_r + 4 ||
-                           it->pos.y() < -arena_r - 4 || it->pos.y() > arena_r + 4;
+                bool out = it->pos.x() < -run_arena_r - 4 || it->pos.x() > run_arena_r + 4 ||
+                           it->pos.y() < -run_arena_r - 4 || it->pos.y() > run_arena_r + 4;
 
                 if(_hp > 0 && dist2(it->pos, _pos) < 6 * 6)
                 {
@@ -1030,15 +1047,24 @@ namespace
 
         void update_camera()
         {
+            bn::fixed_point target = project(_pos, hero_lift);
+            // Clamp camera inside the 512x256 baked BoF IV forest clearing
+            target.set_x(bn::clamp(target.x(), bn::fixed(-116), bn::fixed(116)));
+            target.set_y(bn::clamp(target.y(), bn::fixed(-44), bn::fixed(44)));
+            _cam_pos.set_x(_cam_pos.x() + (target.x() - _cam_pos.x()) / 6);
+            _cam_pos.set_y(_cam_pos.y() + (target.y() - _cam_pos.y()) / 6);
+
             if(_shake > 0)
             {
                 --_shake;
                 int m = _shake > 6 ? 3 : 2;
-                _camera.set_position(_rng.get_int(-m, m + 1), _rng.get_int(-m, m + 1));
+                _camera.set_position(
+                    _cam_pos.x() + _rng.get_int(-m, m + 1),
+                    _cam_pos.y() + _rng.get_int(-m, m + 1));
             }
             else
             {
-                _camera.set_position(0, 0);
+                _camera.set_position(_cam_pos);
             }
         }
 
@@ -1051,10 +1077,12 @@ namespace
             for(int i = 0; i < _max_hp; ++i)
             {
                 _hearts.push_back(bn::sprite_items::heart.create_sprite(-112 + i * 9, -72, i < _hp ? 0 : 1));
+                _hearts.back().set_bg_priority(1);
             }
 
             _ember_hud.clear();
             _ember_hud.push_back(bn::sprite_items::ember.create_sprite(84, -72));
+            _ember_hud.back().set_bg_priority(1);
             _text.set_left_alignment();
             _text.generate(92, -72, bn::to_string<8>(_run_embers), _ember_hud);
         }

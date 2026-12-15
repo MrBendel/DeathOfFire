@@ -44,7 +44,7 @@ namespace dof
     public:
         void reset(const bn::fixed_point& pos, int face_x, int face_y);
 
-        void update(const motor_input& input, const motor_tuning& tuning, int wall_margin = 4);
+        void update(const motor_input& input, const motor_tuning& tuning, int wall_margin = 4, int bound_r = 56);
 
         [[nodiscard]] const bn::fixed_point& pos() const
         {

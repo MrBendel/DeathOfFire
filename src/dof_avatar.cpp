@@ -82,6 +82,7 @@ void hero_avatar::_update_pips(int charges, int max_charges)
     for(int i = 0; i < max_charges && ! _pips.full(); ++i)
     {
         _pips.push_back(bn::sprite_items::pip.create_sprite(-112 + i * 8, -63, i < charges ? 0 : 1));
+        _pips.back().set_bg_priority(1);
     }
 }
 
