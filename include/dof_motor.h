@@ -51,6 +51,11 @@ namespace dof
             return _pos;
         }
 
+        void set_pos(const bn::fixed_point& p)
+        {
+            _pos = p;
+        }
+
         [[nodiscard]] const bn::fixed_point& vel() const
         {
             return _vel;

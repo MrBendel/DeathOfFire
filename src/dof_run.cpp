@@ -34,6 +34,7 @@
 #include "bn_sprite_items_ember.h"
 #include "bn_sprite_items_heart.h"
 #include "bn_sprite_items_portal.h"
+#include "bn_sprite_items_props.h"
 #include "bn_sprite_items_boons.h"
 #include "bn_sound_items.h"
 
@@ -96,6 +97,14 @@ namespace
         bn::fixed_point pos;
         int value;
         int life = 0;
+    };
+
+    struct arena_prop
+    {
+        bn::sprite_ptr sprite;
+        bn::sprite_ptr shadow;
+        bn::fixed_point pos;
+        bool brazier = false;
     };
 
     struct boon
@@ -221,6 +230,7 @@ namespace
         bn::vector<enemy, 16> _enemies;
         bn::vector<projectile, 24> _projectiles;
         bn::vector<pickup, 16> _pickups;
+        bn::vector<arena_prop, 8> _props;
         bn::vector<bn::sprite_ptr, 12> _hearts;
         bn::vector<bn::sprite_ptr, 8> _ember_hud;
         bn::vector<bn::sprite_ptr, 12> _boss_bar;
@@ -263,6 +273,75 @@ namespace
             }
             _bg->set_camera(_camera);
             _bg->set_priority(3);
+            spawn_props_for_biome(_biome_idx);
+        }
+
+        void spawn_props_for_biome(int biome_idx)
+        {
+            _props.clear();
+            int pillar_frame = 2 + (biome_idx % 3);  // 2=stump, 3=sandstone pillar, 4=obsidian obelisk
+
+            constexpr bn::fixed_point pillar_spots[4] = {
+                { -34, -34 },
+                {  34, -34 },
+                { -34,  34 },
+                {  34,  34 },
+            };
+            for(const bn::fixed_point& p : pillar_spots)
+            {
+                bn::sprite_ptr spr = bn::sprite_items::props.create_sprite(project(p, hero_lift), pillar_frame);
+                bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p));
+                spr.set_camera(_camera);
+                sh.set_camera(_camera);
+                spr.set_z_order(depth_z(p));
+                sh.set_z_order(1000);
+                _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, false });
+            }
+
+            constexpr bn::fixed_point brazier_spots[2] = {
+                { -52,  10 },
+                {  10, -52 },
+            };
+            for(const bn::fixed_point& p : brazier_spots)
+            {
+                bn::sprite_ptr spr = bn::sprite_items::props.create_sprite(project(p, hero_lift), 0);
+                bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p));
+                spr.set_camera(_camera);
+                sh.set_camera(_camera);
+                spr.set_z_order(depth_z(p));
+                sh.set_z_order(1000);
+                _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, true });
+            }
+        }
+
+        void push_out_of_props(bn::fixed_point& pos, int min_dist)
+        {
+            int min_d2 = min_dist * min_dist;
+            for(const arena_prop& pr : _props)
+            {
+                bn::fixed dx = pos.x() - pr.pos.x();
+                bn::fixed dy = pos.y() - pr.pos.y();
+                bn::fixed d2 = dx * dx + dy * dy;
+                if(d2 < min_d2 && d2 > 0)
+                {
+                    bn::fixed d = bn::sqrt(d2);
+                    bn::fixed push = bn::fixed(min_dist) - d;
+                    pos.set_x(pos.x() + dx * push / d);
+                    pos.set_y(pos.y() + dy * push / d);
+                }
+            }
+        }
+
+        void update_props()
+        {
+            int flame_frame = (_walk_tick / 10) % 2;
+            for(arena_prop& pr : _props)
+            {
+                if(pr.brazier)
+                {
+                    pr.sprite.set_tiles(bn::sprite_items::props.tiles_item(), flame_frame);
+                }
+            }
         }
 
         bn::fixed_point facing_world() const
@@ -363,6 +442,7 @@ namespace
                 update_enemies();
                 update_projectiles();
                 update_pickups();
+                update_props();
                 update_camera();
 
                 if(_hp <= 0)
@@ -653,6 +733,8 @@ namespace
 
             _motor.update(input, _tuning, 4, run_arena_r);
             _pos = _motor.pos();
+            push_out_of_props(_pos, 11);
+            _motor.set_pos(_pos);
 
             if(_motor.dash_started())
             {
@@ -1023,7 +1105,18 @@ namespace
                 it->sprite.set_position(project(it->pos, fireball_lift));
                 it->sprite.set_z_order(depth_z(it->pos) - 1);
                 it->sprite.set_tiles(bn::sprite_items::fireball.tiles_item(), (it->life / 4) % 2);
-                bool out = it->pos.x() < -run_arena_r - 4 || it->pos.x() > run_arena_r + 4 ||
+                bool hit_prop = false;
+                for(const arena_prop& pr : _props)
+                {
+                    if(dist2(it->pos, pr.pos) < 10 * 10)
+                    {
+                        hit_prop = true;
+                        break;
+                    }
+                }
+
+                bool out = hit_prop ||
+                           it->pos.x() < -run_arena_r - 4 || it->pos.x() > run_arena_r + 4 ||
                            it->pos.y() < -run_arena_r - 4 || it->pos.y() > run_arena_r + 4;
 
                 if(_hp > 0 && dist2(it->pos, _pos) < 6 * 6)
