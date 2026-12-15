@@ -70,6 +70,11 @@ butano/            Butano engine (submodule, pinned)
 
 ## Test harness (phone playtests, headless runs)
 
+**Play it on a phone:** https://mrbendel.github.io/DeathOfFire/ — rebuilt and
+deployed by GitHub Actions on every push to `main` (`.github/workflows/pages.yml`).
+That build uses the committed stand-in art only; the private `art/` repo isn't
+checked out in CI.
+
 `harness/` is a GBA emulator built for testing this game: the MIT-licensed
 [RustBoyAdvance-NG](https://github.com/michelhe/rustboyadvance-ng) core
 (vendored in `harness/core/rba`, local fixes marked `DOF:`), compiled from Rust

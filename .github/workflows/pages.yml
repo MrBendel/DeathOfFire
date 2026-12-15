@@ -1,0 +1,79 @@
+name: Build and Deploy Playtest to GitHub Pages
+
+# Builds the ROM and deploys the web emulator (the standalone playtest page
+# with the ROM built in) on every push to the default branch.
+#
+# The private art repo (art/) is not checked out here, so the public page is
+# built from the committed stand-ins in graphics/ and audio/ only.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git python3 python-is-python3 ca-certificates
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout Butano (public submodule only)
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git submodule update --init --depth 1 butano
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build ROM
+        run: node scripts/build.mjs
+
+      - name: Boot the ROM headless
+        run: node harness/cli.mjs run --frames 600 --shot build/pages-boot.png
+
+      - name: Bundle standalone playtest page
+        run: |
+          node scripts/bundle.mjs --standalone
+          mkdir -p build/pages
+          cp build/playtest-standalone.html build/pages/index.html
+          cp DeathOfFire.gba build/pages/DeathOfFire.gba
+          cp build/icon-192.png build/pages/icon-192.png
+          cp build/icon-512.png build/pages/icon-512.png
+          cp web/manifest.webmanifest build/pages/manifest.webmanifest
+          cp web/sw.js build/pages/sw.js
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

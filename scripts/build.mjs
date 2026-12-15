@@ -24,7 +24,7 @@ export function build({ clean = false, quiet = false } = {}) {
     cmd = `export DEVKITPRO=/opt/devkitpro DEVKITARM=/opt/devkitpro/devkitARM; export PATH=${PYTHON_DIR}:$DEVKITARM/bin:$PATH; cd "${toMsys(ROOT)}" && ${make}`;
     r = spawnSync(MSYS, ['-lc', cmd], { encoding: 'utf8', maxBuffer: 64 << 20 });
   } else {
-    r = spawnSync('bash', ['-lc', `cd "${ROOT}" && ${make}`], { encoding: 'utf8', maxBuffer: 64 << 20 });
+    r = spawnSync('bash', ['-c', `cd "${ROOT}" && ${make}`], { encoding: 'utf8', maxBuffer: 64 << 20 });
   }
   const log = (r.stdout || '') + (r.stderr || '');
   const ok = r.status === 0 && fs.existsSync(path.join(ROOT, 'DeathOfFire.gba'));
