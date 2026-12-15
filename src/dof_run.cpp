@@ -22,6 +22,8 @@
 #include "bn_sprite_text_generator.h"
 
 #include "bn_regular_bg_items_arena.h"
+#include "bn_regular_bg_items_arena_sandstone.h"
+#include "bn_regular_bg_items_arena_sanctum.h"
 #include "bn_regular_bg_items_canopy.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_slash.h"
@@ -163,7 +165,6 @@ namespace
         explicit descent(const save_data& save) :
             _save(save),
             _camera(bn::camera_ptr::create(0, 0)),
-            _bg(bn::regular_bg_items::arena.create_bg(0, 0)),
             _canopy(bn::regular_bg_items::canopy.create_bg(0, 0)),
             _avatar(_camera),
             _text(common::variable_8x16_sprite_font)
@@ -179,8 +180,7 @@ namespace
             _tuning = tuning();  // whatever the Movement Lab is set to
             _tuning.recharge_frames = bn::max(_tuning.recharge_frames - save.up_dash * 5, 6);
 
-            _bg.set_camera(_camera);
-            _bg.set_priority(3);
+            set_biome(0);
             _canopy.set_camera(_camera);
             _canopy.set_priority(2);
             _text.set_bg_priority(1);
@@ -210,7 +210,7 @@ namespace
         const save_data& _save;
         bn::random _rng;
         bn::camera_ptr _camera;
-        bn::regular_bg_ptr _bg;
+        bn::optional<bn::regular_bg_ptr> _bg;
         bn::regular_bg_ptr _canopy;
         hero_motor _motor;
         hero_avatar _avatar;
@@ -243,6 +243,27 @@ namespace
         int _shake = 0;
         int _run_embers = 0;
         int _boss_bucket = -1;
+        int _biome_idx = 0;
+
+        void set_biome(int idx)
+        {
+            _biome_idx = idx % 3;
+            _bg.reset();  // Free old biome tiles from GBA VRAM before allocating the next one!
+            switch(_biome_idx)
+            {
+            case 0:
+                _bg = bn::regular_bg_items::arena.create_bg(0, 0);
+                break;
+            case 1:
+                _bg = bn::regular_bg_items::arena_sandstone.create_bg(0, 0);
+                break;
+            default:
+                _bg = bn::regular_bg_items::arena_sanctum.create_bg(0, 0);
+                break;
+            }
+            _bg->set_camera(_camera);
+            _bg->set_priority(3);
+        }
 
         bn::fixed_point facing_world() const
         {
@@ -275,6 +296,7 @@ namespace
         bool play_room(int room)
         {
             bool boss_room = room == rooms_per_run;
+            set_biome(boss_room ? 2 : (room >= 2 ? 1 : 0));
             _pos = bn::fixed_point(0, 0);
             _cam_pos = project(_pos, hero_lift);
             _camera.set_position(_cam_pos);
@@ -301,6 +323,11 @@ namespace
 
             while(true)
             {
+                if(bn::keypad::select_pressed())
+                {
+                    set_biome(_biome_idx + 1);
+                }
+
                 if(banner_timer > 0 && --banner_timer == 0)
                 {
                     _banner.clear();
