@@ -72,7 +72,8 @@ hero_avatar::hero_avatar(const bn::camera_ptr& camera) :
     _sprite.set_camera(_camera);
     _shadow.set_camera(_camera);
     _shadow.set_z_order(1000);
-    bn::blending::set_transparency_alpha(0.55);
+    _shadow.set_blending_enabled(true);
+    bn::blending::set_transparency_alpha(0.45);
 }
 
 void hero_avatar::clear_effects()

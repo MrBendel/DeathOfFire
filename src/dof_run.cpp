@@ -39,7 +39,7 @@
 #include "bn_sprite_items_boons.h"
 #include "bn_sound_items.h"
 
-#include "common_variable_8x16_sprite_font.h"
+#include "dof_font.h"
 
 #include "dof_iso.h"
 #include "dof_motor.h"
@@ -191,7 +191,7 @@ namespace
             _canopy(bn::regular_bg_items::canopy.create_bg(0, 0)),
             _avatar(_camera),
             _fx(_camera),
-            _text(common::variable_8x16_sprite_font)
+            _text(dof::sprite_font)
         {
             for(int i = 0; i < save.runs * 3 + save.heat; ++i)
             {
@@ -313,6 +313,7 @@ namespace
                 sh.set_camera(_camera);
                 spr.set_z_order(depth_z(p));
                 sh.set_z_order(1000);
+                sh.set_blending_enabled(true);
                 _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, is_brazier });
             }
 
@@ -333,6 +334,7 @@ namespace
                 sh.set_camera(_camera);
                 spr.set_z_order(depth_z(p));
                 sh.set_z_order(1000);
+                sh.set_blending_enabled(true);
                 _destructibles.push_back(destructible_prop{
                     bn::move(spr), bn::move(sh), p, b_id, 0, 0
                 });
@@ -675,6 +677,7 @@ namespace
             e.sprite.set_camera(_camera);
             e.shadow.set_camera(_camera);
             e.shadow.set_z_order(1000);
+            e.shadow.set_blending_enabled(true);
             e.timer = kind == enemy_kind::wraith ? 90 + _rng.get_int(60) : 80;
             // Staggered, so a wave ripples in instead of popping all at once.
             e.spawn = spawn_reveal + spawn_telegraph + _rng.get_int(28);

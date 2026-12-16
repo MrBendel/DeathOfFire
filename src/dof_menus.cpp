@@ -20,7 +20,7 @@
 #include "bn_sprite_items_ember.h"
 #include "bn_sound_items.h"
 
-#include "common_variable_8x16_sprite_font.h"
+#include "dof_font.h"
 
 namespace dof
 {
@@ -71,7 +71,7 @@ namespace
 scene title_scene(save_data& save)
 {
     bn::regular_bg_ptr bg = bn::regular_bg_items::arena.create_bg(0, 0);
-    bn::sprite_text_generator text(common::variable_8x16_sprite_font);
+    bn::sprite_text_generator text(dof::sprite_font);
     text.set_center_alignment();
     text_sprites lines;
     text.generate(0, -52, "DEATH OF FIRE", lines);
@@ -138,7 +138,7 @@ scene hearth_scene(save_data& save)
     bn::sprite_palettes::set_fade(bn::colors::black, 0);
     dim_bg(0.4);
 
-    bn::sprite_text_generator text(common::variable_8x16_sprite_font);
+    bn::sprite_text_generator text(dof::sprite_font);
     text_sprites header;
     text_sprites rows;
     text_sprites footer;
@@ -253,7 +253,7 @@ void result_scene(save_data& save, const run_result& result)
 
     bn::bg_palettes::set_fade(bn::colors::black, 0);
     bn::sprite_palettes::set_fade(bn::colors::black, 0);
-    bn::sprite_text_generator text(common::variable_8x16_sprite_font);
+    bn::sprite_text_generator text(dof::sprite_font);
     text.set_center_alignment();
     text_sprites lines;
 
