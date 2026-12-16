@@ -190,7 +190,7 @@ impl GameBoyAdvance {
     }
 
     /// Return the current scheduler cycle timestamp.
-    pub fn scheduler_timestamp(&self) -> usize {
+    pub fn scheduler_timestamp(&self) -> u64 {
         self.scheduler.timestamp()
     }
 
@@ -230,11 +230,11 @@ impl GameBoyAdvance {
     /// If `on_cpu_step` returns `true`, execution stops immediately and this method returns `true`.
     pub fn frame_with_trace<F>(&mut self, overshoot: &mut usize, mut on_cpu_step: F) -> bool
     where
-        F: FnMut(&GameBoyAdvance, usize, u32, bool, u32) -> bool,
+        F: FnMut(&GameBoyAdvance, u64, u32, bool, u32) -> bool,
     {
         let cycles_to_run = CYCLES_FULL_REFRESH.saturating_sub(*overshoot);
         let start_time = self.scheduler.timestamp();
-        let end_time = start_time + cycles_to_run;
+        let end_time = start_time + cycles_to_run as u64;
 
         self.scheduler
             .schedule_at(EventType::RunLimitReached, end_time);
@@ -285,7 +285,7 @@ impl GameBoyAdvance {
             }
         }
 
-        let elapsed = self.scheduler.timestamp() - start_time;
+        let elapsed = (self.scheduler.timestamp() - start_time) as usize;
         *overshoot = CYCLES_FULL_REFRESH.saturating_sub(elapsed);
         stopped
     }

@@ -2,6 +2,8 @@
 
 #include "bn_math.h"
 
+#include "dof_sprite_guard.h"
+
 #include "bn_sprite_items_ambient.h"
 
 namespace dof
@@ -61,7 +63,12 @@ void ambient_fx::start(int biome)
     for(int i = 0; i < max_leaves; ++i)
     {
         bn::fixed_point p(_rand(-half_w, half_w), _rand(-half_h, half_h));
-        bn::sprite_ptr s = bn::sprite_items::ambient.create_sprite(p, i % leaf_frames);
+        bn::optional<bn::sprite_ptr> made = create_decor(bn::sprite_items::ambient, p, i % leaf_frames);
+        if(! made)
+        {
+            break;
+        }
+        bn::sprite_ptr s = bn::move(*made);
         s.set_bg_priority(2);
         s.set_z_order(-10);
         _leaves.push_back(particle{ bn::move(s), p,
@@ -72,7 +79,12 @@ void ambient_fx::start(int biome)
     for(int i = 0; i < max_motes; ++i)
     {
         bn::fixed_point p(_rand(-half_w, half_w), _rand(-half_h, half_h));
-        bn::sprite_ptr s = bn::sprite_items::ambient.create_sprite(p, mote_frame);
+        bn::optional<bn::sprite_ptr> made = create_decor(bn::sprite_items::ambient, p, mote_frame);
+        if(! made)
+        {
+            break;
+        }
+        bn::sprite_ptr s = bn::move(*made);
         s.set_bg_priority(2);
         s.set_z_order(-10);
         _motes.push_back(particle{ bn::move(s), p, bn::fixed_point(), _rand(0, 2048), _rand(90, 160), mote_frame });

@@ -69,6 +69,7 @@
 
 #include "dof_font.h"
 #include "dof_gear.h"
+#include "dof_run_probe.h"
 
 #include "dof_iso.h"
 #include "dof_motor.h"
@@ -88,6 +89,7 @@ int fall_probe = 0;
 
 
 combat_probe_t combat_probe;
+run_probe_t run_probe;
 throw_probe_t throw_probe;
 enemy_probe_t enemy_probe;
 
@@ -1387,6 +1389,8 @@ namespace
 
         bool play_room(int room)
         {
+            run_probe.room = room;
+            ++run_probe.rooms_entered;
             _current_room_num = room;
             bool boss_room = room == rooms_per_run;
             room_shape shape = boss_room ? room_shape::sanctum_ring :
@@ -1547,6 +1551,19 @@ namespace
                         _run_embers += room * 2;
                         refresh_hud();
                     }
+                }
+
+                run_probe.doors_open = doors_unlocked ? _doors.size() : 0;
+                for(int i = 0; i < _doors.size() && i < 2; ++i)
+                {
+                    run_probe.door_x[i] = _doors[i].pos.x().data();
+                    run_probe.door_y[i] = _doors[i].pos.y().data();
+                }
+                run_probe.chest_state = _chest ? int(_chest->state) : -1;
+                if(_chest)
+                {
+                    run_probe.chest_x = _chest->pos.x().data();
+                    run_probe.chest_y = _chest->pos.y().data();
                 }
 
                 update_hero();

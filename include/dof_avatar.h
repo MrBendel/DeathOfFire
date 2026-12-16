@@ -11,6 +11,7 @@
 #include "bn_sprite_palette_ptr.h"
 
 #include "dof_motor.h"
+#include "dof_sprite_guard.h"
 #include "dof_fx.h"
 #include "dof_combat_art.h"
 
@@ -55,9 +56,7 @@ namespace dof
         bn::camera_ptr _camera;
         bn::sprite_ptr _sprite;
         bn::sprite_ptr _shadow;
-        bn::sprite_palette_ptr _ghost_hot;
-        bn::sprite_palette_ptr _ghost_warm;
-        bn::sprite_palette_ptr _ghost_dim;
+        bn::sprite_palette_ptr _ghost_palette;
         bn::vector<ghost, 8> _ghosts;
         fx_layer _fx;
         bn::vector<bn::sprite_ptr, 4> _pips;

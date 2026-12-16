@@ -1,4 +1,5 @@
 #include "dof_fx.h"
+#include "dof_sprite_guard.h"
 
 #include "bn_sprite_item.h"
 #include "bn_math.h"
@@ -56,7 +57,12 @@ void fx_layer::spawn(fx_kind kind, const bn::fixed_point& world, bool flip, int 
 
     fx_info i = info(kind);
     bn::fixed_point p = project(world, i.lift);
-    bn::sprite_ptr sprite = i.item->create_sprite(p.x().round_integer(), p.y().round_integer());
+    bn::optional<bn::sprite_ptr> made = create_decor(*i.item, bn::fixed_point(p.x().round_integer(), p.y().round_integer()));
+    if(! made)
+    {
+        return;     // no palette to spare: skip the effect rather than stop the game
+    }
+    bn::sprite_ptr sprite = bn::move(*made);
     sprite.set_camera(_camera);
     sprite.set_horizontal_flip(flip);
     sprite.set_z_order(depth_z(world) + i.z_bias);

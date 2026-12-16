@@ -54,6 +54,14 @@ export class Gba {
      * Jump straight to the cartridge, as if the BIOS intro had finished.
      */
     skip_bios(): void;
+    /**
+     * DOF: which scheduler event spun, if that is why the frame stalled.
+     */
+    stall_event(): string;
+    /**
+     * DOF: true once a frame failed to finish (the emulator stopped instead of hanging).
+     */
+    stalled(): boolean;
     title(): string;
     /**
      * Recorded trace as [pc, cpsr, r13, r14] per instruction, oldest first.
@@ -84,6 +92,8 @@ export interface InitOutput {
     readonly gba_set_keys: (a: number, b: number) => void;
     readonly gba_set_trace: (a: number, b: number) => void;
     readonly gba_skip_bios: (a: number) => void;
+    readonly gba_stall_event: (a: number) => [number, number];
+    readonly gba_stalled: (a: number) => number;
     readonly gba_title: (a: number) => [number, number];
     readonly gba_trace: (a: number) => [number, number];
     readonly gba_write: (a: number, b: number, c: number, d: number) => void;

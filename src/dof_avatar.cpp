@@ -3,6 +3,8 @@
 #include "bn_blending.h"
 #include "bn_utility.h"
 #include "bn_sprite_palette_item.h"
+#include "bn_sprite_palettes.h"
+#include "bn_math.h"
 
 #include "bn_sprite_items_hero_ash.h"
 #include "bn_sprite_items_hero_throw.h"
@@ -15,34 +17,23 @@
 namespace dof
 {
 
+palette_probe_t palette_probe;
+
 namespace
 {
-    // Dash afterimages are flat silhouettes in three heats: they read as a
-    // clean streak whatever the hero's own palette is, and cool as they fade.
+    // Dash afterimages are flat ember silhouettes: they read as a clean streak
+    // whatever the hero's own palette is. One palette for all of them (it used
+    // to be three heats), since the GBA only has 16 sprite palettes.
     constexpr bn::color silhouette(int r, int g, int b, int index)
     {
         return index == 0 ? bn::color(31, 0, 31) : bn::color(r, g, b);
     }
 
-    constexpr bn::color ghost_hot_colors[16] = {
-        silhouette(0, 0, 0, 0), silhouette(31, 29, 18, 1), silhouette(31, 29, 18, 2), silhouette(31, 29, 18, 3),
-        silhouette(31, 29, 18, 4), silhouette(31, 29, 18, 5), silhouette(31, 29, 18, 6), silhouette(31, 29, 18, 7),
-        silhouette(31, 29, 18, 8), silhouette(31, 29, 18, 9), silhouette(31, 29, 18, 10), silhouette(31, 29, 18, 11),
-        silhouette(31, 29, 18, 12), silhouette(31, 29, 18, 13), silhouette(31, 29, 18, 14), silhouette(31, 29, 18, 15),
-    };
-
-    constexpr bn::color ghost_warm_colors[16] = {
+    constexpr bn::color ghost_colors[16] = {
         silhouette(0, 0, 0, 0), silhouette(31, 17, 4, 1), silhouette(31, 17, 4, 2), silhouette(31, 17, 4, 3),
         silhouette(31, 17, 4, 4), silhouette(31, 17, 4, 5), silhouette(31, 17, 4, 6), silhouette(31, 17, 4, 7),
         silhouette(31, 17, 4, 8), silhouette(31, 17, 4, 9), silhouette(31, 17, 4, 10), silhouette(31, 17, 4, 11),
         silhouette(31, 17, 4, 12), silhouette(31, 17, 4, 13), silhouette(31, 17, 4, 14), silhouette(31, 17, 4, 15),
-    };
-
-    constexpr bn::color ghost_dim_colors[16] = {
-        silhouette(0, 0, 0, 0), silhouette(19, 5, 2, 1), silhouette(19, 5, 2, 2), silhouette(19, 5, 2, 3),
-        silhouette(19, 5, 2, 4), silhouette(19, 5, 2, 5), silhouette(19, 5, 2, 6), silhouette(19, 5, 2, 7),
-        silhouette(19, 5, 2, 8), silhouette(19, 5, 2, 9), silhouette(19, 5, 2, 10), silhouette(19, 5, 2, 11),
-        silhouette(19, 5, 2, 12), silhouette(19, 5, 2, 13), silhouette(19, 5, 2, 14), silhouette(19, 5, 2, 15),
     };
 
     // Whole pixels only: a sprite and the floor rounding differently makes the
@@ -60,9 +51,7 @@ hero_avatar::hero_avatar(const bn::camera_ptr& camera) :
     _camera(camera),
     _sprite(bn::sprite_items::hero_ash.create_sprite(0, 0)),
     _shadow(bn::sprite_items::shadow.create_sprite(0, 0)),
-    _ghost_hot(bn::sprite_palette_item(ghost_hot_colors, bn::bpp_mode::BPP_4).create_palette()),
-    _ghost_warm(bn::sprite_palette_item(ghost_warm_colors, bn::bpp_mode::BPP_4).create_palette()),
-    _ghost_dim(bn::sprite_palette_item(ghost_dim_colors, bn::bpp_mode::BPP_4).create_palette()),
+    _ghost_palette(bn::sprite_palette_item(ghost_colors, bn::bpp_mode::BPP_4).create_palette()),
     _fx(camera)
 {
     _sprite.set_camera(_camera);
@@ -270,7 +259,7 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
         }
 
         bn::sprite_ptr g = bn::sprite_items::hero_ash.create_sprite(snap(project(pos, hero_lift)), frame);
-        g.set_palette(_ghost_hot);
+        g.set_palette(_ghost_palette);
         g.set_horizontal_flip(fx < 0);
         g.set_blending_enabled(true);
         g.set_camera(_camera);
@@ -286,15 +275,6 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
         }
         else
         {
-            if(it->life == ghost_life - 2)
-            {
-                it->sprite.set_palette(_ghost_warm);
-            }
-            else if(it->life == ghost_life / 2)
-            {
-                it->sprite.set_palette(_ghost_dim);
-            }
-
             it->sprite.set_visible(it->life > 3 || it->life % 2);
             ++it;
         }
@@ -302,6 +282,10 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
 
     _fx.update();
     _update_pips(motor.charges(), max_charges);
+
+    int used = bn::sprite_palettes::used_colors_count();
+    palette_probe.used_colors = used;
+    palette_probe.peak_colors = bn::max(palette_probe.peak_colors, used);
 }
 
 }

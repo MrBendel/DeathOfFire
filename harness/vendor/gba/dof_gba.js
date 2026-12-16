@@ -161,6 +161,30 @@ export class Gba {
         wasm.gba_skip_bios(this.__wbg_ptr);
     }
     /**
+     * DOF: which scheduler event spun, if that is why the frame stalled.
+     * @returns {string}
+     */
+    stall_event() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.gba_stall_event(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * DOF: true once a frame failed to finish (the emulator stopped instead of hanging).
+     * @returns {boolean}
+     */
+    stalled() {
+        const ret = wasm.gba_stalled(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
      * @returns {string}
      */
     title() {

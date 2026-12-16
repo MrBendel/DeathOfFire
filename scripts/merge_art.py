@@ -5,7 +5,10 @@ Starts from the committed stand-ins (graphics/, audio/), overlays effects
 converted from the purchased packs in the private gameboy-art repo
 (build/packs/, see scripts/fx_sheets.py), then anything with the same file
 name from the private art repo checkout (art/graphics, art/audio) when present. Files only change when their bytes differ, so
-make doesn't rebuild everything each time. Run automatically by the Makefile.
+make doesn't rebuild everything each time. Sprite sheets whose colours fit
+together are moved onto shared palettes on the way (see share_palettes.py), so
+the game stays under the GBA's 16 sprite palettes. Run automatically by the
+Makefile.
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ import shutil
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
-def sync(kind: str) -> list[str]:
+def sync(kind: str, transform=None) -> list[str]:
     layers = [ROOT / kind, ROOT / "build" / "packs" / kind, ROOT / "art" / kind]
     out = ROOT / "gen" / kind
     out.mkdir(parents=True, exist_ok=True)
@@ -30,10 +33,16 @@ def sync(kind: str) -> list[str]:
                 if f.name in chosen and layer != layers[0]:
                     overridden.append(f.name)
                 chosen[f.name] = f
+    # transform: final bytes for some files (shared sprite palettes), by name.
+    rewritten = transform(chosen) if transform else {}
     for name, src in chosen.items():
         dst = out / name
-        if not dst.exists() or dst.read_bytes() != src.read_bytes():
-            shutil.copy2(src, dst)
+        data = rewritten.get(name)
+        if data is None:
+            if not dst.exists() or dst.read_bytes() != src.read_bytes():
+                shutil.copy2(src, dst)
+        elif not dst.exists() or dst.read_bytes() != data:
+            dst.write_bytes(data)
     for stale in out.iterdir():
         if stale.name not in chosen:
             stale.unlink()
@@ -42,8 +51,9 @@ def sync(kind: str) -> list[str]:
 
 if __name__ == "__main__":
     import fx_sheets
+    import share_palettes
 
     fx_sheets.import_pack()
-    replaced = sync("graphics") + sync("audio")
+    replaced = sync("graphics", share_palettes.plan) + sync("audio")
     if replaced:
         print("art overrides: " + ", ".join(sorted(set(replaced))))

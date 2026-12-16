@@ -155,6 +155,16 @@ impl Gba {
         }
     }
 
+    /// DOF: true once a frame failed to finish (the emulator stopped instead of hanging).
+    pub fn stalled(&self) -> bool {
+        self.gba.stalled
+    }
+
+    /// DOF: which scheduler event spun, if that is why the frame stalled.
+    pub fn stall_event(&self) -> String {
+        self.gba.stall_event.clone()
+    }
+
     pub fn title(&self) -> String {
         self.gba.get_game_title()
     }

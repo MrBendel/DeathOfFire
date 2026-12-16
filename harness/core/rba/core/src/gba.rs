@@ -38,6 +38,10 @@ pub struct GameBoyAdvance {
     /// DOF: ring of recent (pc, cpsr) pairs, recorded when enabled.
     pub trace: Option<std::collections::VecDeque<[u32; 5]>>,
     pub trace_len: usize,
+    /// DOF: set when run() gave up on a frame that never ended (see run()).
+    pub stalled: bool,
+    /// DOF: the event that was spinning, when that was the cause.
+    pub stall_event: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -120,6 +124,8 @@ impl GameBoyAdvance {
             debugger: None,
             trace: None,
             trace_len: 0,
+            stalled: false,
+            stall_event: String::new(),
         };
 
         gba.sysbus.init(gba.cpu.weak_ptr());
@@ -168,6 +174,8 @@ impl GameBoyAdvance {
             debugger: None,
             trace: None,
             trace_len: 0,
+            stalled: false,
+            stall_event: String::new(),
         })
     }
 
@@ -344,20 +352,38 @@ impl GameBoyAdvance {
     #[inline]
     pub(super) fn run<const CHECK_BREAKPOINTS: bool>(&mut self, cycles_to_run: usize) -> usize {
         let start_time = self.scheduler.timestamp();
-        let end_time = start_time + cycles_to_run;
+        let end_time = start_time + cycles_to_run as u64;
 
         // Register an event to mark the end of this run
         self.scheduler
             .schedule_at(EventType::RunLimitReached, end_time);
 
+        // DOF: a frame that never ends (time stops advancing, or the end-of-run
+        // event is missed) used to hang the page. Give up and flag it instead.
+        let mut idle_steps: u32 = 0;
         'running: loop {
+            if self.scheduler.timestamp() > end_time + 4 * CYCLES_FULL_REFRESH as u64 {
+                self.stalled = true;
+                break 'running;
+            }
             // The tricky part is to avoid unnecessary calls for Scheduler::handle_events,
             // performance-wise it would be best to run as many cycles as fast as possible while we know there are no pending events.
             // Safety: Since we pushed a RunLimitReached event, we know this check has a hard limit
             while self.scheduler.timestamp()
                 <= unsafe { self.scheduler.timestamp_of_next_event_unchecked() }
             {
+                let before = self.scheduler.timestamp();
                 self.single_step();
+                if self.scheduler.timestamp() == before {
+                    idle_steps += 1;
+                    if idle_steps > 4_000_000 {
+                        self.stalled = true;
+                        self.scheduler.cancel_pending(EventType::RunLimitReached);
+                        break 'running;
+                    }
+                } else {
+                    idle_steps = 0;
+                }
                 if CHECK_BREAKPOINTS
                     && let Some(bp) = self.cpu.check_breakpoint()
                 {
@@ -376,14 +402,22 @@ impl GameBoyAdvance {
             }
         }
 
-        self.scheduler.timestamp() - start_time
+        (self.scheduler.timestamp() - start_time) as usize
     }
 
     /// Handle all pending scheduler events and return if run limit was reached.
     #[inline]
     pub(super) fn handle_events(&mut self) -> bool {
         let io = &mut (*self.io_devs);
+        // DOF: an event that keeps rescheduling itself at the same time would spin here forever.
+        let mut handled: u32 = 0;
         while let Some((event, event_time)) = self.scheduler.pop_pending_event() {
+            handled += 1;
+            if handled > 1_000_000 {
+                self.stalled = true;
+                self.stall_event = format!("{:?} at {}", event, event_time);
+                return true;
+            }
             // Since we only examine the scheduler queue every so often, most events will be handled late by a few cycles.
             // We sacrifice accuricy in favor of performance, otherwise we would have to check the event queue
             // every cpu cycle, where in 99% of cases it will always be empty.
@@ -407,7 +441,7 @@ impl GameBoyAdvance {
             };
             if let Some((new_event, when)) = new_event {
                 // We schedule events added by event handlers relative to the handled event time
-                self.scheduler.schedule_at(new_event, event_time + when)
+                self.scheduler.schedule_at(new_event, event_time + when as u64)
             }
         }
         false

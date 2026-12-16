@@ -111,6 +111,8 @@ desktop.
 | `npm run run -- --input "200:A 201:- 290-400:RIGHT 330:RIGHT+B" --shots-every 6` | headless run with scripted input and screenshots |
 | `npm run run -- --replay replays/bugs/<report>.json` | replay a bug report, check it reproduces |
 | `npm run vars` | RAM variables you can watch (`--watch name:type`) |
+| `node scripts/playbot.mjs --seeds 8 [--chaos]` | play bots: whole runs headless, stop on a crash or a frozen screen, report peak sprite palettes; saves the screen and the inputs to `build/playbot/` |
+| `node scripts/playbot.mjs --replay build/playbot/<seed>.input.json` | replay a bot crash exactly |
 | `npm run core` | rebuild the wasm core (Rust `stable-x86_64-pc-windows-gnu` + `wasm32-unknown-unknown`, wasm-bindgen 0.2.130) |
 
 The playtest page has touch controls (d-pad, A/B, L/R, Start/Select, portrait

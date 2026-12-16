@@ -40,11 +40,11 @@ pub enum EventType {
 pub struct Event {
     typ: EventType,
     /// Timestamp in cycles
-    time: usize,
+    time: Timestamp,
 }
 
 impl Event {
-    pub fn new(typ: EventType, time: usize) -> Event {
+    pub fn new(typ: EventType, time: Timestamp) -> Event {
         Event { typ, time }
     }
 
@@ -53,6 +53,10 @@ impl Event {
         self.typ
     }
 }
+
+/// DOF: emulation time in cycles. Was usize, which is 32 bits in wasm and wrapped
+/// after 2^32 cycles (about 4 min 15 s of play), freezing the emulator.
+pub type Timestamp = u64;
 
 /// Future event is an event to be scheduled in x cycles from now
 pub type FutureEvent = (EventType, usize);
@@ -103,7 +107,7 @@ impl PartialEq for Event {
 /// The main emulation loop can then call Scheduler::process_pending to handle the events.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Scheduler {
-    timestamp: usize,
+    timestamp: Timestamp,
     events: BinaryHeap<Event>,
 }
 
@@ -144,19 +148,19 @@ impl Scheduler {
     }
 
     #[inline]
-    pub fn peek_next_with_time(&self) -> Option<(EventType, usize)> {
+    pub fn peek_next_with_time(&self) -> Option<(EventType, Timestamp)> {
         self.events.peek().map(|e| (e.typ, e.time))
     }
 
     /// Schedule an event to be executed in `when` cycles from now
     pub fn schedule(&mut self, event: FutureEvent) {
         let (typ, when) = event;
-        let event = Event::new(typ, self.timestamp + when);
+        let event = Event::new(typ, self.timestamp + when as Timestamp);
         self.events.push(event);
     }
 
     /// Schedule an event to be executed at an exact timestamp, can be used to schedule "past" events.
-    pub fn schedule_at(&mut self, event_typ: EventType, timestamp: usize) {
+    pub fn schedule_at(&mut self, event_typ: EventType, timestamp: Timestamp) {
         self.events.push(Event::new(event_typ, timestamp));
     }
 
@@ -174,10 +178,10 @@ impl Scheduler {
     /// Updates the scheduler timestamp
     #[inline]
     pub fn update(&mut self, cycles: usize) {
-        self.timestamp += cycles;
+        self.timestamp += cycles as Timestamp;
     }
 
-    pub fn pop_pending_event(&mut self) -> Option<(EventType, usize)> {
+    pub fn pop_pending_event(&mut self) -> Option<(EventType, Timestamp)> {
         if let Some(event) = self.events.peek() {
             if self.timestamp >= event.time {
                 // remove the event
@@ -193,13 +197,13 @@ impl Scheduler {
 
     #[inline]
     pub fn fast_forward_to_next(&mut self) {
-        self.timestamp += self.get_cycles_to_next_event();
+        self.timestamp += self.get_cycles_to_next_event() as Timestamp;
     }
 
     #[inline]
     pub fn get_cycles_to_next_event(&self) -> usize {
         if let Some(event) = self.events.peek() {
-            event.time - self.timestamp
+            event.time.saturating_sub(self.timestamp) as usize
         } else {
             0
         }
@@ -207,7 +211,7 @@ impl Scheduler {
 
     #[inline]
     /// Safety - Onyl safe to call when we know the event queue is not empty
-    pub unsafe fn timestamp_of_next_event_unchecked(&self) -> usize {
+    pub unsafe fn timestamp_of_next_event_unchecked(&self) -> Timestamp {
         self.events
             .peek()
             .unwrap_or_else(|| unsafe { std::hint::unreachable_unchecked() })
@@ -215,7 +219,7 @@ impl Scheduler {
     }
 
     #[inline]
-    pub fn timestamp(&self) -> usize {
+    pub fn timestamp(&self) -> Timestamp {
         self.timestamp
     }
 
@@ -227,7 +231,7 @@ impl Scheduler {
     pub fn measure_cycles<F: FnMut()>(&mut self, mut f: F) -> usize {
         let start = self.timestamp;
         f();
-        self.timestamp - start
+        (self.timestamp - start) as usize
     }
 }
 
