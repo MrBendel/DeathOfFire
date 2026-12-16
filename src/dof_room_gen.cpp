@@ -582,6 +582,7 @@ namespace dof
 
     void procedural_room::reset()
     {
+        _ambient.stop();
         _weather_bg.reset();
         _bg.reset();
     }
@@ -592,6 +593,7 @@ namespace dof
         _biome = biome_for_shape(shape);
 
         // Free previous BGs before allocating the new ones to avoid VRAM spikes
+        _ambient.stop();
         _weather_bg.reset();
         _bg.reset();
         switch(_shape)
@@ -624,6 +626,7 @@ namespace dof
         // (floats OVER world sprites/arena at priority 3, while staying BEHIND HUD/text at priority 1!)
         _weather_bg->set_priority(2);
         _weather_bg->set_blending_enabled(true);
+        _ambient.start(_biome);
     }
 
     void procedural_room::update_weather(const bn::fixed_point& cam_pos, int tick)
@@ -653,6 +656,8 @@ namespace dof
             wx -= bn::fixed(tick) * bn::fixed(0.16);
             wy -= bn::fixed(tick) * bn::fixed(0.08);
         }
-        _weather_bg->set_position(wx.round_integer(), wy.round_integer());
+        bn::fixed_point sway = _ambient.sway(tick);
+        _weather_bg->set_position((wx + sway.x()).round_integer(), (wy + sway.y()).round_integer());
+        _ambient.update(cam_pos, tick);
     }
 }

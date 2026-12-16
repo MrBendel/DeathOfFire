@@ -7,6 +7,8 @@
 #include "bn_regular_bg_ptr.h"
 #include "bn_string_view.h"
 
+#include "dof_ambient.h"
+
 namespace dof
 {
     enum class room_tile : uint8_t
@@ -76,6 +78,7 @@ namespace dof
 
         bn::optional<bn::regular_bg_ptr> _bg;
         bn::optional<bn::regular_bg_ptr> _weather_bg;
+        ambient_fx _ambient;
         room_shape _shape = room_shape::forest_clearing;
         int _biome = 0;
     };

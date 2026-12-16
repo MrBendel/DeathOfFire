@@ -212,6 +212,55 @@ permanent upgrades, unlocks and Keepsakes: see "Rewards and progression" above.
 Today it buys three flat upgrades (health, damage, dash). Those become the
 first ranks of Vitality, Strength and Dash.
 
+## Atmosphere: environment effects
+
+Each room already has a weather layer: a see-through background that drifts
+over the room (Forest mist and light patches, Sandstone sand haze, Sanctum
+smoke). These are the GBA effects we can add on top of it, almost for free:
+
+| Effect | How the GBA does it | Use it for |
+|---|---|---|
+| See-through layers | Hardware blending: one strength at a time, shared with the hero's shadow and dash afterimages | Haze, mist, smoke, light patches |
+| Fade to white or black | Hardware brightness, limited to chosen layers | Hit flashes, Firestorm, dark rooms |
+| Windows | Two rectangles plus a mask cut from sprite shapes, where effects turn on or off | A torch circle around the hero |
+| Per-line changes | Changing a setting on each of the 160 screen lines as it draws | Heat shimmer, swaying light, fog that thickens with distance, round windows |
+| Colour cycling | Changing a few palette colours over time | Glowing, flowing lava; flickering torches |
+| Room tint | Butano palette fades, tints and desaturation | A red tint that grows with Heat |
+| Mosaic | Hardware pixelation of a layer or sprites | Teleports, room changes, death, falls |
+| Particles | Sprites (128 at most, shared with enemies and effects) | Leaves, fireflies, embers, ash |
+
+Limits:
+
+- A run room already uses three background layers (room, weather, canopy),
+  so new effects reuse the weather layer or work through colours, sprites and
+  per-line changes.
+- Each room is one painted picture. Heat shimmer that bends only the lava
+  needs the lava painted on its own layer; colour cycling needs the lava
+  painted with a few colours used for nothing else. Both are jobs for the art
+  pipeline.
+- Blending has one strength for the whole screen, so the haze and the shadows
+  share it.
+- The frame is already nearly full. A per-line sway on the Forest's weather
+  layer dropped a frame whenever a slash started (making the slash sprites is
+  the heaviest frame), so the Forest sways the whole layer instead. Heat
+  shimmer and distance fog need per-line changes, so free some CPU first: for
+  example, keep the slash sprites alive between swings instead of making new
+  ones each time.
+
+Plan by biome:
+
+- **Forest (built):** the light patches and leaf shadows sway as the weather
+  layer rocks gently; gold leaves fall, sway and spin across the screen; pollen
+  motes drift and pulse. Code: `include/dof_ambient.h`, `src/dof_ambient.cpp`;
+  sprites from `scripts/make_ambient_sprites.py`.
+- **Sandstone:** the sand haze, plus fog that thickens towards the top of the
+  screen and dust devils as particles.
+- **Sanctum:** glowing, flowing lava by colour cycling, heat shimmer over the
+  lava, and embers rising as particles.
+- **Deeper rooms and higher Heat:** a dark vignette with a torch circle around
+  the hero, and a red tint that grows with Heat.
+- **Everywhere:** mosaic on room changes and death.
+
 ## How it is built
 
 - `include/dof_boons.h`, `src/dof_boons.cpp`: the upgrade table (name,
