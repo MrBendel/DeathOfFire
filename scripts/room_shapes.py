@@ -29,7 +29,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "include" / "dof_room_shapes.h"
-ART = ["arena", "arena_sandstone", "arena_sanctum"]
+ART = ["arena", "arena_sandstone", "arena_sanctum", "arena_forest_ravine", "arena_forest_shrine"]
 
 WALL, FLOOR, PIT = 0, 1, 2
 GRID = 128           # tile grid cells a side
@@ -91,7 +91,34 @@ SANCTUM = {
     "solids": [],
 }
 
-ROOMS = [FOREST, SANDSTONE, SANCTUM]
+# Mossy Ravine: two broad forest clearings split by a diagonal rocky brook
+# (dashable pit!) crossed by two sturdy gnarled-root and flagstone bridges.
+FOREST_RAVINE = {
+    "bounds": [(64, 32), (430, 32), (484, 96), (484, 424), (420, 486), (86, 486), (26, 420), (26, 100)],
+    "floors": [
+        # Upper-left sunlit clearing
+        [(26, 32), (440, 32), (440, 88), (350, 152), (242, 200), (144, 274), (26, 354)],
+        # Lower-right sunlit clearing
+        [(484, 154), (484, 486), (138, 486), (186, 404), (268, 344), (358, 256), (440, 186)],
+        # Upper-right root & flagstone bridge (overlaps cleanly into both plateaus)
+        [(220, 174), (308, 130), (434, 206), (354, 272)],
+        # Lower-left root & flagstone bridge (overlaps cleanly into both plateaus)
+        [(100, 274), (176, 236), (300, 326), (222, 386)],
+    ],
+    "cuts": [],
+    "solids": [],
+}
+
+# Overgrown Shrine: wide octagonal mossy clearing with a central carved
+# leaf-and-sun limestone diamond plaza and ruined woodland corners.
+FOREST_SHRINE = {
+    "bounds": [(108, 38), (404, 38), (476, 118), (476, 396), (400, 478), (112, 478), (36, 396), (36, 118)],
+    "floors": None,
+    "cuts": [],
+    "solids": [],
+}
+
+ROOMS = [FOREST, SANDSTONE, SANCTUM, FOREST_RAVINE, FOREST_SHRINE]
 
 
 # ------------------------------------------------------------------ geometry

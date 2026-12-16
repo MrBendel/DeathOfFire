@@ -21,7 +21,9 @@ namespace dof
         forest_clearing = 0,
         sandstone_bridges = 1,
         sanctum_ring = 2,
-        count = 3,
+        forest_ravine = 3,
+        forest_shrine = 4,
+        count = 5,
     };
 
     // Painted 512x512 2:1 isometric Hades room controller with pixel-aligned
@@ -37,6 +39,7 @@ namespace dof
         procedural_room() = default;
 
         void generate(room_shape shape, int biome_idx, unsigned seed, const bn::camera_ptr& camera);
+        void update_weather(const bn::fixed_point& cam_pos, int tick);
         void reset();
 
         room_tile tile_at_screen(bn::fixed sx, bn::fixed sy) const;
@@ -60,7 +63,9 @@ namespace dof
             const bn::fixed_point* avoid_props, int avoid_count, unsigned seed) const;
 
         bn::string_view shape_name() const;
+        static bn::string_view shape_short_name(room_shape shape);
         static bn::string_view biome_short_name(int biome_idx);
+        static int biome_for_shape(room_shape shape);
         room_shape current_shape() const { return _shape; }
         int current_biome() const { return _biome; }
 
@@ -70,6 +75,7 @@ namespace dof
         room_tile grid_at(int gx, int gy) const;
 
         bn::optional<bn::regular_bg_ptr> _bg;
+        bn::optional<bn::regular_bg_ptr> _weather_bg;
         room_shape _shape = room_shape::forest_clearing;
         int _biome = 0;
     };

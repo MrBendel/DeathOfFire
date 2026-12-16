@@ -6,8 +6,13 @@
 #include "bn_math.h"
 
 #include "bn_regular_bg_items_arena.h"
+#include "bn_regular_bg_items_arena_forest_ravine.h"
+#include "bn_regular_bg_items_arena_forest_shrine.h"
 #include "bn_regular_bg_items_arena_sandstone.h"
 #include "bn_regular_bg_items_arena_sanctum.h"
+#include "bn_regular_bg_items_weather_forest.h"
+#include "bn_regular_bg_items_weather_sandstone.h"
+#include "bn_regular_bg_items_weather_sanctum.h"
 
 namespace dof
 {
@@ -34,7 +39,7 @@ namespace dof
             return room_tile::wall;
         }
         // The tile grid is twice as fine: sample the middle of the 8 px cell.
-        const room_shapes::room& shapes = room_shapes::rooms[_biome % 3];
+        const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
         return room_tile(shapes.tiles[(gy * 2 + 1) * room_shapes::grid + gx * 2 + 1]);
     }
 
@@ -48,7 +53,7 @@ namespace dof
             return room_tile::wall;
         }
 
-        const room_shapes::room& shapes = room_shapes::rooms[_biome % 3];
+        const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
         int cell = room_shapes::cell_px;
         return room_tile(shapes.tiles[(py / cell) * room_shapes::grid + px / cell]);
     }
@@ -132,7 +137,7 @@ namespace dof
     bn::fixed_point procedural_room::move(const bn::fixed_point& from, const bn::fixed_point& to,
                                           int radius, bool through_ledges) const
     {
-        const room_shapes::room& shapes = room_shapes::rooms[_biome % 3];
+        const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
         radius = bn::min(radius, room_shapes::max_radius);
 
         // Small steps, so a fast dash cannot skip clean over an edge.
@@ -162,6 +167,16 @@ namespace dof
             // Upper-left sunlit sandstone terrace with sun medallion
             return screen_to_world(-110, -108);
         }
+        if(_shape == room_shape::forest_ravine)
+        {
+            // Upper-left sunlit forest plateau above the twin root bridges
+            return screen_to_world(-96, -86);
+        }
+        if(_shape == room_shape::forest_shrine)
+        {
+            // Center of the ancient carved leaf-and-sun limestone plaza
+            return screen_to_world(0, 12);
+        }
         return screen_to_world(0, 8);
     }
 
@@ -176,6 +191,16 @@ namespace dof
         {
             // North edge of the central obsidian altar
             return screen_to_world(0, -34);
+        }
+        if(_shape == room_shape::forest_ravine)
+        {
+            // Sunlit lower-right clearing across the twin root bridges
+            return screen_to_world(104, 118);
+        }
+        if(_shape == room_shape::forest_shrine)
+        {
+            // North apex of the carved limestone shrine diamond
+            return screen_to_world(0, -78);
         }
         // Forest Glade: north-center clearing between the two mossy gateways
         return screen_to_world(0, -76);
@@ -198,6 +223,18 @@ namespace dof
             // Sanctum Ring: NW & NE octagonal parapet walls flanking north stairs
             gx0 = 9;  gy0 = 4; hf0 = true;
             gx1 = 22; gy1 = 4; hf1 = false;
+        }
+        else if(_shape == room_shape::forest_ravine)
+        {
+            // Mossy Ravine: far SE sunlit forest clearing across the twin root bridges
+            gx0 = 27; gy0 = 19; hf0 = true;
+            gx1 = 19; gy1 = 28; hf1 = false;
+        }
+        else if(_shape == room_shape::forest_shrine)
+        {
+            // Overgrown Shrine: NW & NE mossy ruin walls framing the north clearing
+            gx0 = 9;  gy0 = 5; hf0 = false;
+            gx1 = 22; gy1 = 5; hf1 = true;
         }
 
         auto cell_to_world = [](int gx, int gy) -> bn::fixed_point
@@ -250,6 +287,17 @@ namespace dof
             { 15, 5 },  { 16, 29 },
         };
 
+        static constexpr int forest_ravine_spots[][2] = {
+            // Framing upper-left and lower-right sunlit plateaus (bridges & brook kept wide open!)
+            { 6, 7 },   { 16, 6 },  { 5, 16 },  { 12, 13 },
+            { 25, 22 }, { 20, 26 }, { 26, 26 }, { 22, 18 },
+        };
+        static constexpr int forest_shrine_spots[][2] = {
+            // Wildflower grass ring flanking the central carved limestone diamond
+            { 7, 15 },  { 24, 15 }, { 15, 6 },  { 16, 26 },
+            { 9, 9 },   { 22, 9 },  { 9, 23 },  { 22, 23 },
+        };
+
         const int (*candidates)[2] = forest_spots;
         int n_cand = int(sizeof(forest_spots) / sizeof(forest_spots[0]));
         if(_shape == room_shape::sandstone_bridges)
@@ -261,6 +309,16 @@ namespace dof
         {
             candidates = sanctum_spots;
             n_cand = int(sizeof(sanctum_spots) / sizeof(sanctum_spots[0]));
+        }
+        else if(_shape == room_shape::forest_ravine)
+        {
+            candidates = forest_ravine_spots;
+            n_cand = int(sizeof(forest_ravine_spots) / sizeof(forest_ravine_spots[0]));
+        }
+        else if(_shape == room_shape::forest_shrine)
+        {
+            candidates = forest_shrine_spots;
+            n_cand = int(sizeof(forest_shrine_spots) / sizeof(forest_shrine_spots[0]));
         }
 
         // Helper: ensure (gx, gy) (in 32x32 16px anchor coords -> 64x64 8px mask) sits on solid ground
@@ -480,9 +538,24 @@ namespace dof
     {
         switch(_shape)
         {
-        case room_shape::forest_clearing:   return "Forest Glade";
+        case room_shape::forest_clearing:   return "Sunlit Glade";
+        case room_shape::forest_ravine:     return "Mossy Ravine";
+        case room_shape::forest_shrine:     return "Overgrown Shrine";
         case room_shape::sandstone_bridges: return "Twin Bridges";
         case room_shape::sanctum_ring:      return "Sanctum Ring";
+        default:                            return "Arena";
+        }
+    }
+
+    bn::string_view procedural_room::shape_short_name(room_shape shape)
+    {
+        switch(shape)
+        {
+        case room_shape::forest_clearing:   return "Glade";
+        case room_shape::forest_ravine:     return "Ravine";
+        case room_shape::forest_shrine:     return "Shrine";
+        case room_shape::sandstone_bridges: return "Bridges";
+        case room_shape::sanctum_ring:      return "Sanctum";
         default:                            return "Arena";
         }
     }
@@ -493,36 +566,93 @@ namespace dof
         {
         case 1:  return "Bridges";
         case 2:  return "Sanctum";
-        default: return "Glade";
+        default: return "Woods";
+        }
+    }
+
+    int procedural_room::biome_for_shape(room_shape shape)
+    {
+        switch(shape)
+        {
+        case room_shape::sandstone_bridges: return 1;
+        case room_shape::sanctum_ring:      return 2;
+        default:                            return 0;
         }
     }
 
     void procedural_room::reset()
     {
+        _weather_bg.reset();
         _bg.reset();
     }
 
-    void procedural_room::generate(room_shape shape, int biome_idx, unsigned /*seed*/, const bn::camera_ptr& camera)
+    void procedural_room::generate(room_shape shape, int /*biome_idx*/, unsigned /*seed*/, const bn::camera_ptr& camera)
     {
-        _biome = biome_idx % 3;
-        _shape = room_shape(_biome);
-        (void)shape;
+        _shape = shape;
+        _biome = biome_for_shape(shape);
 
-        // Free previous 940-tile regular BG before allocating the new one to avoid VRAM spikes
+        // Free previous BGs before allocating the new ones to avoid VRAM spikes
+        _weather_bg.reset();
         _bg.reset();
-        switch(_biome)
+        switch(_shape)
         {
-        case 1:
+        case room_shape::sandstone_bridges:
             _bg = bn::regular_bg_items::arena_sandstone.create_bg(0, 0);
+            _weather_bg = bn::regular_bg_items::weather_sandstone.create_bg(0, 0);
             break;
-        case 2:
+        case room_shape::sanctum_ring:
             _bg = bn::regular_bg_items::arena_sanctum.create_bg(0, 0);
+            _weather_bg = bn::regular_bg_items::weather_sanctum.create_bg(0, 0);
+            break;
+        case room_shape::forest_ravine:
+            _bg = bn::regular_bg_items::arena_forest_ravine.create_bg(0, 0);
+            _weather_bg = bn::regular_bg_items::weather_forest.create_bg(0, 0);
+            break;
+        case room_shape::forest_shrine:
+            _bg = bn::regular_bg_items::arena_forest_shrine.create_bg(0, 0);
+            _weather_bg = bn::regular_bg_items::weather_forest.create_bg(0, 0);
             break;
         default:
             _bg = bn::regular_bg_items::arena.create_bg(0, 0);
+            _weather_bg = bn::regular_bg_items::weather_forest.create_bg(0, 0);
             break;
         }
         _bg->set_priority(3);
         _bg->set_camera(camera);
+
+        // Overhead hardware-blended canopy shadow & atmospheric weather haze on BG priority 2
+        // (floats OVER world sprites/arena at priority 3, while staying BEHIND HUD/text at priority 1!)
+        _weather_bg->set_priority(2);
+        _weather_bg->set_blending_enabled(true);
+    }
+
+    void procedural_room::update_weather(const bn::fixed_point& cam_pos, int tick)
+    {
+        if(! _weather_bg)
+        {
+            return;
+        }
+        // 1.15x foreground parallax + gentle biome-specific wind/mist drift
+        bn::fixed wx = -cam_pos.x() * bn::fixed(1.15);
+        bn::fixed wy = -cam_pos.y() * bn::fixed(1.15);
+        if(_biome == 1)
+        {
+            // Sandstone: brisk diagonal golden sand-haze wind
+            wx -= bn::fixed(tick) * bn::fixed(0.45);
+            wy += bn::fixed(tick) * bn::fixed(0.22);
+        }
+        else if(_biome == 2)
+        {
+            // Sanctum: slow rising volcanic smoke & ember drift
+            wx += bn::fixed(tick) * bn::fixed(0.14);
+            wy -= bn::fixed(tick) * bn::fixed(0.32);
+        }
+        else
+        {
+            // Whispering Woods: gentle sunlit canopy & woodland mist drift
+            wx -= bn::fixed(tick) * bn::fixed(0.16);
+            wy -= bn::fixed(tick) * bn::fixed(0.08);
+        }
+        _weather_bg->set_position(wx.round_integer(), wy.round_integer());
     }
 }

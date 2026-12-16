@@ -46,6 +46,7 @@
 #include "bn_sprite_items_door_arrow.h"
 #include "bn_sprite_items_props.h"
 #include "bn_sprite_items_prop_tree.h"
+#include "bn_sprite_items_prop_giant_tree.h"
 #include "bn_sprite_items_prop_pillar.h"
 #include "bn_sprite_items_prop_monolith.h"
 #include "bn_sprite_items_destructibles.h"
@@ -195,7 +196,7 @@ namespace
         bn::optional<bn::sprite_ptr> arrow;
         bn::fixed_point pos;
         reward_kind reward = reward_kind::cinder;
-        int next_biome = 0;
+        room_shape next_shape = room_shape::forest_clearing;
         bool open = false;
     };
 
@@ -384,6 +385,7 @@ namespace
         bn::vector<projectile, 24> _projectiles;
         bn::vector<pickup, 16> _pickups;
         bn::vector<arena_prop, 8> _props;
+        bn::vector<bn::sprite_ptr, 12> _giant_tree_parts;
         bn::vector<destructible_prop, 8> _destructibles;
         bn::vector<exit_door, 2> _doors;
         bn::vector<lightning_bolt, 6> _bolts;
@@ -410,7 +412,8 @@ namespace
         bn::fixed_point _pos;  // copy of _motor.pos(), updated every frame
         bn::fixed_point _last_safe_pos;
         bn::fixed_point _cam_pos;
-        int _next_biome = -1;
+        int _next_shape = -1;
+        int _current_room_num = 1;
         int _max_hp = 3;
         int _hp = 3;
         int _damage = 1;
@@ -441,11 +444,11 @@ namespace
         int _biome_idx = 0;
         int _shape_idx = 0;
 
-        void load_room_layout(int shape_idx, int biome_idx, unsigned seed, bool boss_room = false)
+        void load_room_layout(room_shape shape, unsigned seed, bool boss_room = false)
         {
-            _shape_idx = shape_idx % int(room_shape::count);
-            _biome_idx = biome_idx % 3;
-            _room.generate(static_cast<room_shape>(_shape_idx), _biome_idx, seed, _camera);
+            _shape_idx = int(shape) % int(room_shape::count);
+            _biome_idx = procedural_room::biome_for_shape(shape);
+            _room.generate(shape, _biome_idx, seed, _camera);
             spawn_props_for_biome(_biome_idx);
             spawn_doors_for_biome(_biome_idx, boss_room);
             spawn_chest_for_room(boss_room);
@@ -684,10 +687,40 @@ namespace
             int b = biome_idx % 3;
             const bn::sprite_item& door_item = door_item_for_biome(b);
 
-            // Two doors, each showing its reward: picking a door steers the build.
+            // Two doors, each showing its reward & next room within the current World (Act):
+            // Rooms 1-3 = Act I (Whispering Woods: Sunlit Glade / Mossy Ravine / Overgrown Shrine)
+            // Room 4    = Act II (Sun-Bleached Ruins: Twin Bridges)
+            // Room 5    = Act III (Dragon Sanctum: The Warden)
             reward_kind rewards[2];
             _book.roll_doors(_rng, _hp < _max_hp, rewards);
-            int next_biomes[2] = { (b + 1) % 3, (b + 2) % 3 };
+            room_shape next_shapes[2] = { room_shape::forest_ravine, room_shape::forest_shrine };
+            if(_current_room_num <= 2)
+            {
+                // Stay in Act I (Whispering Woods): offer the two OTHER forest room layouts!
+                static constexpr room_shape forest_pool[3] = {
+                    room_shape::forest_clearing, room_shape::forest_ravine, room_shape::forest_shrine
+                };
+                int out_i = 0;
+                for(int k = 0; k < 3 && out_i < 2; ++k)
+                {
+                    if(forest_pool[k] != _room.current_shape())
+                    {
+                        next_shapes[out_i++] = forest_pool[k];
+                    }
+                }
+            }
+            else if(_current_room_num == 3)
+            {
+                // Act I finale -> transition into Act II (Sun-Bleached Ruins)
+                next_shapes[0] = room_shape::sandstone_bridges;
+                next_shapes[1] = room_shape::sandstone_bridges;
+            }
+            else
+            {
+                // Act II finale -> transition into Act III (Dragon Sanctum / The Warden)
+                next_shapes[0] = room_shape::sanctum_ring;
+                next_shapes[1] = room_shape::sanctum_ring;
+            }
 
             for(int i = 0; i < 2; ++i)
             {
@@ -696,7 +729,7 @@ namespace
                 spr.set_camera(_camera);
                 spr.set_z_order(depth_z(dspots[i]) + 2);
                 _doors.push_back(exit_door{
-                    bn::move(spr), bn::nullopt, bn::nullopt, dspots[i], rewards[i], next_biomes[i], false
+                    bn::move(spr), bn::nullopt, bn::nullopt, dspots[i], rewards[i], next_shapes[i], false
                 });
             }
         }
@@ -747,6 +780,7 @@ namespace
         void spawn_props_for_biome(int biome_idx)
         {
             _props.clear();
+            _giant_tree_parts.clear();
             const bn::sprite_item& obs_item =
                 (biome_idx % 3) == 1 ? bn::sprite_items::prop_pillar :
                 (biome_idx % 3) == 2 ? bn::sprite_items::prop_monolith :
@@ -759,8 +793,41 @@ namespace
             for(int i = 0; i < n; ++i)
             {
                 const bn::fixed_point& p = spots[i];
-                // Forest Glade uses pure lush trees; Twin Bridges & Sanctum Ring add 2 painted fire braziers
+                // Forest rooms feature 2 towering native-1:1 Giant Ancient Landmark Trees
+                // (4x 64x64 quadrants sharing prop_tree's OBJ palette -> zero extra palettes!)
+                bool is_giant_tree = ((biome_idx % 3) == 0) && (i < 2);
                 bool is_brazier = (i >= 6) && ((biome_idx % 3) != 0);
+
+                if(is_giant_tree)
+                {
+                    bn::fixed_point base = project(p, 0);
+                    int z = depth_z(p);
+                    // Bottom-left quadrant stored in arena_prop; other 3 quadrants in _giant_tree_parts
+                    bn::sprite_ptr bl = bn::sprite_items::prop_giant_tree.create_sprite(base.x() - 32, base.y() - 28, 2);
+                    bl.set_camera(_camera);
+                    bl.set_z_order(z);
+
+                    static constexpr int q_dx[3] = { -32, 32, 32 };
+                    static constexpr int q_dy[3] = { -92, -92, -28 };
+                    static constexpr int q_fr[3] = { 0, 1, 3 };
+                    for(int q = 0; q < 3 && ! _giant_tree_parts.full(); ++q)
+                    {
+                        bn::sprite_ptr part = bn::sprite_items::prop_giant_tree.create_sprite(
+                            base.x() + q_dx[q], base.y() + q_dy[q], q_fr[q]);
+                        part.set_camera(_camera);
+                        part.set_z_order(z);
+                        _giant_tree_parts.push_back(bn::move(part));
+                    }
+
+                    bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p, 2));
+                    sh.set_camera(_camera);
+                    sh.set_z_order(1000);
+                    sh.set_blending_enabled(true);
+                    sh.set_scale(bn::fixed(1.65));
+                    _props.push_back(arena_prop{ bn::move(bl), bn::move(sh), p, false });
+                    continue;
+                }
+
                 bn::sprite_ptr spr = is_brazier
                     ? bn::sprite_items::props.create_sprite(project(p, prop_lift), 0)
                     : obs_item.create_sprite(project(p, obs_lift));
@@ -937,10 +1004,13 @@ namespace
 
         bool play_room(int room)
         {
+            _current_room_num = room;
             bool boss_room = room == rooms_per_run;
-            int biome = boss_room ? 2 : (_next_biome >= 0 ? _next_biome : (room >= 2 ? 1 : 0));
-            _next_biome = -1;
-            load_room_layout(biome, biome, unsigned(_rng.get_int(0, 65535)), boss_room);
+            room_shape shape = boss_room ? room_shape::sanctum_ring :
+                               (_next_shape >= 0 ? static_cast<room_shape>(_next_shape) :
+                                (room <= 3 ? room_shape::forest_clearing : room_shape::sandstone_bridges));
+            _next_shape = -1;
+            load_room_layout(shape, unsigned(_rng.get_int(0, 65535)), boss_room);
 
             _pos = _room.hero_spawn();
             _last_safe_pos = _pos;
@@ -1000,14 +1070,33 @@ namespace
                 }
                 else if(bn::keypad::select_pressed())
                 {
-                    int next_biome = (_biome_idx + 1) % 3;
-                    load_room_layout(next_biome, next_biome, unsigned(_rng.get_int(0, 65535)));
+                    // Cycle through all 5 themed arenas in World order:
+                    // Act I Woods (Glade -> Ravine -> Shrine) -> Act II Bridges -> Act III Sanctum
+                    static constexpr room_shape order[5] = {
+                        room_shape::forest_clearing,
+                        room_shape::forest_ravine,
+                        room_shape::forest_shrine,
+                        room_shape::sandstone_bridges,
+                        room_shape::sanctum_ring,
+                    };
+                    int cur = 0;
+                    for(int i = 0; i < 5; ++i)
+                    {
+                        if(order[i] == _room.current_shape())
+                        {
+                            cur = i;
+                            break;
+                        }
+                    }
+                    room_shape next_s = order[(cur + 1) % 5];
+                    load_room_layout(next_s, unsigned(_rng.get_int(0, 65535)));
                     _pos = _room.hero_spawn();
                     _last_safe_pos = _pos;
                     _cam_pos = project(_pos, hero_lift);
                     _cam_pos.set_x(bn::clamp(_cam_pos.x(), bn::fixed(-136), bn::fixed(136)));
                     _cam_pos.set_y(bn::clamp(_cam_pos.y(), bn::fixed(-176), bn::fixed(176)));
                     _camera.set_position(_cam_pos);
+                    _room.update_weather(_cam_pos, _walk_tick);
                     _motor.reset(_pos, 0, -1);
                     show_banner(_room.shape_name());
                     banner_timer = 75;
@@ -1128,7 +1217,7 @@ namespace
                             bn::string<32> prompt = "A: ";
                             prompt += reward_name(d.reward);
                             prompt += " - ";
-                            prompt += next_is_boss ? bn::string_view("Warden") : procedural_room::biome_short_name(d.next_biome);
+                            prompt += next_is_boss ? bn::string_view("Warden") : procedural_room::shape_short_name(d.next_shape);
                             show_banner(prompt);
                             banner_timer = 0;
                         }
@@ -1165,7 +1254,7 @@ namespace
                             refresh_hud();
                         }
 
-                        _next_biome = d.next_biome;
+                        _next_shape = int(d.next_shape);
                         fade_to_black();
                         return true;
                     }
@@ -2912,6 +3001,7 @@ namespace
                 // Whole pixels, so the hero and the floor never round apart.
                 _camera.set_position(_cam_pos.x().round_integer(), _cam_pos.y().round_integer());
             }
+            _room.update_weather(_cam_pos, _walk_tick);
         }
 
         // ------------------------------------------------------------------ hud
