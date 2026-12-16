@@ -4,7 +4,8 @@ This is a living document. It describes what the game is trying to be and what
 is built so far. Sections marked **(built)** are in the game. Everything else
 is a plan that can change after playtesting.
 
-The full list of planned power-ups is in [ARSENAL.md](ARSENAL.md).
+The full list of planned power-ups is in [ARSENAL.md](ARSENAL.md), and
+Diablo-style equipment is in [GEAR.md](GEAR.md).
 
 ## The core idea
 
@@ -108,6 +109,7 @@ safety picks.
   - **Heal** (offered when you are hurt);
   - **Embers** (experience, banked for the campsite);
   - a **Merchant** (spend gold).
+  - a **Cache** (a chest of gear: see [GEAR.md](GEAR.md)).
 - Upgrade choices of 3 always include at least one upgrade from the door's
   Flame. Paired upgrades appear in a Flame door's choices once you qualify.
 
@@ -119,6 +121,7 @@ Each source of reward has one job:
 |---|---|---|
 | **Clearing a room** | the reward on the door you pick | **upgrades for this run** (Hades style) |
 | **Killing enemies** | **Gold** and **Embers** (experience) | Gold: spent **during** the run. Embers: banked for the **campsite** |
+| **Gear** | items from enemies, elites, chests and the Warden | **stats for this run**, plus one heirloom kept ([GEAR.md](GEAR.md)) |
 | **The campsite** | permanent upgrades, paid for with Embers | **getting stronger between runs** |
 
 ### Gold: spent during the run
