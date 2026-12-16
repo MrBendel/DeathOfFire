@@ -696,16 +696,19 @@ namespace
             room_shape next_shapes[2] = { room_shape::forest_ravine, room_shape::forest_shrine };
             if(_current_room_num <= 2)
             {
-                // Stay in Act I (Whispering Woods): offer the two OTHER forest room layouts!
-                static constexpr room_shape forest_pool[3] = {
-                    room_shape::forest_clearing, room_shape::forest_ravine, room_shape::forest_shrine
+                // Stay in Act I (Whispering Woods): offer two distinct OTHER forest room layouts!
+                static constexpr room_shape forest_pool[4] = {
+                    room_shape::forest_clearing, room_shape::forest_river,
+                    room_shape::forest_ravine, room_shape::forest_shrine
                 };
+                int start = _rng.get_int(4);
                 int out_i = 0;
-                for(int k = 0; k < 3 && out_i < 2; ++k)
+                for(int step = 0; step < 4 && out_i < 2; ++step)
                 {
-                    if(forest_pool[k] != _room.current_shape())
+                    room_shape cand = forest_pool[(start + step) % 4];
+                    if(cand != _room.current_shape())
                     {
-                        next_shapes[out_i++] = forest_pool[k];
+                        next_shapes[out_i++] = cand;
                     }
                 }
             }
@@ -1070,17 +1073,18 @@ namespace
                 }
                 else if(bn::keypad::select_pressed())
                 {
-                    // Cycle through all 5 themed arenas in World order:
-                    // Act I Woods (Glade -> Ravine -> Shrine) -> Act II Bridges -> Act III Sanctum
-                    static constexpr room_shape order[5] = {
+                    // Cycle through all 6 themed arenas in World order:
+                    // Act I Woods (Glade -> River -> Ravine -> Shrine) -> Act II Bridges -> Act III Sanctum
+                    static constexpr room_shape order[6] = {
                         room_shape::forest_clearing,
+                        room_shape::forest_river,
                         room_shape::forest_ravine,
                         room_shape::forest_shrine,
                         room_shape::sandstone_bridges,
                         room_shape::sanctum_ring,
                     };
                     int cur = 0;
-                    for(int i = 0; i < 5; ++i)
+                    for(int i = 0; i < 6; ++i)
                     {
                         if(order[i] == _room.current_shape())
                         {
@@ -1088,7 +1092,7 @@ namespace
                             break;
                         }
                     }
-                    room_shape next_s = order[(cur + 1) % 5];
+                    room_shape next_s = order[(cur + 1) % 6];
                     load_room_layout(next_s, unsigned(_rng.get_int(0, 65535)));
                     _pos = _room.hero_spawn();
                     _last_safe_pos = _pos;

@@ -29,7 +29,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "include" / "dof_room_shapes.h"
-ART = ["arena", "arena_sandstone", "arena_sanctum", "arena_forest_ravine", "arena_forest_shrine"]
+ART = ["arena", "arena_sandstone", "arena_sanctum", "arena_forest_ravine", "arena_forest_shrine", "arena_forest_river"]
 
 WALL, FLOOR, PIT = 0, 1, 2
 GRID = 128           # tile grid cells a side
@@ -118,7 +118,25 @@ FOREST_SHRINE = {
     "solids": [],
 }
 
-ROOMS = [FOREST, SANDSTONE, SANCTUM, FOREST_RAVINE, FOREST_SHRINE]
+# Riverbank Crossing: sunlit BoF IV riverbanks split by a deep teal river &
+# foaming rapids (dashable pit!) crossed by two weathered timber plank bridges.
+FOREST_RIVER = {
+    "bounds": [(56, 36), (434, 36), (484, 96), (484, 424), (420, 484), (90, 484), (28, 418), (28, 96)],
+    "floors": [
+        # Upper-left sunlit riverbank clearing
+        [(28, 36), (414, 36), (344, 114), (272, 174), (176, 250), (28, 344)],
+        # Lower-right sunlit riverbank clearing
+        [(484, 168), (484, 484), (138, 484), (218, 392), (314, 326), (414, 240)],
+        # Upper-right wooden plank footbridge
+        [(226, 178), (286, 144), (436, 232), (378, 278)],
+        # Lower-left wooden plank footbridge
+        [(74, 304), (134, 268), (284, 360), (226, 404)],
+    ],
+    "cuts": [],
+    "solids": [],
+}
+
+ROOMS = [FOREST, SANDSTONE, SANCTUM, FOREST_RAVINE, FOREST_SHRINE, FOREST_RIVER]
 
 
 # ------------------------------------------------------------------ geometry

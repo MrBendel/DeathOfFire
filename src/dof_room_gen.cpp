@@ -7,6 +7,7 @@
 
 #include "bn_regular_bg_items_arena.h"
 #include "bn_regular_bg_items_arena_forest_ravine.h"
+#include "bn_regular_bg_items_arena_forest_river.h"
 #include "bn_regular_bg_items_arena_forest_shrine.h"
 #include "bn_regular_bg_items_arena_sandstone.h"
 #include "bn_regular_bg_items_arena_sanctum.h"
@@ -167,9 +168,9 @@ namespace dof
             // Upper-left sunlit sandstone terrace with sun medallion
             return screen_to_world(-110, -108);
         }
-        if(_shape == room_shape::forest_ravine)
+        if(_shape == room_shape::forest_ravine || _shape == room_shape::forest_river)
         {
-            // Upper-left sunlit forest plateau above the twin root bridges
+            // Upper-left sunlit riverbank / plateau above the twin bridges
             return screen_to_world(-96, -86);
         }
         if(_shape == room_shape::forest_shrine)
@@ -192,9 +193,9 @@ namespace dof
             // North edge of the central obsidian altar
             return screen_to_world(0, -34);
         }
-        if(_shape == room_shape::forest_ravine)
+        if(_shape == room_shape::forest_ravine || _shape == room_shape::forest_river)
         {
-            // Sunlit lower-right clearing across the twin root bridges
+            // Sunlit lower-right clearing across the twin bridges
             return screen_to_world(104, 118);
         }
         if(_shape == room_shape::forest_shrine)
@@ -224,9 +225,9 @@ namespace dof
             gx0 = 9;  gy0 = 4; hf0 = true;
             gx1 = 22; gy1 = 4; hf1 = false;
         }
-        else if(_shape == room_shape::forest_ravine)
+        else if(_shape == room_shape::forest_ravine || _shape == room_shape::forest_river)
         {
-            // Mossy Ravine: far SE sunlit forest clearing across the twin root bridges
+            // Mossy Ravine / Riverbank Crossing: far SE sunlit clearing across the twin bridges
             gx0 = 27; gy0 = 19; hf0 = true;
             gx1 = 19; gy1 = 28; hf1 = false;
         }
@@ -310,7 +311,7 @@ namespace dof
             candidates = sanctum_spots;
             n_cand = int(sizeof(sanctum_spots) / sizeof(sanctum_spots[0]));
         }
-        else if(_shape == room_shape::forest_ravine)
+        else if(_shape == room_shape::forest_ravine || _shape == room_shape::forest_river)
         {
             candidates = forest_ravine_spots;
             n_cand = int(sizeof(forest_ravine_spots) / sizeof(forest_ravine_spots[0]));
@@ -539,6 +540,7 @@ namespace dof
         switch(_shape)
         {
         case room_shape::forest_clearing:   return "Sunlit Glade";
+        case room_shape::forest_river:      return "Riverbank Crossing";
         case room_shape::forest_ravine:     return "Mossy Ravine";
         case room_shape::forest_shrine:     return "Overgrown Shrine";
         case room_shape::sandstone_bridges: return "Twin Bridges";
@@ -552,6 +554,7 @@ namespace dof
         switch(shape)
         {
         case room_shape::forest_clearing:   return "Glade";
+        case room_shape::forest_river:      return "River";
         case room_shape::forest_ravine:     return "Ravine";
         case room_shape::forest_shrine:     return "Shrine";
         case room_shape::sandstone_bridges: return "Bridges";
@@ -605,6 +608,10 @@ namespace dof
         case room_shape::sanctum_ring:
             _bg = bn::regular_bg_items::arena_sanctum.create_bg(0, 0);
             _weather_bg = bn::regular_bg_items::weather_sanctum.create_bg(0, 0);
+            break;
+        case room_shape::forest_river:
+            _bg = bn::regular_bg_items::arena_forest_river.create_bg(0, 0);
+            _weather_bg = bn::regular_bg_items::weather_forest.create_bg(0, 0);
             break;
         case room_shape::forest_ravine:
             _bg = bn::regular_bg_items::arena_forest_ravine.create_bg(0, 0);

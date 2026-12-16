@@ -25,7 +25,8 @@ namespace dof
         sanctum_ring = 2,
         forest_ravine = 3,
         forest_shrine = 4,
-        count = 5,
+        forest_river = 5,
+        count = 6,
     };
 
     // Painted 512x512 2:1 isometric Hades room controller with pixel-aligned
