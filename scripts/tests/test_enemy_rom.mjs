@@ -19,21 +19,14 @@ assert.equal(passive.glob_move,63,'All six glob bounce poses appear');
 assert.equal(passive.glob_attack,63,'All six glob slam poses appear');
 assert.ok(probe().glob_damage_tick>=22&&probe().glob_damage_tick<26,'Glob damage occurs only on landing');
 assert.ok(probe().glob_landings>0,'Glob completes a leap and lands');
-// Remove the first glob through normal attacks so its repeated slams do not
-// consume all player health before the hound can demonstrate actual damage.
-boot();
-for(let frame=0;frame<1800&&probe().glob_death===0;frame++){
- const p=probe(),b=emu.readBytes(motor,8),v=new DataView(b.buffer,b.byteOffset,8);
- const dx=(p.target_x-v.getInt32(0,true))/4096,dy=(p.target_y-v.getInt32(4,true))/4096;
- const sx=dx-dy,sy=(dx+dy)/2;
- const ax=Math.abs(sx)>Math.abs(sy)*.4?Math.sign(sx):0,ay=Math.abs(sy)>Math.abs(sx)*.25?Math.sign(sy):0;
- const direction=(ax>0?16:ax<0?32:0)|(ay>0?128:ay<0?64:0);
- step((frame%24===0?1:0)|(Math.hypot(sx,sy)>30||frame%24===23?direction:0));
-}
-assert.ok(probe().glob_death>0,'Player can kill the glob');
-for(let i=0;i<1000&&probe().hound_damage_tick<0;i++)step();
+// Isolate a hound through the playtest encounter controls so overlapping
+// attacks from other enemy types cannot consume the player's invulnerability.
+boot();step(256|512|32);step();
+for(let i=0;i<1800&&probe().hound_damage_tick<0;i++)step();
 assert.ok(probe().hound_damage_tick>=14&&probe().hound_damage_tick<18,'Paw damage occurs only on its active poses');
-boot();let castAt=-1,castShot=-1,p;
+const combat={};
+for(const [key,modifier] of [['hound',32],['glob',16],['wisp',1]]){
+boot();step(256|512|modifier);step();let castAt=-1,castShot=-1,p;
 for(let frame=300;frame<4000;frame++){
  p=probe();
  if(p.casts>0&&castAt<0){castAt=frame;castShot=frame+3}
@@ -51,10 +44,16 @@ for(let frame=300;frame<4000;frame++){
  p=step(buttons);
  assert.ok(p.deaths_finished<=p.deaths_started&&p.deaths_started<=p.spawned,'Death/reward bookkeeping stays once per enemy');
  if(frame===castShot)saveScreenshot(emu,'build/enemy-art/rom-check/wisp-cast.png',3);
- if(p.hound_death===63&&p.wisp_death===63&&p.glob_death===63&&p.deaths_started===p.deaths_finished)break;
+ if(p[key+'_death']===63&&p.deaths_started===p.deaths_finished)break;
 }
-for(const key of ['hound_move','hound_death','wisp_move','wisp_attack','wisp_death','glob_move','glob_death'])assert.equal(p[key],63,key+' contains all six poses');
-assert.ok(p.casts>0,'Caster releases a real projectile');
+for(const field of [key+'_move',key+'_death'])assert.equal(p[field],63,field+' contains all six poses');
+if(key==='wisp'){
+ assert.equal(p.wisp_attack,63,'All cast poses render');
+ assert.ok(p.casts>0,'Caster releases a real projectile');
+}
 assert.equal(p.deaths_started,p.deaths_finished,'Death animations finish before removal');
-fs.writeFileSync('build/enemy-art/rom-check/results.json',JSON.stringify({passiveHound:passive,combat:p},null,2));
+assert.equal(p.deaths_finished,1,'Exactly one isolated enemy completes death');
+combat[key]=p;
+}
+fs.writeFileSync('build/enemy-art/rom-check/results.json',JSON.stringify({passiveHound:passive,combat},null,2));
 console.log('ROM enemies: all three movement/attack/death sets, timed paw and landing damage, cast release, and once-per-enemy death/reward bookkeeping passed.');

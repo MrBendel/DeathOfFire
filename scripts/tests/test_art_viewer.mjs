@@ -26,11 +26,12 @@ vm.runInContext('img.onload()', sandbox);
 let time=1;
 function advance(ms) {for(let n=0;n<ms;n+=10){time+=10;sandbox.nextFrame(time)}}
 element('clip').value='death_se';element('clip').onchange();advance(2000);
-assert.equal(element('frame').value,5,'Death holds its final pose');
+const finalDeath=report.clips.death_se.count-1;
+assert.equal(element('frame').value,finalDeath,'Death holds its final pose');
 assert.equal(element('play').textContent,'Play','Nonlooping clip stops');
-assert.equal(draws.at(-1)[2],(report.clips.death_se.start+5)*report.frame_size[1],'Final death frame remains selected');
+assert.equal(draws.at(-1)[2],(report.clips.death_se.start+finalDeath)*report.frame_size[1],'Final death frame remains selected');
 element('clip').value=moveName;element('clip').onchange();advance(1400);
-assert.ok(element('frame').value>=0&&element('frame').value<6);
+assert.ok(element('frame').value>=0&&element('frame').value<report.clips[moveName].count);
 assert.equal(element('play').textContent,'Pause','Running loops');
 element('frame').value='2';element('frame').oninput();advance(1000);
 assert.equal(element('frame').value,2,'Scrubbing pauses on the selected frame');

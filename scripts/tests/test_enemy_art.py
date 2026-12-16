@@ -43,5 +43,22 @@ class EnemyArtTests(unittest.TestCase):
         self.assertEqual(bounds[0][3],bounds[9][3],'Move and attack land at the same ground height')
         self.assertEqual(bounds[0][3],bounds[17][3],'Final puddle stays on the ground')
 
+    def test_forest_enemies_have_front_back_actions_and_reuse_palette_banks(self):
+        for key,name,size,count,bank in [('bramble','bramblebeak',32,30,'hero_ash'),('mauler','mossback_mauler',64,40,'censer_wisp')]:
+            spec=json.loads((ROOT/f'docs/art/{key}.json').read_text())
+            self.assertEqual([c['name'] for c in spec['clips']],['move_se','attack_se','death_se','move_ne','attack_ne'])
+            self.assertEqual(len(spec['clips'][0]['cells']),6 if size==32 else 8)
+            self.assertEqual(spec['clips'][1]['ticks_60hz'],spec['clips'][4]['ticks_60hz'])
+            with Image.open(ROOT/f'graphics/{name}.bmp') as image, Image.open(ROOT/f'graphics/{bank}.bmp') as shared:
+                self.assertEqual(image.size,(size,size*(count+1)))
+                self.assertEqual(image.getpalette()[:48],shared.getpalette()[:48])
+                poses=[image.crop((0,i*size,size,(i+1)*size)).tobytes() for i in range(count+1)]
+                self.assertTrue(all(any(p) for p in poses))
+                self.assertEqual(len(set(poses[:count])),count)
+                self.assertEqual(bytes(bool(v) for v in poses[0]),bytes(bool(v) for v in poses[-1]))
+            self.assertEqual(spec['combat']['active_start'],sum(spec['clips'][1]['ticks_60hz'][:2 if key=='bramble' else 5]))
+        with Image.open(ROOT/'graphics/mauler_mark.bmp') as marker, Image.open(ROOT/'graphics/censer_wisp.bmp') as wisp:
+            self.assertEqual(marker.getpalette()[:48],wisp.getpalette()[:48])
+
 
 if __name__=='__main__':unittest.main()
