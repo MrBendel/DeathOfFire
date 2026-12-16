@@ -11,7 +11,6 @@
 #include "bn_regular_bg_items_arena_forest_shrine.h"
 #include "bn_regular_bg_items_arena_sandstone.h"
 #include "bn_regular_bg_items_arena_sanctum.h"
-#include "bn_regular_bg_items_weather_forest.h"
 #include "bn_regular_bg_items_weather_sandstone.h"
 #include "bn_regular_bg_items_weather_sanctum.h"
 
@@ -611,28 +610,27 @@ namespace dof
             break;
         case room_shape::forest_river:
             _bg = bn::regular_bg_items::arena_forest_river.create_bg(0, 0);
-            _weather_bg = bn::regular_bg_items::weather_forest.create_bg(0, 0);
             break;
         case room_shape::forest_ravine:
             _bg = bn::regular_bg_items::arena_forest_ravine.create_bg(0, 0);
-            _weather_bg = bn::regular_bg_items::weather_forest.create_bg(0, 0);
             break;
         case room_shape::forest_shrine:
             _bg = bn::regular_bg_items::arena_forest_shrine.create_bg(0, 0);
-            _weather_bg = bn::regular_bg_items::weather_forest.create_bg(0, 0);
             break;
         default:
             _bg = bn::regular_bg_items::arena.create_bg(0, 0);
-            _weather_bg = bn::regular_bg_items::weather_forest.create_bg(0, 0);
             break;
         }
         _bg->set_priority(3);
         _bg->set_camera(camera);
 
-        // Overhead hardware-blended canopy shadow & atmospheric weather haze on BG priority 2
+        // Overhead hardware-blended atmospheric weather haze on BG priority 2 (Sandstone & Sanctum)
         // (floats OVER world sprites/arena at priority 3, while staying BEHIND HUD/text at priority 1!)
-        _weather_bg->set_priority(2);
-        _weather_bg->set_blending_enabled(true);
+        if(_weather_bg)
+        {
+            _weather_bg->set_priority(2);
+            _weather_bg->set_blending_enabled(true);
+        }
         _ambient.start(_biome);
     }
 
