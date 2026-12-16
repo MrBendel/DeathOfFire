@@ -12,6 +12,7 @@
 
 #include "dof_motor.h"
 #include "dof_fx.h"
+#include "dof_combat_art.h"
 
 namespace dof
 {
@@ -22,7 +23,10 @@ namespace dof
         explicit hero_avatar(const bn::camera_ptr& camera);
 
         // flash: draw the hit-flash frame. blink: hide this frame (hurt flicker).
-        void update(const hero_motor& motor, int max_charges, bool flash = false, bool blink = false);
+        void update(const hero_motor& motor, int max_charges, bool flash = false, bool blink = false,
+                    int attack_tick = -1, int attack_face_x = 1, int attack_face_y = 1);
+
+        [[nodiscard]] int frame_index() const { return _shown_frame; }
 
         // Override the frame (e.g. the death animation). -1 returns to normal.
         void set_forced_frame(int frame)
@@ -32,9 +36,7 @@ namespace dof
 
         void clear_effects();
 
-        static constexpr int flash_frame = 25;
-        static constexpr int burn_frame = 26;
-        static constexpr int dash_frame = 28;
+        static constexpr int flash_frame = combat_art::flash_frame;
 
     private:
         struct ghost
@@ -58,6 +60,7 @@ namespace dof
         int _squash = 0;
         bool _squash_wide = true;
         int _forced_frame = -1;
+        int _shown_frame = 0;
         int _tick = 0;
         int _dash_tick = 0;
 

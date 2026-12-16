@@ -4,7 +4,7 @@
 #include "bn_utility.h"
 #include "bn_sprite_palette_item.h"
 
-#include "bn_sprite_items_hero.h"
+#include "bn_sprite_items_hero_ash.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_pip.h"
 
@@ -52,17 +52,11 @@ namespace
 
     constexpr int ghost_life = 9;
 
-    // Hero sheet direction index for a facing (screen d-pad direction).
-    int direction_index(int fx, int fy)
-    {
-        int ax = fx < 0 ? -fx : fx;
-        return fy > 0 ? (ax ? 1 : 0) : fy < 0 ? (ax ? 3 : 4) : 2;
-    }
 }
 
 hero_avatar::hero_avatar(const bn::camera_ptr& camera) :
     _camera(camera),
-    _sprite(bn::sprite_items::hero.create_sprite(0, 0)),
+    _sprite(bn::sprite_items::hero_ash.create_sprite(0, 0)),
     _shadow(bn::sprite_items::shadow.create_sprite(0, 0)),
     _ghost_hot(bn::sprite_palette_item(ghost_hot_colors, bn::bpp_mode::BPP_4).create_palette()),
     _ghost_warm(bn::sprite_palette_item(ghost_warm_colors, bn::bpp_mode::BPP_4).create_palette()),
@@ -81,6 +75,8 @@ void hero_avatar::clear_effects()
     _ghosts.clear();
     _fx.clear();
     _squash = 0;
+    _forced_frame = -1;
+    _anim = 0;
     _sprite.remove_affine_mat();
 }
 
@@ -102,24 +98,37 @@ void hero_avatar::_update_pips(int charges, int max_charges)
     }
 }
 
-void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, bool blink)
+void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, bool blink,
+                         int attack_tick, int attack_face_x, int attack_face_y)
 {
     ++_tick;
     const bn::fixed_point& pos = motor.pos();
     int fx = motor.dashing() ? motor.dash_x() : motor.face_x();
     int fy = motor.dashing() ? motor.dash_y() : motor.face_y();
-    int dir = direction_index(fx, fy);
-    int frame = dir * 5;
+    if(attack_tick >= 0 && ! motor.dashing())
+    {
+        fx = attack_face_x;
+        fy = attack_face_y;
+    }
+    int attack_base = combat_art::facing_attack_start(fx, fy);
+    // The directional ready pose also makes the idle-to-attack transition read.
+    int frame = attack_base == combat_art::attack_start ?
+            combat_art::idle_start + combat_art::pose_at(_tick % 48, combat_art::idle_ticks) : attack_base;
 
     if(motor.dashing())
     {
-        frame = dash_frame + dir;
+        frame = combat_art::dash_start;
+    }
+    else if(attack_tick >= 0)
+    {
+        frame = attack_base + combat_art::pose_at(combat_art::body_tick(attack_tick),
+                                                              combat_art::attack_ticks);
     }
     else if(motor.speed() > bn::fixed(0.15))
     {
         // Step the walk cycle by distance travelled, so feet match the ground.
         _anim += motor.speed();
-        frame += 1 + (_anim / 6).integer() % 4;
+        frame = combat_art::run_start + (_anim / 4).integer() % combat_art::run_count;
     }
     else
     {
@@ -128,7 +137,7 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
 
     if(flash)
     {
-        frame = flash_frame;
+        frame = combat_art::facing_flash_frame(fx, fy);
     }
 
     if(_forced_frame >= 0)
@@ -138,7 +147,7 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
 
     // Dash start: squash and stretch, dust kicked out behind, and sparks when
     // a second dash chains off the first.
-    if(motor.dash_started())
+    if(_forced_frame < 0 && motor.dash_started())
     {
         _squash = 7;
         _squash_wide = fx != 0;
@@ -150,22 +159,23 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
             _fx.spawn(fx_kind::sparks, pos, fx < 0, 2);
         }
     }
-    else if(motor.dash_ended())
+    else if(_forced_frame < 0 && motor.dash_ended())
     {
         // Landing: a short squash the other way and a puff at the feet.
         _squash = 4;
         _squash_wide = fx == 0;
         _fx.spawn(fx_kind::step_dust, pos, false, 3);
     }
-    else if(motor.skidded() || motor.started_running())
+    else if(_forced_frame < 0 && (motor.skidded() || motor.started_running()))
     {
         const dpad_dir& d = dpad(motor.face_x(), motor.face_y());
         _fx.spawn(fx_kind::step_dust, bn::fixed_point(pos.x() - d.wx * 4, pos.y() - d.wy * 4),
                   motor.face_x() < 0, motor.skidded() ? 3 : 2);
     }
 
-    _sprite.set_tiles(bn::sprite_items::hero.tiles_item(), frame);
-    _sprite.set_horizontal_flip(_forced_frame < 0 && fx < 0);
+    _shown_frame = frame;
+    _sprite.set_tiles(bn::sprite_items::hero_ash.tiles_item(), frame);
+    _sprite.set_horizontal_flip(fx < 0);
     _sprite.set_position(snap(project(pos, hero_lift)));
     _sprite.set_z_order(depth_z(pos));
     _sprite.set_visible(! blink);
@@ -199,14 +209,14 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
         _dash_tick = 0;
     }
 
-    if(motor.dashing() && _dash_tick++ % 2 == 0)
+    if(_forced_frame < 0 && motor.dashing() && _dash_tick++ % 2 == 0)
     {
         if(_ghosts.full())
         {
             _ghosts.erase(_ghosts.begin());
         }
 
-        bn::sprite_ptr g = bn::sprite_items::hero.create_sprite(snap(project(pos, hero_lift)), frame);
+        bn::sprite_ptr g = bn::sprite_items::hero_ash.create_sprite(snap(project(pos, hero_lift)), frame);
         g.set_palette(_ghost_hot);
         g.set_horizontal_flip(fx < 0);
         g.set_blending_enabled(true);

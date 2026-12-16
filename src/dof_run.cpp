@@ -33,8 +33,8 @@
 #include "bn_sprite_items_slash_grand_p1.h"
 #include "bn_sprite_items_slash_grand_p2.h"
 #include "bn_sprite_items_slash_grand_p3.h"
-#include "bn_sprite_items_imp.h"
-#include "bn_sprite_items_wraith.h"
+#include "bn_sprite_items_kiln_hound.h"
+#include "bn_sprite_items_censer_wisp.h"
 #include "bn_sprite_items_warden.h"
 #include "bn_sprite_items_fireball.h"
 #include "bn_sprite_items_ember.h"
@@ -56,11 +56,14 @@
 #include "dof_fx.h"
 #include "dof_room_gen.h"
 #include "dof_combat_probe.h"
+#include "dof_enemy_art.h"
+#include "dof_enemy_probe.h"
 
 namespace dof
 {
 
 combat_probe_t combat_probe;
+enemy_probe_t enemy_probe;
 
 namespace
 {
@@ -77,9 +80,9 @@ namespace
 
     // How far above its ground point each sprite's centre is drawn.
     // imp_lift and prop_lift adapt automatically to stand-in vs art/ override sprite sizes.
-    constexpr int imp_lift = bn::sprite_items::imp.shape_size().height() / 2 - 2;
+    constexpr int imp_lift = 13;
     constexpr int prop_lift = bn::sprite_items::props.shape_size().height() / 2 - 4;
-    constexpr int wraith_lift = 16;
+    constexpr int wraith_lift = 13;
     constexpr int warden_lift = 29;
     constexpr int fireball_lift = 8;
 
@@ -105,6 +108,10 @@ namespace
         int spawn = 30;
         int last_swing = -1;
         int anim = 0;
+        int attack_tick = -1;
+        int death_tick = -1;
+        bn::fixed attack_angle = 0;
+        bool facing_left = false;
     };
 
     struct projectile
@@ -230,6 +237,7 @@ namespace
             _fx(_camera),
             _text(dof::sprite_font)
         {
+            enemy_probe = enemy_probe_t();
             for(int i = 0; i < save.runs * 3 + save.heat; ++i)
             {
                 _rng.update();
@@ -406,9 +414,8 @@ namespace
             for(int i = 0; i < n; ++i)
             {
                 const bn::fixed_point& p = spots[i];
-                // First 6 spots are lush biome obstacles (trees / sandstone pillars / obsidian monoliths);
-                // last 2 are flickering stone braziers for atmosphere.
-                bool is_brazier = (i >= 6);
+                // Forest Glade uses pure lush trees; Twin Bridges & Sanctum Ring add 2 painted fire braziers
+                bool is_brazier = (i >= 6) && ((biome_idx % 3) != 0);
                 bn::sprite_ptr spr = is_brazier
                     ? bn::sprite_items::props.create_sprite(project(p, prop_lift), 0)
                     : obs_item.create_sprite(project(p, obs_lift));
@@ -559,12 +566,6 @@ namespace
                     pr.sprite.set_tiles(bn::sprite_items::props.tiles_item(), flame_frame);
                 }
             }
-        }
-
-        bn::fixed_point facing_world() const
-        {
-            const dpad_dir& d = dpad(_motor.face_x(), _motor.face_y());
-            return bn::fixed_point(d.wx, d.wy);
         }
 
         int heat() const
@@ -812,13 +813,15 @@ namespace
                 return;
             }
 
-            const bn::sprite_item& item = kind == enemy_kind::imp ? bn::sprite_items::imp :
-                    kind == enemy_kind::wraith ? bn::sprite_items::wraith : bn::sprite_items::warden;
+            const bn::sprite_item& item = kind == enemy_kind::imp ? bn::sprite_items::kiln_hound :
+                    kind == enemy_kind::wraith ? bn::sprite_items::censer_wisp : bn::sprite_items::warden;
             int base_hp = kind == enemy_kind::imp ? 2 : kind == enemy_kind::wraith ? 4 : 40;
             int hp = scaled_hp(base_hp);
             _enemies.push_back(enemy{ kind, item.create_sprite(project(p)), bn::sprite_items::shadow.create_sprite(project(p)),
                                       p, bn::fixed_point(), hp, hp });
             enemy& e = _enemies.back();
+            if(kind != enemy_kind::warden) ++enemy_probe.spawned;
+            if(kind == enemy_kind::wraith) ++enemy_probe.wisp_spawned;
             e.sprite.set_camera(_camera);
             e.shadow.set_camera(_camera);
             e.shadow.set_z_order(1000);
@@ -850,7 +853,7 @@ namespace
             }
 
             int imps = bn::min(2 + room + heat() / 2 - (wave == 0 ? 1 : 0), 8);
-            int wraiths = wave == 0 ? 0 : bn::min(room / 2 + heat() / 3, 3);
+            int wraiths = wave == 0 ? 0 : bn::min((room + 1) / 2 + heat() / 3, 3);
 
             for(int i = 0; i < imps; ++i)
             {
@@ -1104,7 +1107,8 @@ namespace
 
             ++_walk_tick;
             bool blink = _invuln > 0 && ! _motor.dashing() && (_invuln / 3) % 2;
-            _avatar.update(_motor, _tuning.dash_charges, _hit_flash > 0, blink, _swing_tick, _attack_x);
+            _avatar.update(_motor, _tuning.dash_charges, _hit_flash > 0, blink, _swing_tick, _attack_x, _attack_y);
+            combat_probe.body_frame = _avatar.frame_index();
             update_slash();
             if(_swing_tick >= 0 && ++_swing_tick >= combat_art::attack_duration)
             {
@@ -1260,6 +1264,8 @@ namespace
 
         void update_enemies()
         {
+            int nearest_target = 2147483647;
+            enemy_probe.target_kind = -1;
             if(_spawn_sfx_wait > 0)
             {
                 --_spawn_sfx_wait;
@@ -1300,9 +1306,10 @@ namespace
                         }
                     }
 
-                    int flash_frame = e.kind == enemy_kind::imp ? 2 : e.kind == enemy_kind::wraith ? 3 : 4;
-                    const bn::sprite_item& item = e.kind == enemy_kind::imp ? bn::sprite_items::imp :
-                            e.kind == enemy_kind::wraith ? bn::sprite_items::wraith : bn::sprite_items::warden;
+                    int flash_frame = e.kind == enemy_kind::imp ? enemy_art::hound::flash_frame :
+                            e.kind == enemy_kind::wraith ? enemy_art::wisp::flash_frame : 4;
+                    const bn::sprite_item& item = e.kind == enemy_kind::imp ? bn::sprite_items::kiln_hound :
+                            e.kind == enemy_kind::wraith ? bn::sprite_items::censer_wisp : bn::sprite_items::warden;
                     e.sprite.set_tiles(item.tiles_item(), (e.spawn / 3) % 2 ? flash_frame : 0);
                     place_enemy(e);
                     continue;
@@ -1310,33 +1317,81 @@ namespace
 
                 if(e.hp <= 0)
                 {
+                    if(e.kind != enemy_kind::warden)
+                    {
+                        if(e.death_tick < 0)
+                        {
+                            e.death_tick = 0;
+                            e.attack_tick = -1;
+                            e.knock = bn::fixed_point();
+                            e.flash = 0;
+                            e.shadow.set_visible(false);
+                            drop_embers(e.pos, e.kind == enemy_kind::imp ? 1 : 2);
+                            ++enemy_probe.deaths_started;
+                        }
+                        else ++e.death_tick;
+                        update_enemy_sprite(e);
+                    }
                     continue;
                 }
 
                 bn::fixed_point prev_epos = e.pos;
+                int tx = (e.pos.x() - _pos.x()).round_integer();
+                int ty = (e.pos.y() - _pos.y()).round_integer();
+                int target_distance = tx * tx + ty * ty;
+                if(target_distance < nearest_target)
+                {
+                    nearest_target = target_distance;
+                    enemy_probe.target_x = e.pos.x().data();
+                    enemy_probe.target_y = e.pos.y().data();
+                    enemy_probe.target_kind = int(e.kind);
+                }
                 bn::fixed d2 = dist2(e.pos, _pos);
                 bn::fixed to_hero = angle_between(e.pos, _pos);
+                if(e.attack_tick < 0) e.facing_left = project(_pos).x() < project(e.pos).x();
 
                 switch(e.kind)
                 {
                 case enemy_kind::imp:
-                    e.pos += from_angle(to_hero, enemy_speed(0.6));
+                    if(e.attack_tick < 0)
+                    {
+                        if(e.timer > 0) --e.timer;
+                        e.pos += from_angle(to_hero, enemy_speed(0.6));
+                        if(e.timer <= 0 && d2 < 24 * 24)
+                        {
+                            e.attack_tick = 0;
+                            e.attack_angle = to_hero;
+                        }
+                    }
+                    else if(e.attack_tick >= enemy_art::hound::active_start &&
+                            e.attack_tick < enemy_art::hound::active_end)
+                    {
+                        e.pos += from_angle(e.attack_angle, enemy_speed(1.5));
+                    }
                     break;
 
                 case enemy_kind::wraith:
-                    if(d2 > 70 * 70)
+                    if(e.attack_tick < 0 && d2 > 70 * 70)
                     {
                         e.pos += from_angle(to_hero, enemy_speed(0.3));
                     }
-                    else if(d2 < 45 * 45)
+                    else if(e.attack_tick < 0 && d2 < 45 * 45)
                     {
                         e.pos -= from_angle(to_hero, enemy_speed(0.3));
                     }
 
-                    if(--e.timer <= 0)
+                    if(e.attack_tick < 0 && --e.timer <= 0)
                     {
-                        fire(e.pos, to_hero, enemy_speed(1.0));
-                        e.timer = 130 - heat() * 8 + _rng.get_int(40);
+                        e.attack_tick = 0;
+                        e.attack_angle = to_hero;
+                    }
+                    if(e.attack_tick == enemy_art::wisp::release_tick)
+                    {
+                        if(! _projectiles.full())
+                        {
+                            fire(e.pos, e.attack_angle, enemy_speed(1.0));
+                            ++enemy_probe.casts;
+                        }
                     }
                     break;
 
@@ -1358,11 +1413,21 @@ namespace
                     else e.pos = prev_epos;
                 }
 
-                int touch = radius(e.kind) + 4;
-
-                if(d2 < touch * touch)
+                bool hound_active = e.kind == enemy_kind::imp &&
+                        e.attack_tick >= enemy_art::hound::active_start && e.attack_tick < enemy_art::hound::active_end;
+                if(hound_active)
                 {
+                    bn::fixed_point facing = from_angle(e.attack_angle, 1);
+                    bn::fixed_point delta = _pos - e.pos;
+                    hound_active = delta.x() * facing.x() + delta.y() * facing.y() >= -4;
+                }
+                int touch = radius(e.kind) + 4 + (hound_active ? 8 : 0);
+
+                if((e.kind != enemy_kind::imp || hound_active) && dist2(e.pos, _pos) < touch * touch)
+                {
+                    int old_hp = _hp;
                     hurt_hero();
+                    if(e.kind == enemy_kind::imp && _hp < old_hp) enemy_probe.hound_damage_tick = e.attack_tick;
                 }
 
                 if(e.flash > 0)
@@ -1371,22 +1436,32 @@ namespace
                 }
 
                 update_enemy_sprite(e);
+                if(e.attack_tick >= 0)
+                {
+                    int duration = e.kind == enemy_kind::imp ? enemy_art::hound::attack_duration :
+                                                              enemy_art::wisp::attack_duration;
+                    if(++e.attack_tick >= duration)
+                    {
+                        e.attack_tick = -1;
+                        e.timer = e.kind == enemy_kind::imp ? bn::max(18, 36 - heat() * 2) :
+                                bn::max(45, 130 - heat() * 8) + _rng.get_int(40);
+                    }
+                }
             }
 
             for(auto it = _enemies.begin(); it != _enemies.end();)
             {
-                if(it->hp <= 0 && it->spawn == 0)
+                int death_duration = it->kind == enemy_kind::imp ? enemy_art::hound::death_duration :
+                                                                 enemy_art::wisp::death_duration;
+                if(it->hp <= 0 && it->spawn == 0 &&
+                        (it->kind == enemy_kind::warden || it->death_tick >= death_duration))
                 {
                     if(it->kind == enemy_kind::warden)
                     {
                         bn::sound_items::sfx_boom.play(1);
                         _shake = 30;
                     }
-                    else
-                    {
-                        drop_embers(it->pos, it->kind == enemy_kind::imp ? 1 : 2);
-                    }
-
+                    else ++enemy_probe.deaths_finished;
                     it = _enemies.erase(it);
                 }
                 else
@@ -1460,11 +1535,6 @@ namespace
         {
             int lift = e.kind == enemy_kind::imp ? imp_lift : e.kind == enemy_kind::wraith ? wraith_lift : warden_lift;
 
-            if(e.kind == enemy_kind::wraith)
-            {
-                lift += (e.anim / 12) % 2;  // gentle hover
-            }
-
             e.sprite.set_position(project(e.pos, lift));
             e.sprite.set_z_order(depth_z(e.pos));
             e.shadow.set_position(project(e.pos));
@@ -1473,17 +1543,23 @@ namespace
         void update_enemy_sprite(enemy& e)
         {
             int frame = 0;
-            const bn::sprite_item* item = &bn::sprite_items::imp;
+            const bn::sprite_item* item = &bn::sprite_items::kiln_hound;
 
             switch(e.kind)
             {
             case enemy_kind::imp:
-                frame = e.flash ? 2 : (e.anim / 8) % 2;
+                frame = e.death_tick >= 0 ? enemy_art::hound::death_start + combat_art::pose_at(e.death_tick, enemy_art::hound::death_ticks) :
+                        e.flash ? enemy_art::hound::flash_frame :
+                        e.attack_tick >= 0 ? enemy_art::hound::attack_start + combat_art::pose_at(e.attack_tick, enemy_art::hound::attack_ticks) :
+                        enemy_art::hound::move_start + combat_art::pose_at(e.anim % enemy_art::hound::move_duration, enemy_art::hound::move_ticks);
                 break;
 
             case enemy_kind::wraith:
-                item = &bn::sprite_items::wraith;
-                frame = e.flash ? 3 : e.timer < 24 ? 2 : (e.anim / 14) % 2;
+                item = &bn::sprite_items::censer_wisp;
+                frame = e.death_tick >= 0 ? enemy_art::wisp::death_start + combat_art::pose_at(e.death_tick, enemy_art::wisp::death_ticks) :
+                        e.flash ? enemy_art::wisp::flash_frame :
+                        e.attack_tick >= 0 ? enemy_art::wisp::attack_start + combat_art::pose_at(e.attack_tick, enemy_art::wisp::attack_ticks) :
+                        enemy_art::wisp::move_start + combat_art::pose_at(e.anim % enemy_art::wisp::move_duration, enemy_art::wisp::move_ticks);
                 break;
 
             default:
@@ -1493,7 +1569,23 @@ namespace
             }
 
             e.sprite.set_tiles(item->tiles_item(), frame);
-            e.sprite.set_horizontal_flip(project(_pos).x() < project(e.pos).x() && e.kind != enemy_kind::imp);
+            if(e.kind != enemy_kind::warden && frame < 18)
+            {
+                int bit = 1 << (frame % 6);
+                if(e.kind == enemy_kind::imp)
+                {
+                    if(frame < 6) enemy_probe.hound_move |= bit;
+                    else if(frame < 12) enemy_probe.hound_attack |= bit;
+                    else enemy_probe.hound_death |= bit;
+                }
+                else
+                {
+                    if(frame < 6) enemy_probe.wisp_move |= bit;
+                    else if(frame < 12) enemy_probe.wisp_attack |= bit;
+                    else enemy_probe.wisp_death |= bit;
+                }
+            }
+            e.sprite.set_horizontal_flip(e.kind == enemy_kind::warden ? project(_pos).x() < project(e.pos).x() : e.facing_left);
             place_enemy(e);
         }
 

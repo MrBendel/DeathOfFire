@@ -15,7 +15,7 @@
 #include "bn_sprite_text_generator.h"
 
 #include "bn_regular_bg_items_arena.h"
-#include "bn_sprite_items_hero.h"
+#include "bn_sprite_items_hero_ash.h"
 #include "bn_sprite_items_portal.h"
 #include "bn_sprite_items_ember.h"
 #include "bn_sound_items.h"
@@ -89,15 +89,14 @@ scene title_scene(save_data& save)
     text.generate(0, -34, heat_line, stats);
 
     bn::sprite_ptr portal = bn::sprite_items::portal.create_sprite(0, -14);
-    bn::sprite_ptr hero = bn::sprite_items::hero.create_sprite(0, 4);
-    hero.set_tiles(bn::sprite_items::hero.tiles_item(), 20);  // facing north, into the gate
+    bn::sprite_ptr hero = bn::sprite_items::hero_ash.create_sprite(0, 4);
 
     fade_from_black();
 
     for(int frame = 0;; ++frame)
     {
         portal.set_tiles(bn::sprite_items::portal.tiles_item(), (frame / 10) % 2);
-        hero.set_tiles(bn::sprite_items::hero.tiles_item(), 20 + ((frame / 30) % 2));
+        hero.set_tiles(bn::sprite_items::hero_ash.tiles_item(), (frame / 24) % 2);
 
         if(dirty)
         {
