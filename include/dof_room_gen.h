@@ -46,6 +46,7 @@ namespace dof
         bool blocks_projectile(bn::fixed_point world) const;
 
         bn::fixed_point hero_spawn() const;
+        void fill_door_spots(bn::fixed_point out_doors[2]) const;
         int fill_prop_spots(bn::fixed_point* out_world, int max_count, unsigned seed) const;
         int fill_destructible_spots(
             bn::fixed_point* out_world, int max_count,

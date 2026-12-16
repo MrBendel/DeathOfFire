@@ -16,6 +16,8 @@
 #include "bn_optional.h"
 #include "bn_camera_ptr.h"
 #include "bn_sprite_ptr.h"
+#include "bn_sprite_affine_mat_ptr.h"
+#include "bn_sprite_double_size_mode.h"
 #include "bn_regular_bg_ptr.h"
 #include "bn_bg_palettes.h"
 #include "bn_sprite_palettes.h"
@@ -23,14 +25,21 @@
 
 #include "bn_regular_bg_items_canopy.h"
 #include "bn_sprite_items_shadow.h"
-#include "bn_sprite_items_slash.h"
+#include "bn_sprite_items_slash_grand_q0.h"
+#include "bn_sprite_items_slash_grand_q1.h"
+#include "bn_sprite_items_slash_grand_q2.h"
+#include "bn_sprite_items_slash_grand_q3.h"
+#include "bn_sprite_items_slash_grand_p0.h"
+#include "bn_sprite_items_slash_grand_p1.h"
+#include "bn_sprite_items_slash_grand_p2.h"
+#include "bn_sprite_items_slash_grand_p3.h"
 #include "bn_sprite_items_imp.h"
 #include "bn_sprite_items_wraith.h"
 #include "bn_sprite_items_warden.h"
 #include "bn_sprite_items_fireball.h"
 #include "bn_sprite_items_ember.h"
 #include "bn_sprite_items_heart.h"
-#include "bn_sprite_items_portal.h"
+#include "bn_sprite_items_doors.h"
 #include "bn_sprite_items_props.h"
 #include "bn_sprite_items_prop_tree.h"
 #include "bn_sprite_items_prop_pillar.h"
@@ -46,12 +55,23 @@
 #include "dof_avatar.h"
 #include "dof_fx.h"
 #include "dof_room_gen.h"
+#include "dof_combat_probe.h"
 
 namespace dof
 {
 
+combat_probe_t combat_probe;
+
 namespace
 {
+    const bn::sprite_item* const slash_small[] = {
+        &bn::sprite_items::slash_grand_q0, &bn::sprite_items::slash_grand_q1,
+        &bn::sprite_items::slash_grand_q2, &bn::sprite_items::slash_grand_q3,
+    };
+    const bn::sprite_item* const slash_padded[] = {
+        &bn::sprite_items::slash_grand_p0, &bn::sprite_items::slash_grand_p1,
+        &bn::sprite_items::slash_grand_p2, &bn::sprite_items::slash_grand_p3,
+    };
     // Wide safety bound for 512x512 procedural rooms (actual walls/pits enforced by procedural_room).
     constexpr int run_arena_r = 320;
 
@@ -119,6 +139,23 @@ namespace
         uint8_t biome = 0;   // 0=barrel, 1=sandstone urn, 2=sanctum ember urn
         uint8_t state = 0;   // 0=intact, 1=impact flash, 2=shatter burst, 3=rubble
         uint8_t timer = 0;
+    };
+
+    enum class door_reward : uint8_t
+    {
+        boon = 0,
+        embers = 1,
+        heal = 2,
+    };
+
+    struct exit_door
+    {
+        bn::sprite_ptr sprite;
+        bn::optional<bn::sprite_ptr> icon;
+        bn::fixed_point pos;
+        door_reward reward = door_reward::boon;
+        int next_biome = 0;
+        bool open = false;
     };
 
     struct boon
@@ -245,14 +282,16 @@ namespace
         static constexpr int spawn_reveal = 14;     // frames from the burst until it acts
         static constexpr int spawn_telegraph = 32;  // frames of warning before the burst
         motor_tuning _tuning;
-        bn::optional<bn::sprite_ptr> _slash;
-        bn::optional<bn::sprite_ptr> _portal;
+        bn::vector<bn::sprite_ptr, 4> _slashes;
+        bn::sprite_affine_mat_ptr _slash_mat = bn::sprite_affine_mat_ptr::create();
+        bool _slash_is_padded = false;
         bn::sprite_text_generator _text;
         bn::vector<enemy, 16> _enemies;
         bn::vector<projectile, 24> _projectiles;
         bn::vector<pickup, 16> _pickups;
         bn::vector<arena_prop, 8> _props;
         bn::vector<destructible_prop, 8> _destructibles;
+        bn::vector<exit_door, 2> _doors;
         bn::vector<bn::sprite_ptr, 12> _hearts;
         bn::vector<bn::sprite_ptr, 8> _ember_hud;
         bn::vector<bn::sprite_ptr, 12> _boss_bar;
@@ -262,14 +301,16 @@ namespace
         bn::fixed_point _pos;  // copy of _motor.pos(), updated every frame
         bn::fixed_point _last_safe_pos;
         bn::fixed_point _cam_pos;
-        bn::fixed_point _portal_pos;
+        int _next_biome = -1;
         int _max_hp = 3;
         int _hp = 3;
         int _damage = 1;
         bn::fixed _slash_scale = 1;
         int _walk_tick = 0;
         int _attack_cd = 0;
-        int _swing_timer = 0;
+        int _swing_tick = -1;
+        int _attack_x = 1;
+        int _attack_y = 1;
         int _swing_id = 0;
         int _invuln = 0;
         int _hit_flash = 0;
@@ -279,12 +320,75 @@ namespace
         int _biome_idx = 0;
         int _shape_idx = 0;
 
-        void load_room_layout(int shape_idx, int biome_idx, unsigned seed)
+        void load_room_layout(int shape_idx, int biome_idx, unsigned seed, bool boss_room = false)
         {
             _shape_idx = shape_idx % int(room_shape::count);
             _biome_idx = biome_idx % 3;
             _room.generate(static_cast<room_shape>(_shape_idx), _biome_idx, seed, _camera);
             spawn_props_for_biome(_biome_idx);
+            spawn_doors_for_biome(_biome_idx, boss_room);
+        }
+
+        void spawn_doors_for_biome(int biome_idx, bool boss_room)
+        {
+            _doors.clear();
+            if(boss_room)
+            {
+                return;
+            }
+
+            bn::fixed_point dspots[2];
+            _room.fill_door_spots(dspots);
+            int b = biome_idx % 3;
+
+            // Hades 2-door choice: Left = Boon power-up, Right = Fountain Heal (when hurt) or Ember Trove
+            door_reward rewards[2] = {
+                door_reward::boon,
+                (_hp < _max_hp) ? door_reward::heal : door_reward::embers,
+            };
+            int next_biomes[2] = { (b + 1) % 3, (b + 2) % 3 };
+
+            for(int i = 0; i < 2; ++i)
+            {
+                bn::sprite_ptr spr = bn::sprite_items::doors.create_sprite(project(dspots[i], 12), b * 2);
+                spr.set_camera(_camera);
+                spr.set_z_order(depth_z(dspots[i]) + 2);
+                _doors.push_back(exit_door{
+                    bn::move(spr), bn::nullopt, dspots[i], rewards[i], next_biomes[i], false
+                });
+            }
+        }
+
+        void unlock_doors()
+        {
+            int b = _biome_idx % 3;
+            for(exit_door& d : _doors)
+            {
+                if(d.open)
+                {
+                    continue;
+                }
+                d.open = true;
+                d.sprite.set_tiles(bn::sprite_items::doors.tiles_item(), b * 2 + 1);
+                _fx.spawn(fx_kind::burst, d.pos, false, 3);
+
+                bn::fixed_point icon_pos = project(d.pos, 32);
+                if(d.reward == door_reward::boon)
+                {
+                    d.icon = bn::sprite_items::boons.create_sprite(icon_pos, 0);
+                }
+                else if(d.reward == door_reward::heal)
+                {
+                    d.icon = bn::sprite_items::heart.create_sprite(icon_pos, 0);
+                }
+                else
+                {
+                    d.icon = bn::sprite_items::ember.create_sprite(icon_pos, 0);
+                }
+                d.icon->set_camera(_camera);
+                d.icon->set_z_order(depth_z(d.pos) - 4);
+            }
+            bn::sound_items::sfx_select.play(0.7, 1.15, 0);
         }
 
         void spawn_props_for_biome(int biome_idx)
@@ -488,8 +592,9 @@ namespace
         bool play_room(int room)
         {
             bool boss_room = room == rooms_per_run;
-            int biome = boss_room ? 2 : (room >= 2 ? 1 : 0);
-            load_room_layout(biome, biome, unsigned(_rng.get_int(0, 65535)));
+            int biome = boss_room ? 2 : (_next_biome >= 0 ? _next_biome : (room >= 2 ? 1 : 0));
+            _next_biome = -1;
+            load_room_layout(biome, biome, unsigned(_rng.get_int(0, 65535)), boss_room);
 
             _pos = _room.hero_spawn();
             _last_safe_pos = _pos;
@@ -499,8 +604,11 @@ namespace
             _camera.set_position(_cam_pos);
             _motor.reset(_pos, 0, -1);
             _avatar.clear_effects();
+            _slashes.clear();
+            _swing_tick = -1;
+            _attack_cd = 0;
+            combat_probe = combat_probe_t();
             _fx.clear();
-            _portal.reset();
             _projectiles.clear();
             _pickups.clear();
             _enemies.clear();
@@ -513,7 +621,8 @@ namespace
             int wave = 0;
             int wave_delay = 50;
             bool cleared = false;
-            bool boon_taken = false;
+            bool doors_unlocked = false;
+            int hovered_door = -1;
 
             show_banner(boss_room ? "The Warden" : room_label(room));
             fade_from_black();
@@ -582,39 +691,75 @@ namespace
                     return false;
                 }
 
-                if(cleared && ! boon_taken && _pickups.empty())
+                if(cleared && ! doors_unlocked && _pickups.empty())
                 {
-                    choose_boon();
-                    boon_taken = true;
-                    _portal_pos = _room.hero_spawn();
-                    static constexpr bn::fixed_point portal_offsets[] = {
-                        { -28, -28 }, { 28, -28 }, { -28, 28 }, { 28, 28 },
-                        { -20, 0 },   { 20, 0 },   { 0, -20 },  { 0, 20 },
-                    };
-                    for(const bn::fixed_point& off : portal_offsets)
-                    {
-                        bn::fixed_point cand = _pos + off;
-                        if(_room.can_stand(cand, false))
-                        {
-                            _portal_pos = cand;
-                            break;
-                        }
-                    }
-                    _portal = bn::sprite_items::portal.create_sprite(project(_portal_pos, 14));
-                    _portal->set_camera(_camera);
-                    _portal->set_z_order(depth_z(_portal_pos) + 1);
+                    unlock_doors();
+                    doors_unlocked = true;
+                    show_banner("Choose a Door");
+                    banner_timer = 90;
                 }
 
-                if(_portal)
+                if(doors_unlocked)
                 {
-                    _portal->set_tiles(bn::sprite_items::portal.tiles_item(), (_walk_tick / 8) % 2);
+                    int bob = ((_walk_tick / 10) % 4 == 1) ? 1 : ((_walk_tick / 10) % 4 == 2) ? 2 : ((_walk_tick / 10) % 4 == 3) ? 1 : 0;
+                    int near_idx = -1;
 
-                    if(dist2(_pos, _portal_pos) < 12 * 12)
+                    for(int i = 0; i < _doors.size(); ++i)
                     {
-                        bn::sound_items::sfx_select.play(0.6);
-                        fade_to_black();
-                        _banner.clear();
-                        return true;
+                        exit_door& d = _doors[i];
+                        if(d.icon)
+                        {
+                            d.icon->set_position(project(d.pos, 32 + bob));
+                        }
+
+                        bn::fixed d2 = dist2(_pos, d.pos);
+                        if(d2 < 38 * 38)
+                        {
+                            near_idx = i;
+                        }
+                        if(d2 < 18 * 18)
+                        {
+                            bn::sound_items::sfx_select.play(0.7);
+                            _banner.clear();
+
+                            if(d.reward == door_reward::boon)
+                            {
+                                choose_boon();
+                            }
+                            else if(d.reward == door_reward::heal)
+                            {
+                                _hp = bn::min(_hp + 1, _max_hp);
+                                _run_embers += 3;
+                                refresh_hud();
+                            }
+                            else
+                            {
+                                _run_embers += 6;
+                                refresh_hud();
+                            }
+
+                            _next_biome = d.next_biome;
+                            fade_to_black();
+                            return true;
+                        }
+                    }
+
+                    if(near_idx != hovered_door)
+                    {
+                        hovered_door = near_idx;
+                        if(near_idx >= 0)
+                        {
+                            const exit_door& d = _doors[near_idx];
+                            show_banner(
+                                d.reward == door_reward::boon ? "Boon Gate" :
+                                d.reward == door_reward::heal ? "Fountain +1 HP" :
+                                                                "Ember Trove +6");
+                            banner_timer = 0;
+                        }
+                        else if(banner_timer == 0)
+                        {
+                            _banner.clear();
+                        }
                     }
                 }
 
@@ -741,13 +886,17 @@ namespace
         void burn_out()
         {
             bn::sound_items::sfx_boom.play(0.6);
-            _slash.reset();
+            _slashes.clear();
+            _swing_tick = -1;
+            _avatar.clear_effects();
 
             for(int i = 0; i < 90; ++i)
             {
-                int frame = i < 30 ? ((i / 4) % 2 ? 0 : hero_avatar::flash_frame) :
-                                     i < 55 ? hero_avatar::burn_frame : hero_avatar::burn_frame + 1;
+                int frame = combat_art::death_start + combat_art::pose_at(i, combat_art::death_ticks);
                 _avatar.set_forced_frame(frame);
+                combat_probe.death_frame = frame;
+                combat_probe.hp = _hp;
+                combat_probe.parts = 0;
                 _avatar.update(_motor, _tuning.dash_charges);
                 update_camera();
                 bn::core::update();
@@ -923,13 +1072,17 @@ namespace
 
             if(_motor.dash_started())
             {
+                _swing_tick = -1;
+                _slashes.clear();
                 bn::sound_items::sfx_dash.play(_motor.chained() ? 0.6 : 0.45, _motor.chained() ? 1.25 : 1, 0);
             }
 
-            if(_hp > 0 && bn::keypad::a_pressed() && _attack_cd == 0)
+            if(_hp > 0 && ! _motor.dashing() && bn::keypad::a_pressed() && _attack_cd == 0)
             {
-                _swing_timer = 12;
-                _attack_cd = 16;
+                _swing_tick = 0;
+                _attack_cd = combat_art::attack_duration + 4;
+                _attack_x = _motor.face_x();
+                _attack_y = _motor.face_y();
                 ++_swing_id;
                 bn::sound_items::sfx_slash.play(0.6);
             }
@@ -951,42 +1104,80 @@ namespace
 
             ++_walk_tick;
             bool blink = _invuln > 0 && ! _motor.dashing() && (_invuln / 3) % 2;
-            _avatar.update(_motor, _tuning.dash_charges, _hit_flash > 0, blink);
+            _avatar.update(_motor, _tuning.dash_charges, _hit_flash > 0, blink, _swing_tick, _attack_x);
             update_slash();
+            if(_swing_tick >= 0 && ++_swing_tick >= combat_art::attack_duration)
+            {
+                _swing_tick = -1;
+            }
         }
 
         void update_slash()
         {
-            if(_swing_timer <= 0)
+            combat_probe.tick = _swing_tick;
+            combat_probe.slash_frame = -1;
+            combat_probe.active = 0;
+            combat_probe.hp = _hp;
+            combat_probe.face = (_attack_y + 1) * 3 + _attack_x + 1;
+            combat_probe.swing_id = _swing_id;
+            combat_probe.parts = 0;
+            if(_swing_tick < combat_art::slash_start_tick)
             {
-                _slash.reset();
+                _slashes.clear();
                 return;
             }
 
-            --_swing_timer;
-            int frame = (11 - _swing_timer) / 3;
-            bn::fixed_point dir = facing_world();
-            bn::fixed reach = 11 * _slash_scale;
-            bn::fixed_point centre(_pos.x() + dir.x() * reach, _pos.y() + dir.y() * reach);
-
-            if(! _slash)
+            int frame = combat_art::pose_at(_swing_tick - combat_art::slash_start_tick, combat_art::slash_ticks);
+            const dpad_dir& direction = dpad(_attack_x, _attack_y);
+            bn::fixed_point dir(direction.wx, direction.wy);
+            int angle = direction.screen_angle;
+            bn::fixed ux = bn::degrees_lut_cos(angle);
+            bn::fixed uy = -bn::degrees_lut_sin(angle);
+            bn::fixed scale = (bn::fixed(combat_art::grand_scale_x100) / 100).unsafe_multiplication(_slash_scale);
+            bn::fixed_point origin = project(_pos, 12) + bn::fixed_point(ux * bn::fixed(6.7), uy * bn::fixed(6.7));
+            bool padded = scale > bn::fixed(1.7);
+            const bn::sprite_item* const* items = padded ? slash_padded : slash_small;
+            if(_slashes.empty() || padded != _slash_is_padded)
             {
-                _slash = bn::sprite_items::slash.create_sprite(project(centre, 8));
-                _slash->set_camera(_camera);
+                _slashes.clear();
+                _slash_is_padded = padded;
+                for(int i = 0; i < 4; ++i)
+                {
+                    bn::sprite_ptr sprite = items[i]->create_sprite(origin, frame);
+                    sprite.set_camera(_camera);
+                    sprite.set_affine_mat(_slash_mat);
+                    sprite.set_double_size_mode(bn::sprite_double_size_mode::ENABLED);
+                    _slashes.push_back(bn::move(sprite));
+                }
             }
-
-            _slash->set_position(project(centre, 8));
-            _slash->set_tiles(bn::sprite_items::slash.tiles_item(), frame);
-            _slash->set_rotation_angle(dpad(_motor.face_x(), _motor.face_y()).screen_angle);
-            _slash->set_scale(_slash_scale);
-            _slash->set_z_order(depth_z(centre) - 1);
-
-            if(frame > 2)
+            _slash_mat.set_rotation_angle(angle);
+            _slash_mat.set_scale(scale);
+            for(int i = 0; i < 4; ++i)
+            {
+                bn::fixed dx = (i % 2 * 32 + 16 - 12) * scale;
+                bn::fixed dy = (i / 2 * 32 + 16 - 32) * scale;
+                bn::fixed_point p = origin + bn::fixed_point(ux * dx - uy * dy, uy * dx + ux * dy);
+                _slashes[i].set_position(p.x().round_integer(), p.y().round_integer());
+                _slashes[i].set_tiles(items[i]->tiles_item(), frame);
+                _slashes[i].set_z_order(depth_z(_pos) - 1);
+            }
+            combat_probe.slash_frame = frame;
+            combat_probe.parts = 4;
+            combat_probe.scale_x100 = (scale * 100).round_integer();
+            if(_swing_tick < combat_art::active_start || _swing_tick >= combat_art::active_end)
             {
                 return;
             }
-
-            bn::fixed hit_radius = 12 * _slash_scale;
+            combat_probe.active = 1;
+            int reach = (combat_art::reach * scale).round_integer();
+            int width = (combat_art::half_width * scale).round_integer();
+            auto in_sweep = [&](const bn::fixed_point& world, int r)
+            {
+                bn::fixed_point delta = project(world, 12) - origin;
+                return combat_art::contains((delta.x() * ux + delta.y() * uy).round_integer(),
+                                            (-delta.x() * uy + delta.y() * ux).round_integer(),
+                                            r, reach, width);
+            };
 
             for(enemy& e : _enemies)
             {
@@ -995,12 +1186,11 @@ namespace
                     continue;
                 }
 
-                bn::fixed reach_sq = (hit_radius + radius(e.kind)) * (hit_radius + radius(e.kind));
-
-                if(dist2(centre, e.pos) < reach_sq)
+                if(in_sweep(e.pos, radius(e.kind)))
                 {
                     e.last_swing = _swing_id;
                     e.hp -= _damage;
+                    ++combat_probe.hits;
                     e.flash = 6;
 
                     if(e.kind != enemy_kind::warden)
@@ -1020,8 +1210,7 @@ namespace
                 {
                     continue;
                 }
-                bn::fixed reach_sq = (hit_radius + 14) * (hit_radius + 14);
-                if(dist2(centre, d.pos) < reach_sq)
+                if(in_sweep(d.pos, 14))
                 {
                     shatter_destructible(d);
                 }

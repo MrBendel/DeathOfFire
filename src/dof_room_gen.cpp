@@ -85,6 +85,33 @@ namespace dof
         return screen_to_world(0, 8);
     }
 
+    void procedural_room::fill_door_spots(bn::fixed_point out_doors[2]) const
+    {
+        // Two built-in architectural exit doorways per arena, flush against natural walls/rims
+        int gx0 = 10, gy0 = 3, gx1 = 21, gy1 = 3;  // Forest Glade: NW & NE mossy rim
+        if(_shape == room_shape::sandstone_bridges)
+        {
+            // Twin Bridges: two far-terrace gates across the bridges
+            gx0 = 29; gy0 = 17;
+            gx1 = 17; gy1 = 29;
+        }
+        else if(_shape == room_shape::sanctum_ring)
+        {
+            // Sanctum Ring: NW & NE parapet gates flanking the north stairs
+            gx0 = 11; gy0 = 3;
+            gx1 = 20; gy1 = 3;
+        }
+
+        auto cell_to_world = [](int gx, int gy) -> bn::fixed_point
+        {
+            bn::fixed sx = (gx - grid_w / 2) * tile_px + tile_px / 2;
+            bn::fixed sy = (gy - grid_h / 2) * tile_px + tile_px / 2;
+            return screen_to_world(sx, sy);
+        };
+        out_doors[0] = cell_to_world(gx0, gy0);
+        out_doors[1] = cell_to_world(gx1, gy1);
+    }
+
     int procedural_room::fill_prop_spots(bn::fixed_point* out_world, int max_count, unsigned seed) const
     {
         int count = 0;
