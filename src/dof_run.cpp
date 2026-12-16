@@ -48,6 +48,9 @@
 #include "bn_sprite_items_prop_pillar.h"
 #include "bn_sprite_items_prop_monolith.h"
 #include "bn_sprite_items_destructibles.h"
+#include "bn_sprite_items_vfx_lightning.h"
+#include "bn_sprite_items_vfx_knife.h"
+#include "bn_sprite_items_vfx_flame.h"
 #include "bn_sprite_items_boons.h"
 #include "bn_sound_items.h"
 
@@ -175,6 +178,31 @@ namespace
         const char* description;
     };
 
+    struct lightning_bolt
+    {
+        bn::sprite_ptr sprite;
+        bn::fixed_point pos;
+        int timer = 12;
+    };
+
+    struct phantom_knife
+    {
+        bn::sprite_ptr sprite;
+        bn::fixed_point pos;
+        bn::fixed_point vel;
+        int state = 0;   // 0 = orbiting, 1 = darting at foe
+        int timer = 0;
+        bn::fixed angle = 0;
+    };
+
+    struct ember_pool
+    {
+        bn::sprite_ptr sprite;
+        bn::fixed_point pos;
+        int life = 120;
+        int tick_cd = 0;
+    };
+
     constexpr boon boons[] = {
         { "Kindled Blade", "+1 slash damage" },
         { "Quickstep", "Move faster" },
@@ -182,9 +210,12 @@ namespace
         { "Tailwind", "Dash recovers faster" },
         { "Wide Arc", "Bigger slash" },
         { "Second Wind", "Heal to full" },
+        { "Stormcall", "Hits & dashes call lightning" },
+        { "Phantom Knives", "Orbiting blades seek foes" },
+        { "Ember Wake", "Dashes leave burning flames" },
     };
 
-    constexpr int boons_count = 6;
+    constexpr int boons_count = 9;
 
     bn::fixed dist2(const bn::fixed_point& a, const bn::fixed_point& b)
     {
@@ -304,6 +335,15 @@ namespace
         bn::vector<arena_prop, 8> _props;
         bn::vector<destructible_prop, 8> _destructibles;
         bn::vector<exit_door, 2> _doors;
+        bn::vector<lightning_bolt, 6> _bolts;
+        bn::vector<phantom_knife, 4> _knives;
+        bn::vector<ember_pool, 10> _flames;
+        int _lightning_lvl = 0;
+        int _lightning_cd = 0;
+        int _knife_lvl = 0;
+        int _knife_launch_cd = 0;
+        int _flame_lvl = 0;
+        int _flame_drop_cd = 0;
         bn::vector<bn::sprite_ptr, 12> _hearts;
         bn::vector<bn::sprite_ptr, 8> _ember_hud;
         bn::vector<bn::sprite_ptr, 12> _boss_bar;
@@ -636,6 +676,9 @@ namespace
             _projectiles.clear();
             _pickups.clear();
             _enemies.clear();
+            _bolts.clear();
+            _flames.clear();
+            sync_knives();
             _boss_bar.clear();
             _boss_bucket = -1;
             refresh_hud();
@@ -654,6 +697,11 @@ namespace
 
             while(true)
             {
+                if(bn::keypad::l_pressed())
+                {
+                    choose_boon();
+                }
+
                 if(bn::keypad::select_pressed())
                 {
                     int next_biome = (_biome_idx + 1) % 3;
@@ -707,6 +755,7 @@ namespace
                 update_pickups();
                 update_props();
                 update_destructibles();
+                update_powerups();
                 update_camera();
 
                 if(_hp <= 0)
@@ -973,7 +1022,9 @@ namespace
         void choose_boon()
         {
             int options[3];
-            int count = 0;
+            // Always guarantee at least 1 signature active power-up (Stormcall / Phantom Knives / Ember Wake)
+            options[0] = 6 + _rng.get_int(3);
+            int count = 1;
 
             while(count < 3)
             {
@@ -1076,9 +1127,283 @@ namespace
                 _slash_scale += bn::fixed(0.25);
                 break;
 
-            default:
+            case 5:
                 _hp = _max_hp;
                 break;
+
+            case 6:
+                ++_lightning_lvl;
+                break;
+
+            case 7:
+                ++_knife_lvl;
+                sync_knives();
+                break;
+
+            default:
+                ++_flame_lvl;
+                break;
+            }
+        }
+
+        // ------------------------------------------------------------- powerups
+
+        void sync_knives()
+        {
+            int want = _knife_lvl > 0 ? bn::min(1 + _knife_lvl, 4) : 0;
+            while(_knives.size() < want)
+            {
+                bn::sprite_ptr spr = bn::sprite_items::vfx_knife.create_sprite(project(_pos, 14), 0);
+                spr.set_camera(_camera);
+                spr.set_z_order(depth_z(_pos) - 2);
+                _knives.push_back(phantom_knife{ bn::move(spr), _pos, bn::fixed_point(), 0, 0, 0 });
+            }
+        }
+
+        void spawn_lightning_at(enemy& target)
+        {
+            if(_bolts.full())
+            {
+                return;
+            }
+            target.hp -= (1 + _lightning_lvl);
+            target.flash = 8;
+            bn::sprite_ptr spr = bn::sprite_items::vfx_lightning.create_sprite(project(target.pos, 28), 0);
+            spr.set_camera(_camera);
+            spr.set_z_order(depth_z(target.pos) - 5);
+            _bolts.push_back(lightning_bolt{ bn::move(spr), target.pos, 12 });
+            _shake = bn::max(_shake, 4);
+            bn::sound_items::sfx_boom.play(0.45, 1.9, 0);
+        }
+
+        void trigger_stormcall(const bn::fixed_point& origin, const enemy* skip)
+        {
+            if(_lightning_lvl <= 0 || _lightning_cd > 0)
+            {
+                return;
+            }
+            _lightning_cd = bn::max(26 - _lightning_lvl * 5, 10);
+
+            int max_strikes = bn::min(1 + _lightning_lvl, 3);
+            const enemy* hit_list[3] = { nullptr, nullptr, nullptr };
+            int hits = 0;
+
+            for(int s = 0; s < max_strikes; ++s)
+            {
+                enemy* best = nullptr;
+                bn::fixed best_d2 = 88 * 88;
+                for(enemy& e : _enemies)
+                {
+                    if(e.spawn > 0 || e.hp <= 0 || &e == skip)
+                    {
+                        continue;
+                    }
+                    bool already = false;
+                    for(int h = 0; h < hits; ++h)
+                    {
+                        if(hit_list[h] == &e)
+                        {
+                            already = true;
+                            break;
+                        }
+                    }
+                    if(already)
+                    {
+                        continue;
+                    }
+                    bn::fixed d2 = dist2(origin, e.pos);
+                    if(d2 < best_d2)
+                    {
+                        best_d2 = d2;
+                        best = &e;
+                    }
+                }
+                if(! best)
+                {
+                    break;
+                }
+                hit_list[hits++] = best;
+                spawn_lightning_at(*best);
+            }
+        }
+
+        void update_powerups()
+        {
+            if(_lightning_cd > 0)
+            {
+                --_lightning_cd;
+            }
+            if(_knife_launch_cd > 0)
+            {
+                --_knife_launch_cd;
+            }
+            if(_flame_drop_cd > 0)
+            {
+                --_flame_drop_cd;
+            }
+
+            // 1) Dash triggers: Stormcall dash strike + Ember Wake fire trail
+            if(_motor.dashing())
+            {
+                if(_lightning_lvl > 0 && _lightning_cd == 0)
+                {
+                    trigger_stormcall(_pos, nullptr);
+                }
+                if(_flame_lvl > 0 && _flame_drop_cd == 0 && ! _flames.full())
+                {
+                    _flame_drop_cd = 4;
+                    bn::sprite_ptr spr = bn::sprite_items::vfx_flame.create_sprite(project(_pos, 4), 0);
+                    spr.set_camera(_camera);
+                    spr.set_z_order(992);
+                    _flames.push_back(ember_pool{ bn::move(spr), _pos, 105 + _flame_lvl * 30, 0 });
+                }
+            }
+
+            // 2) Update active Stormcall lightning bolts (3-frame animation)
+            for(auto it = _bolts.begin(); it != _bolts.end();)
+            {
+                --it->timer;
+                int frame = it->timer > 8 ? 0 : it->timer > 4 ? 1 : 2;
+                it->sprite.set_tiles(bn::sprite_items::vfx_lightning.tiles_item(), frame);
+                if(it->timer <= 0)
+                {
+                    it = _bolts.erase(it);
+                }
+                else
+                {
+                    ++it;
+                }
+            }
+
+            // 3) Update orbiting & auto-seeking Phantom Knives
+            int n_knives = _knives.size();
+            if(n_knives > 0)
+            {
+                bn::fixed base_ang = bn::fixed((_walk_tick * 5) % 360);
+                for(int i = 0; i < n_knives; ++i)
+                {
+                    phantom_knife& k = _knives[i];
+                    if(k.state == 0)
+                    {
+                        bn::fixed ang = base_ang + bn::fixed(i * (360 / n_knives));
+                        if(ang >= 360)
+                        {
+                            ang -= 360;
+                        }
+                        bn::fixed_point off = from_angle(ang, 18);
+                        k.pos = _pos + off;
+                        k.sprite.set_position(project(k.pos, 14));
+                        k.sprite.set_tiles(bn::sprite_items::vfx_knife.tiles_item(), 0);
+                        k.sprite.set_z_order(depth_z(k.pos) - 2);
+                        bn::fixed rot = ang + 90;
+                        if(rot >= 360)
+                        {
+                            rot -= 360;
+                        }
+                        k.sprite.set_rotation_angle(rot);
+
+                        // Auto-launch at nearest enemy within 104 world units
+                        if(_knife_launch_cd == 0)
+                        {
+                            enemy* best = nullptr;
+                            bn::fixed best_d2 = 104 * 104;
+                            for(enemy& e : _enemies)
+                            {
+                                if(e.spawn > 0 || e.hp <= 0)
+                                {
+                                    continue;
+                                }
+                                bn::fixed d2 = dist2(k.pos, e.pos);
+                                if(d2 < best_d2)
+                                {
+                                    best_d2 = d2;
+                                    best = &e;
+                                }
+                            }
+                            if(best)
+                            {
+                                bn::fixed to_e = angle_between(k.pos, best->pos);
+                                k.vel = from_angle(to_e, bn::fixed(4.2));
+                                k.state = 1;
+                                k.timer = 26;
+                                _knife_launch_cd = bn::max(38 - _knife_lvl * 7, 14);
+                                bn::fixed_point s0 = project(k.pos, 14);
+                                bn::fixed_point s1 = project(best->pos, 14);
+                                bn::fixed sang = bn::degrees_atan2(-(s1.y() - s0.y()).round_integer(), (s1.x() - s0.x()).round_integer());
+                                if(sang < 0) sang += 360;
+                                if(sang >= 360) sang = 0;
+                                k.sprite.set_rotation_angle(sang);
+                                k.sprite.set_tiles(bn::sprite_items::vfx_knife.tiles_item(), 1);
+                                bn::sound_items::sfx_slash.play(0.35, 1.8, 0);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        k.pos += k.vel;
+                        --k.timer;
+                        k.sprite.set_position(project(k.pos, 14));
+                        k.sprite.set_z_order(depth_z(k.pos) - 2);
+
+                        bool hit = _room.blocks_projectile(k.pos);
+                        for(enemy& e : _enemies)
+                        {
+                            if(e.spawn > 0 || e.hp <= 0)
+                            {
+                                continue;
+                            }
+                            if(dist2(k.pos, e.pos) < (radius(e.kind) + 8) * (radius(e.kind) + 8))
+                            {
+                                e.hp -= (1 + _knife_lvl / 2);
+                                e.flash = 6;
+                                bn::sound_items::sfx_hit.play(0.45, 1.4, 0);
+                                hit = true;
+                                break;
+                            }
+                        }
+                        if(hit || k.timer <= 0)
+                        {
+                            k.state = 0;
+                        }
+                    }
+                }
+            }
+
+            // 4) Update Ember Wake ground flame pools
+            for(auto it = _flames.begin(); it != _flames.end();)
+            {
+                --it->life;
+                if(it->tick_cd > 0)
+                {
+                    --it->tick_cd;
+                }
+                it->sprite.set_tiles(bn::sprite_items::vfx_flame.tiles_item(), (it->life / 6) % 2);
+                if(it->tick_cd == 0)
+                {
+                    for(enemy& e : _enemies)
+                    {
+                        if(e.spawn > 0 || e.hp <= 0)
+                        {
+                            continue;
+                        }
+                        if(dist2(it->pos, e.pos) < 16 * 16)
+                        {
+                            e.hp -= _flame_lvl;
+                            e.flash = 5;
+                            it->tick_cd = 18;
+                            bn::sound_items::sfx_hit.play(0.35, 1.2, 0);
+                            break;
+                        }
+                    }
+                }
+                if(it->life <= 0)
+                {
+                    it = _flames.erase(it);
+                }
+                else
+                {
+                    ++it;
+                }
             }
         }
 
@@ -1264,6 +1589,7 @@ namespace
 
                     bn::sound_items::sfx_hit.play(0.7);
                     _shake = bn::max(_shake, 3);
+                    trigger_stormcall(e.pos, nullptr);
                 }
             }
 
