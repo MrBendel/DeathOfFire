@@ -144,8 +144,24 @@ scene title_scene(save_data& save)
     b0.set_z_order(depth_z(barrel_a));
 
     // Growing camp structures toggled dynamically by camp tier (0..3)
-    bn::vector<bn::sprite_ptr, 8> tier_props;
+    bn::vector<bn::sprite_ptr, 16> tier_props;
     bn::vector<bn::sprite_ptr, 2> braziers;
+
+    auto add_large_structure = [&](const bn::sprite_item& item, const bn::fixed_point& world_pos)
+    {
+        // Native 1:1 4-quadrant 128x128 sprite (anchored on row 124 -> center lift = 60)
+        bn::fixed_point c = project(world_pos, 60);
+        int z = depth_z(world_pos);
+        static constexpr int qx[4] = { -32, 32, -32, 32 };
+        static constexpr int qy[4] = { -32, -32, 32, 32 };
+        for(int q = 0; q < 4; ++q)
+        {
+            bn::sprite_ptr s = item.create_sprite(c.x().round_integer() + qx[q], c.y().round_integer() + qy[q], q);
+            s.set_camera(camera);
+            s.set_z_order(z);
+            tier_props.push_back(bn::move(s));
+        }
+    };
 
     int tier = compute_camp_tier(save);
     auto rebuild_camp_tier = [&](int t)
@@ -155,12 +171,7 @@ scene title_scene(save_data& save)
 
         if(t >= 1)
         {
-            bn::sprite_ptr tent = bn::sprite_items::camp_tent.create_sprite(project(tent_w, 34));
-            tent.set_double_size_mode(bn::sprite_double_size_mode::ENABLED);
-            tent.set_scale(bn::fixed(1.38));
-            tent.set_camera(camera);
-            tent.set_z_order(depth_z(tent_w));
-            tier_props.push_back(bn::move(tent));
+            add_large_structure(bn::sprite_items::camp_tent, tent_w);
 
             bn::sprite_ptr b1 = bn::sprite_items::destructibles.create_sprite(project(barrel_b, 13), 0);
             b1.set_camera(camera);
@@ -169,21 +180,11 @@ scene title_scene(save_data& save)
         }
         if(t >= 2)
         {
-            bn::sprite_ptr pav = bn::sprite_items::camp_pavilion.create_sprite(project(pav_w, 34));
-            pav.set_double_size_mode(bn::sprite_double_size_mode::ENABLED);
-            pav.set_scale(bn::fixed(1.38));
-            pav.set_camera(camera);
-            pav.set_z_order(depth_z(pav_w));
-            tier_props.push_back(bn::move(pav));
+            add_large_structure(bn::sprite_items::camp_pavilion, pav_w);
         }
         if(t >= 3)
         {
-            bn::sprite_ptr tent2 = bn::sprite_items::camp_tent.create_sprite(project(tent2_w, 34));
-            tent2.set_double_size_mode(bn::sprite_double_size_mode::ENABLED);
-            tent2.set_scale(bn::fixed(1.38));
-            tent2.set_camera(camera);
-            tent2.set_z_order(depth_z(tent2_w));
-            tier_props.push_back(bn::move(tent2));
+            add_large_structure(bn::sprite_items::camp_tent, tent2_w);
 
             for(const bn::fixed_point& bp : { braz_l, braz_r })
             {
