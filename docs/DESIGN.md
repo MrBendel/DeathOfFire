@@ -106,77 +106,86 @@ safety picks.
   - a **Cinder**, **Spark** or **Hearth** upgrade (choose 1 of 3);
   - **Stoke** (level up an upgrade, offered once you hold one);
   - **Heal** (offered when you are hurt);
-  - **Embers** (meta currency for the Hearth, and experience during the run).
+  - **Embers** (experience, banked for the campsite);
+  - a **Merchant** (spend gold).
 - Upgrade choices of 3 always include at least one upgrade from the door's
   Flame. Paired upgrades appear in a Flame door's choices once you qualify.
 
-## Experience and pacing: planned
+## Rewards and progression: planned
 
-Upgrades come from two places, and each has its own job:
+Each source of reward has one job:
 
-- **Doors give breadth.** Clearing a room opens two doors. The reward you pick
-  is how a **new** Flame enters your build. That's 7 rewards a run.
-- **Experience gives depth.** Enemies drop **Embers**. Picking them up fills
-  the **Flame meter**, and each time it fills you level up and choose 1 of 3:
-  - **Stoke** an upgrade you already hold, or
-  - a new upgrade from a Flame you **already** have, or
-  - a Hearth upgrade.
+| Source | You get | It's for |
+|---|---|---|
+| **Clearing a room** | the reward on the door you pick | **upgrades for this run** (Hades style) |
+| **Killing enemies** | **Gold** and **Embers** (experience) | Gold: spent **during** the run. Embers: banked for the **campsite** |
+| **The campsite** | permanent upgrades, paid for with Embers | **getting stronger between runs** |
 
-  Level-ups never add a new Flame. That keeps doors the way you steer.
+### Gold: spent during the run
 
-Embers do double duty: every Ember counts as experience during the run and is
-still banked for the Hearth afterwards. No new pickup, no new art.
+- **Drops:** hounds and globs have a 1 in 4 chance of 1 gold; wisps drop 1;
+  barrels and urns drop 1 to 3; clearing a room gives 5.
+- **Spent at a Merchant,** a new door reward. The Merchant has 3 items:
 
-### How much experience
+  | Item | Price |
+  |---|---|
+  | A Flame upgrade | ~60 gold |
+  | Stoke | ~40 gold |
+  | Heal 2 | ~25 gold |
+  | Reroll the stock | 10 gold |
 
-Hounds and globs drop 1 Ember, wisps drop 2, and the Warden drops none. At
-Heat 0, one run has about 140 enemies, so roughly 170 Embers.
+- **Gold is lost when the run ends,** so there is always a reason to spend it.
+- **About 80 to 100 gold a run,** enough for one or two good purchases.
 
-| Room | Enemies | Embers | Total |
+### Embers: experience banked for the campsite
+
+- **Drops:** hounds and globs drop 1, wisps 2, the Warden 20. A run at Heat 0
+  is about 170 Embers if you reach the Warden.
+- **You keep every Ember you picked up, even if you die.** Getting further
+  earns more, so a failed run still moves you forward.
+- **Higher Heat multiplies the Embers you earn:** +20% for each Heat level.
+
+### The campsite: spend Embers on permanent upgrades
+
+Each upgrade has ranks. Every rank costs more than the last (base cost ×
+rank), so the first ranks come quickly and the last ones are a long-term goal.
+
+| Upgrade | Each rank | Ranks | Base cost |
 |---|---|---|---|
-| 1 | 6 | ~7 | 7 |
-| 2 | 8 | ~9 | 16 |
-| 3 | 18 | ~22 | 38 |
-| 4 | 21 | ~25 | 63 |
-| 5 | 26 | ~32 | 95 |
-| 6 | 29 | ~35 | 130 |
-| 7 | 30 | ~36 | 166 |
-| 8 | the Warden | none | |
+| **Strength** | +10% damage | 5 | 60 |
+| **Vitality** | +1 max health | 3 | 100 |
+| **Defense** | 8% chance to shrug off a hit | 4 | 80 |
+| **Speed** | +4% move speed | 3 | 60 |
+| **Dash** | dash recharges faster; rank 3 adds a third charge | 3 | 90 |
+| **Greed** | +15% gold | 3 | 50 |
+| **Insight** | +10% Embers | 3 | 70 |
+| **Fortune** | Rare and Epic upgrades more likely | 3 | 80 |
+| **Precision** | 5% critical hit chance (double damage) | 3 | 90 |
 
-Level *n* needs **6 + 6n** Embers (12, 18, 24, 30, 36, 42), so the meter
-fills at 12, 30, 54, 84, 120 and 162 Embers:
+The campsite also unlocks things with Embers, which are worth more than raw
+stats:
 
-| Level | Embers needed | Total | Usually reached in |
-|---|---|---|---|
-| 1 | 12 | 12 | room 2 |
-| 2 | 18 | 30 | room 3 |
-| 3 | 24 | 54 | room 4 |
-| 4 | 30 | 84 | room 5 |
-| 5 | 36 | 120 | room 6 |
-| 6 | 42 | 162 | room 7 |
+- **New upgrades into the pool:** Legendaries, paired upgrades, Ash and Smoke.
+- **Keepsakes** (see [ARSENAL.md](ARSENAL.md)).
+- **Hollow doors** (risk-for-reward pacts).
+
+A run of about 170 Embers buys one or two early ranks, or one unlock. Buying
+everything takes roughly 25 to 30 runs.
+
+### Keeping it fair
+
+- Stats are capped by their ranks, so permanent power has a ceiling.
+- Heat raises enemy health and adds vows faster than stats grow. Stats make
+  the early runs kinder; Heat is where the challenge lives.
+- **Engine note:** percentage damage needs finer health numbers. Enemy health
+  and damage move to tenths (a hound has 20 instead of 2; a slash deals 10),
+  so +10% is visible.
 
 ### Upgrades in one run
 
-| Source | Count |
-|---|---|
-| Doors (rooms 1 to 7) | 7, about 5 of them upgrades and the rest Heal or Embers |
-| Level-ups | about 6 |
-| **Total** | **about 11 to 13 picks** |
-
-That's enough for a build of 7 to 9 upgrades plus a few Stokes, and enough for
-a paired upgrade and sometimes a Legendary. Higher Heat means more enemies and
-more experience. That's fine, because it also means harder rooms.
-
-### When you choose
-
-A level-up flashes the hero and heals 1 straight away. The choice of 3 opens
-**when the current wave is cleared**, so a fight is never paused mid-swing.
-Several level-ups in one wave queue up.
-
-### The HUD
-
-A thin meter under the hearts shows experience towards the next level. The
-level number sits beside it.
+7 doors, about 5 of them upgrades, plus 1 or 2 bought from a Merchant: **6 to
+8 upgrades a run**, plus Stokes. That's few enough that every pick matters.
+More picks can come from adding rooms later.
 
 ## Heat (New Game Plus): planned
 
@@ -189,17 +198,15 @@ choose**, like Hades' Pact of Punishment:
 - **Wrath**: the Warden gets a second phase.
 - **Embers' Spite**: enemies leave fire behind when they die.
 
-Higher Heat pays out more Embers. Choosing the vows keeps New Game Plus
+Higher Heat pays out more Embers (+20% each level). Choosing the vows keeps New Game Plus
 interesting instead of just harder.
 
-## The Hearth (meta progression): planned
+## The campsite (meta progression): planned
 
-Today the Hearth buys flat upgrades (health, damage, dash). The plan:
-
-- **Unlock upgrades into the pool.** New runs get more variety, not just more
-  power. Some upgrades (Flashpoint, Firestorm) start locked.
-- **Keepsakes**: pick one before a run to make one Flame more likely.
-- Keep a small number of flat upgrades for players who are stuck.
+The walkable campsite replaces the Hearth menu. It is where Embers become
+permanent upgrades, unlocks and Keepsakes: see "Rewards and progression" above.
+Today it buys three flat upgrades (health, damage, dash). Those become the
+first ranks of Vitality, Strength and Dash.
 
 ## How it is built
 
