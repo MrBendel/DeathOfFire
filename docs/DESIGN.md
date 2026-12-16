@@ -106,9 +106,77 @@ safety picks.
   - a **Cinder**, **Spark** or **Hearth** upgrade (choose 1 of 3);
   - **Stoke** (level up an upgrade, offered once you hold one);
   - **Heal** (offered when you are hurt);
-  - **Embers** (meta currency for the Hearth).
+  - **Embers** (meta currency for the Hearth, and experience during the run).
 - Upgrade choices of 3 always include at least one upgrade from the door's
   Flame. Paired upgrades appear in a Flame door's choices once you qualify.
+
+## Experience and pacing: planned
+
+Upgrades come from two places, and each has its own job:
+
+- **Doors give breadth.** Clearing a room opens two doors. The reward you pick
+  is how a **new** Flame enters your build. That's 7 rewards a run.
+- **Experience gives depth.** Enemies drop **Embers**. Picking them up fills
+  the **Flame meter**, and each time it fills you level up and choose 1 of 3:
+  - **Stoke** an upgrade you already hold, or
+  - a new upgrade from a Flame you **already** have, or
+  - a Hearth upgrade.
+
+  Level-ups never add a new Flame. That keeps doors the way you steer.
+
+Embers do double duty: every Ember counts as experience during the run and is
+still banked for the Hearth afterwards. No new pickup, no new art.
+
+### How much experience
+
+Hounds and globs drop 1 Ember, wisps drop 2, and the Warden drops none. At
+Heat 0, one run has about 140 enemies, so roughly 170 Embers.
+
+| Room | Enemies | Embers | Total |
+|---|---|---|---|
+| 1 | 6 | ~7 | 7 |
+| 2 | 8 | ~9 | 16 |
+| 3 | 18 | ~22 | 38 |
+| 4 | 21 | ~25 | 63 |
+| 5 | 26 | ~32 | 95 |
+| 6 | 29 | ~35 | 130 |
+| 7 | 30 | ~36 | 166 |
+| 8 | the Warden | none | |
+
+Level *n* needs **6 + 6n** Embers (12, 18, 24, 30, 36, 42), so the meter
+fills at 12, 30, 54, 84, 120 and 162 Embers:
+
+| Level | Embers needed | Total | Usually reached in |
+|---|---|---|---|
+| 1 | 12 | 12 | room 2 |
+| 2 | 18 | 30 | room 3 |
+| 3 | 24 | 54 | room 4 |
+| 4 | 30 | 84 | room 5 |
+| 5 | 36 | 120 | room 6 |
+| 6 | 42 | 162 | room 7 |
+
+### Upgrades in one run
+
+| Source | Count |
+|---|---|
+| Doors (rooms 1 to 7) | 7, about 5 of them upgrades and the rest Heal or Embers |
+| Level-ups | about 6 |
+| **Total** | **about 11 to 13 picks** |
+
+That's enough for a build of 7 to 9 upgrades plus a few Stokes, and enough for
+a paired upgrade and sometimes a Legendary. Higher Heat means more enemies and
+more experience. That's fine, because it also means harder rooms.
+
+### When you choose
+
+A level-up flashes the hero and heals 1 straight away. The choice of 3 opens
+**when the current wave is cleared**, so a fight is never paused mid-swing.
+Several level-ups in one wave queue up.
+
+### The HUD
+
+A thin meter under the hearts shows experience towards the next level. The
+level number sits beside it.
 
 ## Heat (New Game Plus): planned
 
