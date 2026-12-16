@@ -10,6 +10,7 @@
 #include "bn_camera_ptr.h"
 #include "bn_optional.h"
 #include "bn_sprite_ptr.h"
+#include "bn_sprite_double_size_mode.h"
 #include "bn_regular_bg_ptr.h"
 #include "bn_bg_palettes.h"
 #include "bn_math.h"
@@ -154,7 +155,9 @@ scene title_scene(save_data& save)
 
         if(t >= 1)
         {
-            bn::sprite_ptr tent = bn::sprite_items::camp_tent.create_sprite(project(tent_w, 26));
+            bn::sprite_ptr tent = bn::sprite_items::camp_tent.create_sprite(project(tent_w, 34));
+            tent.set_double_size_mode(bn::sprite_double_size_mode::ENABLED);
+            tent.set_scale(bn::fixed(1.38));
             tent.set_camera(camera);
             tent.set_z_order(depth_z(tent_w));
             tier_props.push_back(bn::move(tent));
@@ -166,14 +169,18 @@ scene title_scene(save_data& save)
         }
         if(t >= 2)
         {
-            bn::sprite_ptr pav = bn::sprite_items::camp_pavilion.create_sprite(project(pav_w, 26));
+            bn::sprite_ptr pav = bn::sprite_items::camp_pavilion.create_sprite(project(pav_w, 34));
+            pav.set_double_size_mode(bn::sprite_double_size_mode::ENABLED);
+            pav.set_scale(bn::fixed(1.38));
             pav.set_camera(camera);
             pav.set_z_order(depth_z(pav_w));
             tier_props.push_back(bn::move(pav));
         }
         if(t >= 3)
         {
-            bn::sprite_ptr tent2 = bn::sprite_items::camp_tent.create_sprite(project(tent2_w, 26));
+            bn::sprite_ptr tent2 = bn::sprite_items::camp_tent.create_sprite(project(tent2_w, 34));
+            tent2.set_double_size_mode(bn::sprite_double_size_mode::ENABLED);
+            tent2.set_scale(bn::fixed(1.38));
             tent2.set_camera(camera);
             tent2.set_z_order(depth_z(tent2_w));
             tier_props.push_back(bn::move(tent2));
