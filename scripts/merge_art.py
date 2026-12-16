@@ -51,9 +51,18 @@ def sync(kind: str, transform=None) -> list[str]:
 
 if __name__ == "__main__":
     import fx_sheets
+    import room_masks
+    import room_shapes
     import share_palettes
 
     fx_sheets.import_pack()
+    # Room collision comes from the painted masks. A bad mask must stop the
+    # build, but make ignores this script's exit status, so the error goes
+    # into the generated header as an #error instead.
+    try:
+        room_shapes.write_header()
+    except room_masks.MaskError as e:
+        room_shapes.write_error(str(e))
     replaced = sync("graphics", share_palettes.plan) + sync("audio")
     if replaced:
         print("art overrides: " + ", ".join(sorted(set(replaced))))

@@ -33,6 +33,21 @@ namespace dof
         count = 7,
     };
 
+    // Self-check of a room's spots against its collision mask, read by
+    // scripts/tests/test_room_masks_rom.mjs: every spot must be standable.
+    struct room_probe_t
+    {
+        int shape = -1;
+        int rooms_checked = 0;
+        int bad_spots = 0;      // spawn or chest off clear floor, or a door out of reach
+        int bad_solids = 0;     // props or barrels not standing on floor
+        int solids = 0;
+        int bad_x = 0, bad_y = 0;   // world position of the last bad one
+        int inside_solid = 0;   // moves that ended inside a wall or low solid (must stay 0)
+    };
+
+    extern room_probe_t room_probe;
+
     // Painted 512x512 2:1 isometric Hades room controller with pixel-aligned
     // 64x64 (8x8 px) walk / pit-dash / wall collision masks.
     class procedural_room
@@ -105,10 +120,11 @@ namespace dof
         };
 
         void update_overlay(const bn::fixed_point& cam_pos);
+        void check_spots() const;
 
         bn::vector<solid, max_solids> _solids;
         bn::optional<bn::camera_ptr> _camera;
-        bn::vector<bn::sprite_ptr, 40> _overlay;
+        bn::vector<bn::sprite_ptr, 64> _overlay;
         bool _overlay_on = false;
         bn::optional<bn::regular_bg_ptr> _bg;
         bn::optional<bn::regular_bg_ptr> _fg_bg;

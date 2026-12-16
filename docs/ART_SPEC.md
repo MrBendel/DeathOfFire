@@ -80,6 +80,14 @@ The game is **2:1 isometric** (pixel-art isometric: lines step 2 across, 1 down)
 | `lab` | 256×256, 16 colours | The Movement Lab floor: same shape as `arena`, plain checkerboard so speed and distance are easy to read. |
 | `arena` | 256×256, 16 colours | **2:1 isometric** room. Butano centres the map, so screen pixel (x, y) is map pixel (x+8, y+48). The floor is a diamond: world square with wx and wy each in −56…56 drawn at screen (wx − wy, (wx + wy)/2 + 8) from screen centre, i.e. 224×112 px, with 32×16 px floor tiles. Back walls rise 24 px from the two top edges; the front edges drop to a cliff and lava. Repeated 8×8 tiles are free, unique ones cost VRAM. |
 
+Every painted 512×512 room also needs a collision mask,
+`rooms/<room>.collision.png` (or `art/rooms/` for private art): flat green
+floor, red pit, black wall, blue low solid, painted where things meet the
+ground. Railings the hero walks behind are painted low for their whole drawn
+height so the hero never appears to stand on them; ones the hero walks in
+front of get a thin foot strip. Bridges without railings are simply floor.
+The full rules are at the top of `scripts/room_masks.py`.
+
 ## Sound effects
 
 8- or 16-bit mono WAV, short. Names: `sfx_slash`, `sfx_hit`, `sfx_dash`,

@@ -1,0 +1,71 @@
+// Every room against its painted collision mask: the hero spawn, chest and
+// doors stand on clear floor, every prop and barrel stands on floor, and no
+// move (hero or enemy) ever ends inside a wall or low solid while the hero
+// runs and dashes in all eight directions. Screenshots with the collision
+// overlay on (B+SELECT) go to build/room-masks/ for a look.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { loadRom, saveScreenshot, BTN } from '../../harness/node.mjs';
+
+const emu = loadRom();
+const address = emu.symbols.addr('dof::room_probe');
+const NAMES = ['clearing', 'sandstone', 'sanctum', 'ravine', 'shrine', 'river', 'boss'];
+const out = 'build/room-masks';
+fs.mkdirSync(out, { recursive: true });
+
+function probe() {
+  const b = emu.readBytes(address, 32);
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const [shape, roomsChecked, badSpots, badSolids, solids, badX, badY, insideSolid] =
+    Array.from({ length: 8 }, (_, i) => v.getInt32(i * 4, true));
+  return { shape, roomsChecked, badSpots, badSolids, solids, badX, badY, insideSolid };
+}
+
+function run(frames, buttons = 0) {
+  for (let i = 0; i < frames; i++) {
+    emu.setButtons(buttons);
+    emu.step();
+  }
+}
+
+function tap(buttons) {
+  run(2, buttons);
+  run(2);
+}
+
+emu.reset();
+for (let i = 0; i < 330; i++) {
+  emu.setButtons(i === 210 ? BTN.START : 0);
+  emu.step();
+}
+run(60);
+tap(BTN.B | BTN.SELECT);         // collision overlay on
+
+const DIRS = [BTN.RIGHT, BTN.RIGHT | BTN.DOWN, BTN.DOWN, BTN.DOWN | BTN.LEFT,
+              BTN.LEFT, BTN.LEFT | BTN.UP, BTN.UP, BTN.UP | BTN.RIGHT];
+const seen = new Map();
+
+for (let room = 0; room < 7; room++) {
+  const p = probe();
+  assert.ok(!seen.has(p.shape), `room ${room} is a new shape (got ${NAMES[p.shape]} again)`);
+  seen.set(p.shape, p);
+  assert.equal(p.badSpots, 0, `${NAMES[p.shape]}: spawn, chest or door off the floor (near world ${p.badX},${p.badY})`);
+  assert.equal(p.badSolids, 0, `${NAMES[p.shape]}: a prop or barrel stands off the floor (world ${p.badX},${p.badY})`);
+
+  tap(BTN.R | BTN.SELECT);       // clear the enemies so the walk is uninterrupted
+  saveScreenshot(emu, `${out}/${NAMES[p.shape]}-spawn.png`, 2);
+  for (const [i, dir] of DIRS.entries()) {
+    run(45, dir);
+    run(2, dir | BTN.B);         // dash on
+    run(20, dir);
+    if (i % 2 === 1) saveScreenshot(emu, `${out}/${NAMES[p.shape]}-${i}.png`, 2);
+  }
+  assert.equal(probe().insideSolid, 0, `${NAMES[p.shape]}: a move ended inside a wall or low solid`);
+
+  tap(BTN.SELECT);               // next room shape
+  run(160);
+}
+
+assert.equal(seen.size, 7, 'all seven room shapes were checked');
+console.log(`ROM room masks: ${[...seen.values()].map(p => `${NAMES[p.shape]} (${p.solids} solids)`).join(', ')}: ` +
+  'spots on clear floor, props on floor, no move ended inside a wall.');

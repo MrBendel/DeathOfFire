@@ -21,6 +21,8 @@
 
 namespace dof
 {
+    room_probe_t room_probe;
+
     namespace
     {
         unsigned next_rng(unsigned& state)
@@ -168,6 +170,12 @@ namespace dof
             p = push_out(shapes, p, radius, through_ledges);
         }
 
+        room_tile under = tile_at_world(p);
+        if(under == room_tile::wall || under == room_tile::low)
+        {
+            ++room_probe.inside_solid;
+        }
+
         return p;
     }
 
@@ -181,6 +189,14 @@ namespace dof
         if(! _solids.full())
         {
             _solids.push_back(solid{ centre, int16_t(radius), breakable });
+        }
+
+        room_probe.solids = _solids.size();
+        if(tile_at_world(centre) != room_tile::floor)
+        {
+            ++room_probe.bad_solids;
+            room_probe.bad_x = centre.x().round_integer();
+            room_probe.bad_y = centre.y().round_integer();
         }
     }
 
@@ -831,6 +847,55 @@ namespace dof
             _weather_bg->set_blending_enabled(true);
         }
         _ambient.start(_biome);
+        check_spots();
+    }
+
+    void procedural_room::check_spots() const
+    {
+        room_probe.shape = int(_shape);
+        ++room_probe.rooms_checked;
+        room_probe.bad_spots = 0;
+        room_probe.bad_solids = 0;
+        room_probe.solids = 0;
+
+        bn::fixed_point spots[4] = { hero_spawn(), chest_spot() };
+        bool hflip[2];
+        fill_door_spots(spots + 2, hflip);
+
+        for(int s = 0; s < 4; ++s)
+        {
+            const bn::fixed_point& p = spots[s];
+            bool ok = false;
+
+            if(s < 2)
+            {
+                // Spawn and chest: the spot and a hero's width around it are floor.
+                constexpr int r = 4;
+                ok = can_stand(p, false) && can_stand(p + bn::fixed_point(r, 0), false) &&
+                     can_stand(p - bn::fixed_point(r, 0), false) && can_stand(p + bn::fixed_point(0, r), false) &&
+                     can_stand(p - bn::fixed_point(0, r), false);
+            }
+            else
+            {
+                // Doors stand in walls; the hero must get within reach (46) of them.
+                for(int d = 0; d <= 32 && ! ok; d += 8)
+                {
+                    for(int dir = 0; dir < 8 && ! ok; ++dir)
+                    {
+                        constexpr int dx[] = { 1, 1, 0, -1, -1, -1, 0, 1 };
+                        constexpr int dy[] = { 0, 1, 1, 1, 0, -1, -1, -1 };
+                        ok = can_stand(p + bn::fixed_point(dx[dir] * d, dy[dir] * d), false);
+                    }
+                }
+            }
+
+            if(! ok)
+            {
+                ++room_probe.bad_spots;
+                room_probe.bad_x = p.x().round_integer();
+                room_probe.bad_y = p.y().round_integer();
+            }
+        }
     }
 
     void procedural_room::update_weather(const bn::fixed_point& cam_pos, int tick)

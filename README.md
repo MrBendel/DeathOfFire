@@ -71,6 +71,12 @@ they become the new defaults in `include/dof_motor.h`.
   `python scripts/make_standins.py`.
 - `art/`: private submodule for hand-drawn art. Any file there replaces the
   stand-in with the same name (`scripts/merge_art.py` runs on every build).
+- `rooms/<room>.collision.png`: painted collision mask for each room (floor,
+  pit, wall, low solid), traced into collision data on every build by
+  [`scripts/room_masks.py`](scripts/room_masks.py), which also has the
+  painting rules. In a run, **B+Select** shows the collision edges (cyan
+  wall, orange ledge); `npm run test:room-masks` walks and dashes every room
+  and checks that spawns, chests, doors and props sit on floor.
 - `scripts/convert_sheet.py`: turn a hand-drawn PNG sheet into a GBA sprite.
 - [`docs/ART_SPEC.md`](docs/ART_SPEC.md): every sprite's size, frame order and colour budget.
 - [`docs/art/PIPELINE.md`](docs/art/PIPELINE.md): animation timing notes,
