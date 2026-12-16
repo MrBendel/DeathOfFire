@@ -433,6 +433,7 @@ namespace
         int _throw_id = 0;
         bool _throw_returning = false;
         int _invuln = 0;
+        int _fall_tick = -1;     // frames into a pit fall, -1 when on the ground
         int _hit_flash = 0;
         int _shake = 0;
         int _run_embers = 0;
@@ -948,6 +949,8 @@ namespace
             _cam_pos.set_y(bn::clamp(_cam_pos.y(), bn::fixed(-176), bn::fixed(176)));
             _camera.set_position(_cam_pos);
             _motor.reset(_pos, 0, -1);
+            _fall_tick = -1;
+            _avatar.set_fall(-1);
             _avatar.clear_effects();
             _slashes.clear();
             _swing_tick = -1;
@@ -1977,6 +1980,12 @@ namespace
 
         void update_hero()
         {
+            if(_fall_tick >= 0)
+            {
+                update_fall();
+                return;
+            }
+
             motor_input input;
 
             if(_hp > 0)
@@ -1994,12 +2003,10 @@ namespace
             // Slide along walls and pit ledges (dashes cross ledges).
             next_pos = _room.move(prev_pos, next_pos, hero_radius, allow_pit);
 
-            // If a dash ended mid-pit, the hero falls: back to last safe ground, 1 health.
+            // If a dash ended mid-pit, the hero falls (see update_fall).
             if(!allow_pit && !_room.can_stand(next_pos, false))
             {
-                next_pos = _last_safe_pos;
-                hurt_hero(true);
-                ++fall_probe;
+                start_fall();
             }
             else if(_room.can_stand(next_pos, false))
             {
@@ -2073,6 +2080,43 @@ namespace
             {
                 if(++_throw_tick >= throw_art::duration) _throw_tick = -1;
             }
+        }
+
+        // Falling into a pit: the hero sinks where they landed, then comes back
+        // on the last safe ground with 1 health less. Nothing can hit them meanwhile.
+        void start_fall()
+        {
+            _fall_tick = 0;
+            _invuln = hero_avatar::fall_frames + 1;
+            _swing_tick = -1;
+            _slashes.clear();
+            _throw_tick = -1;
+            _avatar.set_fall(0);
+            bn::sound_items::sfx_dash.play(0.5, 0.6, 0);
+        }
+
+        void update_fall()
+        {
+            if(++_fall_tick < hero_avatar::fall_frames)
+            {
+                _avatar.set_fall(_fall_tick);
+            }
+            else
+            {
+                _fall_tick = -1;
+                _avatar.set_fall(-1);
+                _pos = _last_safe_pos;
+                _motor.reset(_pos, _motor.face_x(), _motor.face_y());
+                hurt_hero(true);
+                ++fall_probe;
+            }
+
+            if(_attack_cd > 0) --_attack_cd;
+            if(_throw_cd > 0) --_throw_cd;
+            if(_hit_flash > 0) --_hit_flash;
+            update_return_knife();
+            _avatar.update(_motor, _tuning.dash_charges, _hit_flash > 0, false);
+            combat_probe.body_frame = _avatar.frame_index();
         }
 
         void update_return_knife()

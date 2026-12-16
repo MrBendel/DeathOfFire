@@ -37,6 +37,12 @@ namespace dof
 
         void clear_effects();
 
+        // Falling into a pit: the hero shrinks and sinks over fall_frames.
+        // tick counts up from 0; -1 ends the fall and restores the sprite.
+        void set_fall(int tick);
+
+        static constexpr int fall_frames = 30;
+
         static constexpr int flash_frame = combat_art::flash_frame;
 
     private:
@@ -61,6 +67,8 @@ namespace dof
         int _squash = 0;
         bool _squash_wide = true;
         int _forced_frame = -1;
+        int _fall_tick = -1;
+        bn::fixed_point _last_pos;
         int _shown_frame = 0;
         int _tick = 0;
         int _dash_tick = 0;

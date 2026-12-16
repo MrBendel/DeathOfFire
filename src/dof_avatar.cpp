@@ -72,6 +72,24 @@ hero_avatar::hero_avatar(const bn::camera_ptr& camera) :
     bn::blending::set_transparency_alpha(0.45);
 }
 
+void hero_avatar::set_fall(int tick)
+{
+    if(tick == 0)
+    {
+        // The ground gives way: a flare where the hero went in.
+        _squash = 0;
+        _fx.spawn(fx_kind::sparks, _last_pos, false, 2);
+    }
+    else if(tick < 0 && _fall_tick >= 0)
+    {
+        _sprite.remove_affine_mat();
+        _sprite.set_visible(true);
+        _shadow.set_visible(true);
+    }
+
+    _fall_tick = tick;
+}
+
 void hero_avatar::clear_effects()
 {
     _ghosts.clear();
@@ -153,9 +171,15 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
         frame = _forced_frame;
     }
 
+    if(_fall_tick >= 0)
+    {
+        // A white flash as the ground gives way, then the flailing dash pose.
+        frame = _fall_tick < 4 ? combat_art::facing_flash_frame(fx, fy) : combat_art::dash_start;
+    }
+
     // Dash start: squash and stretch, dust kicked out behind, and sparks when
     // a second dash chains off the first.
-    if(_forced_frame < 0 && motor.dash_started())
+    if(_forced_frame < 0 && _fall_tick < 0 && motor.dash_started())
     {
         _squash = 7;
         _squash_wide = fx != 0;
@@ -167,14 +191,14 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
             _fx.spawn(fx_kind::sparks, pos, fx < 0, 2);
         }
     }
-    else if(_forced_frame < 0 && motor.dash_ended())
+    else if(_forced_frame < 0 && _fall_tick < 0 && motor.dash_ended())
     {
         // Landing: a short squash the other way and a puff at the feet.
         _squash = 4;
         _squash_wide = fx == 0;
         _fx.spawn(fx_kind::step_dust, pos, false, 3);
     }
-    else if(_forced_frame < 0 && (motor.skidded() || motor.started_running()))
+    else if(_forced_frame < 0 && _fall_tick < 0 && (motor.skidded() || motor.started_running()))
     {
         const dpad_dir& d = dpad(motor.face_x(), motor.face_y());
         _fx.spawn(fx_kind::step_dust, bn::fixed_point(pos.x() - d.wx * 4, pos.y() - d.wy * 4),
@@ -193,6 +217,7 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
     _sprite.set_z_order(depth_z(pos));
     _sprite.set_visible(! blink);
     _shadow.set_position(snap(project(pos)));
+    _last_pos = pos;
 
     if(_squash > 0)
     {
@@ -215,6 +240,21 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
         }
     }
 
+    if(_fall_tick >= 0)
+    {
+        // Shrink and sink, speeding up, with a flicker as the hero vanishes.
+        bn::fixed t = bn::fixed(_fall_tick) / fall_frames;
+        _sprite.set_scale(bn::max(1 - t * bn::fixed(0.85), bn::fixed(0.15)));
+        _sprite.set_position(snap(project(pos, hero_lift)) + bn::fixed_point(0, t * t * 14));
+        _sprite.set_visible(_fall_tick < fall_frames - 8 || _fall_tick % 2 == 0);
+        _shadow.set_visible(false);
+
+        if(_fall_tick == fall_frames - 6)
+        {
+            _fx.spawn(fx_kind::burst, pos, false, 2);
+        }
+    }
+
     // Afterimages: a silhouette every other dash frame (spaced so each reads
     // as its own pose, not a smear), cooling from white-hot to ember.
     if(motor.dash_started())
@@ -222,7 +262,7 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
         _dash_tick = 0;
     }
 
-    if(_forced_frame < 0 && motor.dashing() && _dash_tick++ % 2 == 0)
+    if(_forced_frame < 0 && _fall_tick < 0 && motor.dashing() && _dash_tick++ % 2 == 0)
     {
         if(_ghosts.full())
         {
