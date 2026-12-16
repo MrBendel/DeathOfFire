@@ -463,13 +463,14 @@ namespace
                 return;
             }
             bn::fixed_point cp = _room.chest_spot();
-            bn::sprite_ptr spr = bn::sprite_items::chest.create_sprite(project(cp, 12), 0);
-            bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(cp));
+            bn::sprite_ptr spr = bn::sprite_items::chest.create_sprite(project(cp, 7), 0);
+            bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(cp, 2));
             spr.set_camera(_camera);
             sh.set_camera(_camera);
             spr.set_z_order(depth_z(cp));
             sh.set_z_order(1000);
             sh.set_blending_enabled(true);
+            sh.set_scale(bn::fixed(1.1));
             _chest.emplace(room_chest{ bn::move(spr), bn::move(sh), cp, 0 });
         }
 
