@@ -1,7 +1,9 @@
 #include "dof_room_gen.h"
 
 #include "dof_iso.h"
-#include "dof_room_masks.h"
+#include "dof_room_shapes.h"
+
+#include "bn_math.h"
 
 #include "bn_regular_bg_items_arena.h"
 #include "bn_regular_bg_items_arena_sandstone.h"
@@ -31,15 +33,24 @@ namespace dof
         {
             return room_tile::wall;
         }
-        int idx = _biome % 3;
-        return room_tile(painted_room_masks[idx][gy * grid_w + gx]);
+        // The tile grid is twice as fine: sample the middle of the 8 px cell.
+        const room_shapes::room& shapes = room_shapes::rooms[_biome % 3];
+        return room_tile(shapes.tiles[(gy * 2 + 1) * room_shapes::grid + gx * 2 + 1]);
     }
 
     room_tile procedural_room::tile_at_screen(bn::fixed sx, bn::fixed sy) const
     {
-        int gx = (sx + map_px / 2).floor_integer() / tile_px;
-        int gy = (sy + map_px / 2).floor_integer() / tile_px;
-        return grid_at(gx, gy);
+        int px = (sx + map_px / 2).floor_integer();
+        int py = (sy + map_px / 2).floor_integer();
+
+        if(px < 0 || px >= map_px || py < 0 || py >= map_px)
+        {
+            return room_tile::wall;
+        }
+
+        const room_shapes::room& shapes = room_shapes::rooms[_biome % 3];
+        int cell = room_shapes::cell_px;
+        return room_tile(shapes.tiles[(py / cell) * room_shapes::grid + px / cell]);
     }
 
     room_tile procedural_room::tile_at_world(bn::fixed_point world) const
@@ -50,24 +61,93 @@ namespace dof
 
     bool procedural_room::can_stand(bn::fixed_point world, bool allow_pit) const
     {
-        // Check a compact 4-point footprint around feet so edges feel crisp & generous
-        bn::fixed_point s = project(world, 0);
-        static constexpr int ox[4] = { -4, 4, -4, 4 };
-        static constexpr int oy[4] = { -2, -2, 3, 3 };
-        for(int i = 0; i < 4; ++i)
+        // Movers keep their distance from edges through move(); this only asks
+        // what is under their feet.
+        room_tile t = tile_at_world(world);
+        return t == room_tile::floor || (allow_pit && t == room_tile::pit);
+    }
+
+    namespace
+    {
+        bn::fixed raw(int32_t data)
         {
-            room_tile t = tile_at_screen(s.x() + ox[i], s.y() + oy[i]);
-            if(t == room_tile::floor)
-            {
-                continue;
-            }
-            if(t == room_tile::pit && allow_pit)
-            {
-                continue;
-            }
-            return false;
+            return bn::fixed::from_data(data);
         }
-        return true;
+
+        // Pushes a circle out of every solid edge near it, along the edge's
+        // normal, so it slides along walls at any angle.
+        bn::fixed_point push_out(const room_shapes::room& shapes, bn::fixed_point p, int radius, bool through_ledges)
+        {
+            int col = (p.x().floor_integer() - shapes.bucket_x) / room_shapes::bucket_size;
+            int row = (p.y().floor_integer() - shapes.bucket_y) / room_shapes::bucket_size;
+
+            if(p.x().floor_integer() < shapes.bucket_x || p.y().floor_integer() < shapes.bucket_y ||
+                    col >= shapes.bucket_cols || row >= shapes.bucket_rows)
+            {
+                return p;
+            }
+
+            int bucket = row * shapes.bucket_cols + col;
+            int first = shapes.bucket_start[bucket];
+            int last = shapes.bucket_start[bucket + 1];
+            bn::fixed r = radius;
+
+            // Two passes settle corners, where two edges push at once.
+            for(int pass = 0; pass < 2; ++pass)
+            {
+                for(int i = first; i < last; ++i)
+                {
+                    const room_shapes::edge& e = shapes.edges[shapes.bucket_edges[i]];
+
+                    if(e.ledge && through_ledges)
+                    {
+                        continue;
+                    }
+
+                    bn::fixed rx = p.x() - raw(e.ax);
+                    bn::fixed ry = p.y() - raw(e.ay);
+                    bn::fixed along = rx * raw(e.ux) + ry * raw(e.uy);
+
+                    if(along < 0 || along > raw(e.length))
+                    {
+                        continue;
+                    }
+
+                    // Signed distance: positive on the open side. A mover a little
+                    // way through (a corner, the end of a dash) is pushed back too.
+                    bn::fixed out = rx * raw(e.nx) + ry * raw(e.ny);
+
+                    if(out < r && out > -r)
+                    {
+                        bn::fixed push = r - out;
+                        p += bn::fixed_point(raw(e.nx) * push, raw(e.ny) * push);
+                    }
+                }
+            }
+
+            return p;
+        }
+    }
+
+    bn::fixed_point procedural_room::move(const bn::fixed_point& from, const bn::fixed_point& to,
+                                          int radius, bool through_ledges) const
+    {
+        const room_shapes::room& shapes = room_shapes::rooms[_biome % 3];
+        radius = bn::min(radius, room_shapes::max_radius);
+
+        // Small steps, so a fast dash cannot skip clean over an edge.
+        bn::fixed_point delta = to - from;
+        int span = bn::max(bn::abs(delta.x()), bn::abs(delta.y())).ceil_integer();
+        int steps = bn::max(1, (span + 2) / 3);
+        bn::fixed_point step(delta.x() / steps, delta.y() / steps);
+        bn::fixed_point p = from;
+
+        for(int i = 0; i < steps; ++i)
+        {
+            p = push_out(shapes, p + step, radius, through_ledges);
+        }
+
+        return p;
     }
 
     bool procedural_room::blocks_projectile(bn::fixed_point world) const
@@ -83,6 +163,22 @@ namespace dof
             return screen_to_world(-110, -108);
         }
         return screen_to_world(0, 8);
+    }
+
+    bn::fixed_point procedural_room::chest_spot() const
+    {
+        if(_shape == room_shape::sandstone_bridges)
+        {
+            // Carved sun medallion on the upper-left sunlit terrace
+            return screen_to_world(-112, -148);
+        }
+        if(_shape == room_shape::sanctum_ring)
+        {
+            // North edge of the central obsidian altar
+            return screen_to_world(0, -34);
+        }
+        // Forest Glade: north-center clearing between the two mossy gateways
+        return screen_to_world(0, -76);
     }
 
     void procedural_room::fill_door_spots(bn::fixed_point out_doors[2], bool out_hflip[2]) const
@@ -327,10 +423,17 @@ namespace dof
             bn::fixed sy = (gy - 16) * 16 + 8;
             bn::fixed_point w = screen_to_world(sx, sy);
 
-            // Clear of hero spawn
+            // Clear of hero spawn and treasure chest
             bn::fixed dx = w.x() - spawn.x();
             bn::fixed dy = w.y() - spawn.y();
             if(dx * dx + dy * dy < 28 * 28)
+            {
+                continue;
+            }
+            bn::fixed_point ch = chest_spot();
+            bn::fixed cdx = w.x() - ch.x();
+            bn::fixed cdy = w.y() - ch.y();
+            if(cdx * cdx + cdy * cdy < 36 * 36)
             {
                 continue;
             }

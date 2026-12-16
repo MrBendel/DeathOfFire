@@ -45,7 +45,14 @@ namespace dof
         bool can_stand(bn::fixed_point world, bool allow_pit) const;
         bool blocks_projectile(bn::fixed_point world) const;
 
+        // Moves a circle of the given radius (world units) from one point to
+        // another, sliding along the room's walls and pit ledges. Ledges let
+        // it through when through_ledges is set (dashing, floating).
+        [[nodiscard]] bn::fixed_point move(const bn::fixed_point& from, const bn::fixed_point& to,
+                                           int radius, bool through_ledges) const;
+
         bn::fixed_point hero_spawn() const;
+        bn::fixed_point chest_spot() const;
         void fill_door_spots(bn::fixed_point out_doors[2], bool out_hflip[2]) const;
         int fill_prop_spots(bn::fixed_point* out_world, int max_count, unsigned seed) const;
         int fill_destructible_spots(

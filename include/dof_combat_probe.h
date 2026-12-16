@@ -14,9 +14,14 @@ namespace dof
         int death_frame = -1;
         int face = 4;
         int parts = 0;
-        int scale_x100 = 165;
+        int scale_x100 = 80;
         int swing_id = 0;
         int body_frame = 0;
+        int slash_tier = 0;
+        int reach = 38;
+        int half_width = 26;
+        int reward_count = 0;
+        int reward_ids[3] = { -1, -1, -1 };
     };
     extern combat_probe_t combat_probe;
 

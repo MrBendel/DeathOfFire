@@ -15,7 +15,7 @@ namespace dof
             { "Quickstep", "Move faster", flame::hearth, boon_slot::passive, 3 },
             { "Hearthstone", "+1 max health, heal 1", flame::hearth, boon_slot::passive, 3 },
             { "Tailwind", "Dash recovers faster", flame::hearth, boon_slot::passive, 3 },
-            { "Wide Arc", "Bigger slash", flame::hearth, boon_slot::passive, 3 },
+            { "Wide Arc", "Slash: Small > Medium > Large", flame::hearth, boon_slot::passive, 2 },
             { "Second Wind", "Heal to full", flame::hearth, boon_slot::passive, 0 },
             { "Stormcall", "Hits & dashes call lightning", flame::spark, boon_slot::passive, 4 },
             { "Phantom Knives", "Orbiting blades seek foes", flame::hearth, boon_slot::passive, 3 },
@@ -204,7 +204,7 @@ namespace dof
         for(int i = 0; i < count; ++i)
         {
             const boon_def& def = defs[int(out[i].id)];
-            out[i].grade = def.max_level > 1 ? roll_rarity(rng, heat) : rarity::common;
+            out[i].grade = def.max_level > 1 && out[i].id != boon_id::wide_arc ? roll_rarity(rng, heat) : rarity::common;
             out[i].levels = 1 + int(out[i].grade);
         }
 
@@ -297,6 +297,8 @@ namespace dof
             return replaced;
         }
 
+        // Slash size advances once per reward, including rare offers and Stokes.
+        if(id == boon_id::wide_arc) levels = bn::min(levels, 1);
         int target = bn::min(int(_levels[int(id)]) + levels, int(def.max_level));
         gained = target - _levels[int(id)];
         _levels[int(id)] = uint8_t(target);

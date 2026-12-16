@@ -51,8 +51,11 @@
 #include "bn_sprite_items_destructibles.h"
 #include "bn_sprite_items_vfx_lightning.h"
 #include "bn_sprite_items_vfx_knife.h"
+#include "bn_sprite_items_thief_knife.h"
 #include "bn_sprite_items_vfx_chain.h"
 #include "bn_sprite_items_vfx_flame.h"
+#include "bn_sprite_items_chest.h"
+#include "bn_sprite_items_relics.h"
 #include "bn_sprite_items_boons.h"
 #include "bn_sprite_items_flame_icons.h"
 #include "bn_sound_items.h"
@@ -89,6 +92,7 @@ namespace
     };
     // Wide safety bound for 512x512 procedural rooms (actual walls/pits enforced by procedural_room).
     constexpr int run_arena_r = 320;
+    constexpr int hero_radius = 4;   // world units kept between the hero's feet and a wall or ledge
 
     // How far above its ground point each sprite's centre is drawn.
     // imp_lift and prop_lift adapt automatically to stand-in vs art/ override sprite sizes.
@@ -217,6 +221,48 @@ namespace
         int tick_cd = 0;
     };
 
+    enum class loot_kind : uint8_t
+    {
+        ember = 0,
+        heart = 1,
+        relic = 2,
+    };
+
+    struct loot_drop
+    {
+        bn::sprite_ptr sprite;
+        bn::sprite_ptr shadow;
+        bn::fixed_point pos;
+        bn::fixed_point vel;
+        bn::fixed z = 8;
+        bn::fixed vz = 2;
+        loot_kind kind = loot_kind::ember;
+        uint8_t relic_id = 0;
+        int life = 0;
+    };
+
+    struct room_chest
+    {
+        bn::sprite_ptr sprite;
+        bn::sprite_ptr shadow;
+        bn::fixed_point pos;
+        uint8_t state = 0;  // 0=locked, 1=unlocked shimmer, 2=open
+    };
+
+    struct relic_def
+    {
+        const char* toast;
+    };
+
+    constexpr relic_def relic_defs[] = {
+        { "Ruby Blade +1 DMG" },
+        { "Sunstone Ring +Speed" },
+        { "Iron Charm +1 Max HP" },
+        { "Storm Amulet +Lightning" },
+        { "Twin Fang +1 Knife" },
+        { "Cinder Cloak +1 Flame" },
+    };
+
     bn::fixed dist2(const bn::fixed_point& a, const bn::fixed_point& b)
     {
         bn::fixed dx = a.x() - b.x();
@@ -339,6 +385,9 @@ namespace
         bn::vector<lightning_bolt, 6> _bolts;
         bn::vector<phantom_knife, 4> _knives;
         bn::vector<ember_pool, 10> _flames;
+        bn::vector<loot_drop, 12> _loot;
+        bn::optional<room_chest> _chest;
+        int _toast_timer = 0;
         int _lightning_lvl = 0;
         int _lightning_cd = 0;
         int _knife_lvl = 0;
@@ -361,7 +410,6 @@ namespace
         int _max_hp = 3;
         int _hp = 3;
         int _damage = 1;
-        bn::fixed _slash_scale = 1;
         int _walk_tick = 0;
         int _attack_cd = 0;
         int _swing_tick = -1;
@@ -395,6 +443,216 @@ namespace
             _room.generate(static_cast<room_shape>(_shape_idx), _biome_idx, seed, _camera);
             spawn_props_for_biome(_biome_idx);
             spawn_doors_for_biome(_biome_idx, boss_room);
+            spawn_chest_for_room(boss_room);
+        }
+
+        void spawn_chest_for_room(bool boss_room)
+        {
+            _chest.reset();
+            _loot.clear();
+            if(boss_room)
+            {
+                return;
+            }
+            bn::fixed_point cp = _room.chest_spot();
+            bn::sprite_ptr spr = bn::sprite_items::chest.create_sprite(project(cp, 12), 0);
+            bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(cp));
+            spr.set_camera(_camera);
+            sh.set_camera(_camera);
+            spr.set_z_order(depth_z(cp));
+            sh.set_z_order(1000);
+            sh.set_blending_enabled(true);
+            _chest.emplace(room_chest{ bn::move(spr), bn::move(sh), cp, 0 });
+        }
+
+        void unlock_chest()
+        {
+            if(! _chest || _chest->state != 0)
+            {
+                return;
+            }
+            _chest->state = 1;
+            _chest->sprite.set_tiles(bn::sprite_items::chest.tiles_item(), 1);
+            _fx.spawn(fx_kind::burst, _chest->pos, false, 3);
+        }
+
+        void spawn_loot_arc(const bn::fixed_point& origin, loot_kind kind, uint8_t relic_id, bn::fixed angle, bn::fixed speed, bn::fixed vz0)
+        {
+            if(_loot.full())
+            {
+                return;
+            }
+            bn::fixed_point vel = from_angle(angle, speed);
+            bn::sprite_ptr spr =
+                kind == loot_kind::relic ? bn::sprite_items::relics.create_sprite(project(origin, 14), relic_id) :
+                kind == loot_kind::heart ? bn::sprite_items::heart.create_sprite(project(origin, 14), 0) :
+                                           bn::sprite_items::ember.create_sprite(project(origin, 14), 0);
+            bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(origin));
+            spr.set_camera(_camera);
+            sh.set_camera(_camera);
+            spr.set_z_order(depth_z(origin) - 2);
+            sh.set_z_order(1000);
+            sh.set_blending_enabled(true);
+            sh.set_scale(bn::fixed(0.55));
+            _loot.push_back(loot_drop{
+                bn::move(spr), bn::move(sh), origin, vel, bn::fixed(10), vz0, kind, relic_id, 0
+            });
+        }
+
+        void open_chest()
+        {
+            if(! _chest || _chest->state != 1)
+            {
+                return;
+            }
+            _chest->state = 2;
+            _chest->sprite.set_tiles(bn::sprite_items::chest.tiles_item(), 2);
+            _fx.spawn(fx_kind::burst, _chest->pos, false, 4);
+            bn::sound_items::sfx_select.play(0.8, 1.25, 0);
+            _shake = bn::max(_shake, 6);
+
+            // Diablo-style loot fountain: 5 bouncing Embers + 1 Health Heart + 1 Named Relic!
+            bn::fixed base_ang = bn::fixed(_rng.get_int(0, 360));
+            for(int i = 0; i < 5; ++i)
+            {
+                bn::fixed a = base_ang + bn::fixed(i * 68 + _rng.get_int(-14, 15));
+                spawn_loot_arc(_chest->pos, loot_kind::ember, 0, a, bn::fixed(1.25) + bn::fixed(_rng.get_int(0, 6)) / 10, bn::fixed(2.2));
+            }
+            spawn_loot_arc(_chest->pos, loot_kind::heart, 0, base_ang + 34, bn::fixed(1.15), bn::fixed(2.7));
+            uint8_t relic_id = uint8_t(_rng.get_int(6));
+            // Arc the hero's featured Relic high and cleanly toward the player so it never hides behind props
+            bn::fixed to_hero = angle_between(_chest->pos, _pos);
+            spawn_loot_arc(_chest->pos, loot_kind::relic, relic_id, to_hero, bn::fixed(0.75), bn::fixed(3.3));
+        }
+
+        void apply_relic(uint8_t relic_id)
+        {
+            switch(relic_id)
+            {
+            case 0: ++_damage; break;
+            case 1: _tuning.run_speed_x100 += 16; break;
+            case 2:
+                if(_max_hp < 10) ++_max_hp;
+                _hp = bn::min(_hp + 1, _max_hp);
+                break;
+            case 3: ++_lightning_lvl; break;
+            case 4:
+                ++_knife_lvl;
+                sync_knives();
+                break;
+            default: ++_flame_lvl; break;
+            }
+            refresh_hud();
+            show_banner(relic_defs[relic_id % 6].toast);
+            _toast_timer = 110;
+        }
+
+        void update_loot_and_chest()
+        {
+            if(_toast_timer > 0 && --_toast_timer == 0)
+            {
+                _banner.clear();
+            }
+
+            // Chest interaction: walk up & press A (or slash in update_slash) once unlocked!
+            if(_chest && _chest->state == 1)
+            {
+                if(dist2(_pos, _chest->pos) < 34 * 34)
+                {
+                    if(_toast_timer == 0)
+                    {
+                        show_banner("A: Open Chest");
+                    }
+                    if(bn::keypad::a_pressed())
+                    {
+                        open_chest();
+                    }
+                }
+            }
+
+            // Diablo bouncy arc physics + pickup collection
+            for(auto it = _loot.begin(); it != _loot.end();)
+            {
+                ++it->life;
+                if(it->z > 0 || it->vz > 0)
+                {
+                    bn::fixed_point next = it->pos + it->vel;
+                    if(_room.can_stand(next, false))
+                    {
+                        push_out_of_props(next, 14);
+                        it->pos = next;
+                    }
+                    else
+                    {
+                        it->vel = bn::fixed_point(-it->vel.x() / 2, -it->vel.y() / 2);
+                    }
+                    it->z += it->vz;
+                    it->vz -= bn::fixed(0.18);
+                    if(it->z <= 0)
+                    {
+                        it->z = 0;
+                        if(it->vz < bn::fixed(-0.8))
+                        {
+                            it->vz = -it->vz * bn::fixed(0.42);
+                            it->vel = bn::fixed_point(it->vel.x() * bn::fixed(0.55), it->vel.y() * bn::fixed(0.55));
+                        }
+                        else
+                        {
+                            it->vz = 0;
+                            it->vel = bn::fixed_point();
+                        }
+                    }
+                }
+                else
+                {
+                    // Gentle magnetic pull on embers once settled
+                    bn::fixed d2 = dist2(it->pos, _pos);
+                    if(it->kind == loot_kind::ember && d2 < 46 * 46 && d2 > 4)
+                    {
+                        it->pos += from_angle(angle_between(it->pos, _pos), bn::fixed(2.2));
+                    }
+                }
+
+                int bob = (it->z == 0 && it->kind != loot_kind::ember) ? (((it->life / 8) % 4 == 1) ? 1 : ((it->life / 8) % 4 == 2) ? 2 : 0) : 0;
+                it->sprite.set_position(project(it->pos, 6 + it->z.round_integer() + bob));
+                it->sprite.set_z_order(depth_z(it->pos) - 2);
+                it->shadow.set_position(project(it->pos));
+
+                if(it->life > 16 && dist2(it->pos, _pos) < 14 * 14)
+                {
+                    if(it->kind == loot_kind::ember)
+                    {
+                        ++_run_embers;
+                        bn::sound_items::sfx_ember.play(0.45);
+                        refresh_hud();
+                    }
+                    else if(it->kind == loot_kind::heart)
+                    {
+                        if(_hp < _max_hp)
+                        {
+                            _hp = bn::min(_hp + 1, _max_hp);
+                            show_banner("Potion +1 HP");
+                            _toast_timer = 70;
+                        }
+                        else
+                        {
+                            _run_embers += 2;
+                        }
+                        bn::sound_items::sfx_ember.play(0.65, 1.25, 0);
+                        refresh_hud();
+                    }
+                    else
+                    {
+                        bn::sound_items::sfx_select.play(0.75, 1.3, 0);
+                        apply_relic(it->relic_id);
+                    }
+                    it = _loot.erase(it);
+                }
+                else
+                {
+                    ++it;
+                }
+            }
         }
 
         static const bn::sprite_item& door_item_for_biome(int biome_idx)
@@ -723,11 +981,17 @@ namespace
             {
                 if(bn::keypad::l_pressed())
                 {
-                    constexpr reward_kind cycle[] = { reward_kind::cinder, reward_kind::spark, reward_kind::stoke };
-                    choose_boon(cycle[_debug_reward++ % 3]);
+                    constexpr reward_kind cycle[] = { reward_kind::cinder, reward_kind::spark, reward_kind::stoke, reward_kind::hearth };
+                    choose_boon(cycle[_debug_reward++ % 4]);
                 }
 
-                if(bn::keypad::select_pressed())
+                if(bn::keypad::r_held() && bn::keypad::select_pressed() && ! boss_room)
+                {
+                    // Playtest chord (R+SELECT): clear room immediately to test chest & doors
+                    _enemies.clear();
+                    wave = waves;
+                }
+                else if(bn::keypad::select_pressed())
                 {
                     int next_biome = (_biome_idx + 1) % 3;
                     load_room_layout(next_biome, next_biome, unsigned(_rng.get_int(0, 65535)));
@@ -781,6 +1045,7 @@ namespace
                 update_props();
                 update_destructibles();
                 update_powerups();
+                update_loot_and_chest();
                 update_flames();
                 update_camera();
 
@@ -793,8 +1058,9 @@ namespace
                 if(cleared && ! doors_unlocked && _pickups.empty())
                 {
                     unlock_doors();
+                    unlock_chest();
                     doors_unlocked = true;
-                    show_banner("Choose a Door");
+                    show_banner("Chest & Doors Open!");
                     banner_timer = 90;
                 }
 
@@ -1082,6 +1348,8 @@ namespace
             }
 
             dim_bg(0.5);
+            combat_probe.reward_count = count;
+            for(int i = 0; i < 3; ++i) combat_probe.reward_ids[i] = i < count ? int(options[i].id) : -1;
             bn::vector<bn::sprite_ptr, 3> icons;
             int left = -(count - 1) * 28;
 
@@ -1110,7 +1378,14 @@ namespace
                     int held = _book.level(offer.id);
                     bn::string<40> line = def.name;
 
-                    if(def.max_level > 1)
+                    if(offer.id == boon_id::wide_arc)
+                    {
+                        line += " ";
+                        line += combat_art::slash_tier_name(held);
+                        line += " > ";
+                        line += combat_art::slash_tier_name(held + 1);
+                    }
+                    else if(def.max_level > 1)
                     {
                         int to = bn::min(held + offer.levels, int(def.max_level));
                         line += " Lv ";
@@ -1170,6 +1445,7 @@ namespace
             }
 
             dim_bg(0);
+            combat_probe.reward_count = 0;
             refresh_hud();
         }
 
@@ -1216,8 +1492,7 @@ namespace
                 break;
 
             case 4:
-                _slash_scale += bn::fixed(0.25);
-                break;
+                break; // Slash size is derived from the book's two earned ranks.
 
             case 5:
                 _hp = _max_hp;
@@ -1712,24 +1987,8 @@ namespace
             bn::fixed_point next_pos = _motor.pos();
             bool allow_pit = _motor.dashing();
 
-            if(!_room.can_stand(next_pos, allow_pit))
-            {
-                // Smooth axis-sliding along walls and pit ledges
-                bn::fixed_point slide_x(next_pos.x(), prev_pos.y());
-                bn::fixed_point slide_y(prev_pos.x(), next_pos.y());
-                if(_room.can_stand(slide_x, allow_pit))
-                {
-                    next_pos = slide_x;
-                }
-                else if(_room.can_stand(slide_y, allow_pit))
-                {
-                    next_pos = slide_y;
-                }
-                else
-                {
-                    next_pos = prev_pos;
-                }
-            }
+            // Slide along walls and pit ledges (dashes cross ledges).
+            next_pos = _room.move(prev_pos, next_pos, hero_radius, allow_pit);
 
             // If a dash ended mid-pit, pull hero cleanly back to last safe ground
             if(!allow_pit && !_room.can_stand(next_pos, false))
@@ -1820,7 +2079,7 @@ namespace
                 _throw_velocity = bn::fixed_point(d.wx * 4, d.wy * 4);
                 _throw_age = 0;
                 _throw_returning = false;
-                _return_knife = bn::sprite_items::vfx_knife.create_sprite(project(_throw_pos, 14), 1);
+                _return_knife = bn::sprite_items::thief_knife.create_sprite(project(_throw_pos, 14), 1);
                 _return_knife->set_camera(_camera);
                 ++throw_probe.launches;
                 bn::sound_items::sfx_slash.play(0.5, 1.7, 0);
@@ -1953,6 +2212,12 @@ namespace
 
         void update_slash()
         {
+            int slash_level = _book.level(boon_id::wide_arc);
+            bn::fixed scale = bn::fixed(combat_art::slash_scale_x100(slash_level)) / 100;
+            combat_probe.slash_tier = slash_level;
+            combat_probe.scale_x100 = combat_art::slash_scale_x100(slash_level);
+            combat_probe.reach = (combat_art::reach * scale).round_integer();
+            combat_probe.half_width = (combat_art::half_width * scale).round_integer();
             combat_probe.tick = _swing_tick;
             combat_probe.slash_frame = -1;
             combat_probe.active = 0;
@@ -1972,7 +2237,6 @@ namespace
             int angle = direction.screen_angle;
             bn::fixed ux = bn::degrees_lut_cos(angle);
             bn::fixed uy = -bn::degrees_lut_sin(angle);
-            bn::fixed scale = (bn::fixed(combat_art::grand_scale_x100) / 100).unsafe_multiplication(_slash_scale);
             bn::fixed_point origin = project(_pos, 12) + bn::fixed_point(ux * bn::fixed(6.7), uy * bn::fixed(6.7));
             bool padded = scale > bn::fixed(1.7);
             const bn::sprite_item* const* items = padded ? slash_padded : slash_small;
@@ -2055,6 +2319,12 @@ namespace
                 {
                     shatter_destructible(d);
                 }
+            }
+
+            // Sword slash can also pop open an unlocked treasure chest!
+            if(_chest && _chest->state == 1 && in_sweep(_chest->pos, 18))
+            {
+                open_chest();
             }
         }
 
@@ -2268,16 +2538,8 @@ namespace
 
                 e.pos += e.knock;
                 e.knock = bn::fixed_point(e.knock.x() * bn::fixed(0.75), e.knock.y() * bn::fixed(0.75));
-                e.pos = clamp_to_arena(e.pos, radius(e.kind));
                 bool can_float = (e.kind == enemy_kind::wraith);
-                if(!_room.can_stand(e.pos, can_float))
-                {
-                    bn::fixed_point sx(e.pos.x(), prev_epos.y());
-                    bn::fixed_point sy(prev_epos.x(), e.pos.y());
-                    if(_room.can_stand(sx, can_float)) e.pos = sx;
-                    else if(_room.can_stand(sy, can_float)) e.pos = sy;
-                    else e.pos = prev_epos;
-                }
+                e.pos = _room.move(prev_epos, e.pos, bn::min(radius(e.kind), 10), can_float);
 
                 bool hound_active = e.kind == enemy_kind::imp &&
                         e.attack_tick >= enemy_art::hound::active_start && e.attack_tick < enemy_art::hound::active_end;

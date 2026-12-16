@@ -41,6 +41,15 @@ namespace dof::combat_art
     constexpr int active_start = 6;
     constexpr int active_end = 11;
     constexpr int grand_scale_x100 = 165;
+    constexpr int slash_tier_scales[] = { 80, 120, 165 };
+    constexpr int slash_scale_x100(int level)
+    {
+        return slash_tier_scales[level < 0 ? 0 : level > 2 ? 2 : level];
+    }
+    constexpr const char* slash_tier_name(int level)
+    {
+        return level <= 0 ? "Small" : level == 1 ? "Medium" : "Large";
+    }
     constexpr int reach = 48;
     constexpr int half_width = 32;
     template<unsigned N> constexpr int pose_at(int tick, const int (&durations)[N])
@@ -72,5 +81,9 @@ namespace dof::combat_art
     static_assert(! contains(-12, 0, 5, 79, 53));
     static_assert(! contains(0, 65, 5, 79, 53));
     static_assert(contains(95, 0, 5, 99, 66));
+    static_assert(slash_scale_x100(0) == 80 && slash_scale_x100(1) == 120);
+    static_assert(slash_scale_x100(2) == 165 && slash_scale_x100(99) == 165);
+    static_assert(! contains(60, 0, 5, 38, 26) && contains(60, 0, 5, 58, 38));
+    static_assert(! contains(82, 0, 5, 58, 38) && contains(82, 0, 5, 79, 53));
 }
 #endif
