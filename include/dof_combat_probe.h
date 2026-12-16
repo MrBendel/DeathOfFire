@@ -19,5 +19,28 @@ namespace dof
         int body_frame = 0;
     };
     extern combat_probe_t combat_probe;
+
+    struct throw_probe_t
+    {
+        int stage = 0; // idle, wind-up, outbound, returning, catch
+        int tick = -1;
+        int body_pose = -1;
+        int launches = 0;
+        int catches = 0;
+        int outward_hits = 0;
+        int return_hits = 0;
+        int x = 0;
+        int y = 0;
+        int face_x = 0;
+        int face_y = -1;
+        int max_distance = 0;
+        int obstacle_returns = 0;
+        int cancels = 0;
+        int chain_segments = 0;
+        int chain_length = 0;
+        int chain_bend = 0;
+        int chain_peak_length = 0;
+    };
+    extern throw_probe_t throw_probe;
 }
 #endif

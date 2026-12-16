@@ -1,0 +1,188 @@
+{
+  "name": "ember_glob_candidate",
+  "display_name": "Ember Glob",
+  "source": "../../art/source/enemies/ember_glob/v002/glob.png",
+  "grid": [
+    6,
+    3
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "source_anchor": [
+    0.5,
+    0.90625
+  ],
+  "target_anchor": [
+    16,
+    29
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#201828",
+    "#383040",
+    "#605868",
+    "#483048",
+    "#785070",
+    "#b08098",
+    "#705038",
+    "#b08048",
+    "#e0b868",
+    "#989080",
+    "#d8d0b8",
+    "#f0e8d0",
+    "#984038",
+    "#e86838",
+    "#f8d878"
+  ],
+  "palette_note": "Shares the Censer Wisp palette exactly to reuse its GBA palette bank. Amber jelly, plum underside and cream glints; original design, no ripped pixels.",
+  "clips": [
+    {
+      "name": "move_se",
+      "facing": "SE",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "ticks_60hz": [
+        6,
+        4,
+        5,
+        5,
+        5,
+        7
+      ],
+      "loop": true,
+      "poses": [
+        "compress",
+        "launch",
+        "apex",
+        "descend",
+        "soft landing",
+        "gather"
+      ]
+    },
+    {
+      "name": "attack_se",
+      "facing": "SE",
+      "cells": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "ticks_60hz": [
+        10,
+        6,
+        6,
+        4,
+        5,
+        9
+      ],
+      "loop": false,
+      "poses": [
+        "charge",
+        "launch",
+        "forward leap",
+        "landing splat",
+        "rebound",
+        "reform"
+      ],
+      "source_anchors": [
+        [
+          0.5,
+          0.875
+        ],
+        [
+          0.5,
+          0.875
+        ],
+        [
+          0.5,
+          0.875
+        ],
+        [
+          0.5,
+          0.875
+        ],
+        [
+          0.5,
+          0.875
+        ],
+        [
+          0.5,
+          0.875
+        ]
+      ]
+    },
+    {
+      "name": "death_se",
+      "facing": "SE",
+      "cells": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "ticks_60hz": [
+        3,
+        4,
+        4,
+        5,
+        6,
+        10
+      ],
+      "loop": false,
+      "poses": [
+        "recoil",
+        "stretch apart",
+        "rupture",
+        "falling droplets",
+        "cooling puddle",
+        "still puddle"
+      ],
+      "source_anchors": [
+        [
+          0.5,
+          0.81875
+        ],
+        [
+          0.5,
+          0.81875
+        ],
+        [
+          0.5,
+          0.81875
+        ],
+        [
+          0.5,
+          0.81875
+        ],
+        [
+          0.5,
+          0.81875
+        ],
+        [
+          0.5,
+          0.81875
+        ]
+      ]
+    }
+  ],
+  "combat": {
+    "active_start": 22,
+    "active_end": 26,
+    "splash_radius": 12
+  }
+}

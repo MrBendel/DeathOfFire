@@ -25,11 +25,10 @@ let dir = 0x10;
 let blackFor = 0;
 for (let f = 0; f < frames; f++) {
   let m = 0;
-  if (f === 200) m = 0x40;            // title: up to "Descend"
-  else if (f === 210) m = 1;          // A
+  if (f === 210) m = 8;              // START: depart from camp
   else if (f > 300) {
     if (f % 40 === 0) dir = DIRS[Math.floor(rnd() * 8)];
-    m = dir | (rnd() < 0.08 ? 2 : 0) | (rnd() < 0.15 ? 1 : 0);
+    m = dir | (rnd() < 0.08 ? 2 : 0) | (rnd() < 0.15 ? 1 : 0) | (rnd() < 0.08 ? 256 : 0);
   }
   emu.setButtons(m);
   emu.step();

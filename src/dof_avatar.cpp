@@ -5,6 +5,8 @@
 #include "bn_sprite_palette_item.h"
 
 #include "bn_sprite_items_hero_ash.h"
+#include "bn_sprite_items_hero_throw.h"
+#include "dof_throw_art.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_pip.h"
 
@@ -99,7 +101,8 @@ void hero_avatar::_update_pips(int charges, int max_charges)
 }
 
 void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, bool blink,
-                         int attack_tick, int attack_face_x, int attack_face_y)
+                         int attack_tick, int attack_face_x, int attack_face_y,
+                         int throw_tick, int throw_face_x, int throw_face_y)
 {
     ++_tick;
     const bn::fixed_point& pos = motor.pos();
@@ -109,6 +112,11 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
     {
         fx = attack_face_x;
         fy = attack_face_y;
+    }
+    if(throw_tick >= 0 && ! motor.dashing())
+    {
+        fx = throw_face_x;
+        fy = throw_face_y;
     }
     int attack_base = combat_art::facing_attack_start(fx, fy);
     // The directional ready pose also makes the idle-to-attack transition read.
@@ -173,8 +181,13 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
                   motor.face_x() < 0, motor.skidded() ? 3 : 2);
     }
 
+    bool throwing = throw_tick >= 0 && ! motor.dashing() && ! flash && _forced_frame < 0;
+    if(throwing)
+    {
+        frame = throw_art::facing_start(fx, fy) + combat_art::pose_at(throw_tick, throw_art::ticks);
+    }
     _shown_frame = frame;
-    _sprite.set_tiles(bn::sprite_items::hero_ash.tiles_item(), frame);
+    _sprite.set_tiles(throwing ? bn::sprite_items::hero_throw.tiles_item() : bn::sprite_items::hero_ash.tiles_item(), frame);
     _sprite.set_horizontal_flip(fx < 0);
     _sprite.set_position(snap(project(pos, hero_lift)));
     _sprite.set_z_order(depth_z(pos));

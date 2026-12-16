@@ -10,7 +10,7 @@ function probe(){const bytes=emu.readBytes(address,44);const view=new DataView(b
 function step(buttons=0){emu.setButtons(buttons);emu.step();return probe()}
 // Fresh boots also exercise displayed OAM/tile uploads. The current core's
 // loaded-state framebuffer can remain stale even while RAM advances.
-function boot(){emu.reset();for(let frame=0;frame<300;frame++)step(frame===200?BTN.UP:frame===210?BTN.A:0)}
+function boot(){emu.reset();for(let frame=0;frame<300;frame++)step(frame===210?BTN.START:0)}
 fs.mkdirSync('build/combat-check',{recursive:true});
 const results=[];
 for(const [name,dx,dy] of [['e',1,0],['se',1,1],['s',0,1],['sw',-1,1],['w',-1,0],['nw',-1,-1],['n',0,-1],['ne',1,-1]]){

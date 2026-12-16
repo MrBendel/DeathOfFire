@@ -35,6 +35,7 @@
 #include "bn_sprite_items_slash_grand_p3.h"
 #include "bn_sprite_items_kiln_hound.h"
 #include "bn_sprite_items_censer_wisp.h"
+#include "bn_sprite_items_ember_glob.h"
 #include "bn_sprite_items_warden.h"
 #include "bn_sprite_items_fireball.h"
 #include "bn_sprite_items_ember.h"
@@ -50,6 +51,7 @@
 #include "bn_sprite_items_destructibles.h"
 #include "bn_sprite_items_vfx_lightning.h"
 #include "bn_sprite_items_vfx_knife.h"
+#include "bn_sprite_items_vfx_chain.h"
 #include "bn_sprite_items_vfx_flame.h"
 #include "bn_sprite_items_boons.h"
 #include "bn_sprite_items_flame_icons.h"
@@ -64,6 +66,7 @@
 #include "dof_boons.h"
 #include "dof_room_gen.h"
 #include "dof_combat_probe.h"
+#include "dof_throw_art.h"
 #include "dof_enemy_art.h"
 #include "dof_enemy_probe.h"
 
@@ -71,6 +74,7 @@ namespace dof
 {
 
 combat_probe_t combat_probe;
+throw_probe_t throw_probe;
 enemy_probe_t enemy_probe;
 
 namespace
@@ -99,7 +103,25 @@ namespace
         imp,
         wraith,
         warden,
+        glob,
     };
+
+    const bn::sprite_item& enemy_item(enemy_kind kind)
+    {
+        switch(kind)
+        {
+        case enemy_kind::imp: return bn::sprite_items::kiln_hound;
+        case enemy_kind::wraith: return bn::sprite_items::censer_wisp;
+        case enemy_kind::glob: return bn::sprite_items::ember_glob;
+        default: return bn::sprite_items::warden;
+        }
+    }
+
+    int enemy_death_duration(enemy_kind kind)
+    {
+        return kind == enemy_kind::imp ? enemy_art::hound::death_duration :
+               kind == enemy_kind::glob ? enemy_art::glob::death_duration : enemy_art::wisp::death_duration;
+    }
 
     struct enemy
     {
@@ -115,6 +137,8 @@ namespace
         int flash = 0;
         int spawn = 30;
         int last_swing = -1;
+        int last_throw_out = -1;
+        int last_throw_back = -1;
         int anim = 0;
         int attack_tick = -1;
         int death_tick = -1;
@@ -344,6 +368,18 @@ namespace
         int _attack_x = 1;
         int _attack_y = 1;
         int _swing_id = 0;
+        bn::optional<bn::sprite_ptr> _return_knife;
+        bn::vector<bn::sprite_ptr, 16> _knife_chain;
+        bn::fixed_point _throw_pos;
+        bn::fixed_point _throw_origin;
+        bn::fixed_point _throw_velocity;
+        int _throw_tick = -1;
+        int _throw_age = 0;
+        int _throw_cd = 0;
+        int _throw_x = 0;
+        int _throw_y = -1;
+        int _throw_id = 0;
+        bool _throw_returning = false;
         int _invuln = 0;
         int _hit_flash = 0;
         int _shake = 0;
@@ -631,7 +667,7 @@ namespace
 
         static int radius(enemy_kind kind)
         {
-            return kind == enemy_kind::imp ? 5 : kind == enemy_kind::wraith ? 7 : 14;
+            return kind == enemy_kind::imp ? 5 : kind == enemy_kind::wraith ? 7 : kind == enemy_kind::glob ? 6 : 14;
         }
 
         // ---------------------------------------------------------------- rooms
@@ -655,6 +691,11 @@ namespace
             _swing_tick = -1;
             _attack_cd = 0;
             combat_probe = combat_probe_t();
+            throw_probe = throw_probe_t();
+            _return_knife.reset();
+            _knife_chain.clear();
+            _throw_tick = -1;
+            _throw_cd = 0;
             _fx.clear();
             _projectiles.clear();
             _pickups.clear();
@@ -906,20 +947,21 @@ namespace
                 return;
             }
 
-            const bn::sprite_item& item = kind == enemy_kind::imp ? bn::sprite_items::kiln_hound :
-                    kind == enemy_kind::wraith ? bn::sprite_items::censer_wisp : bn::sprite_items::warden;
-            int base_hp = kind == enemy_kind::imp ? 2 : kind == enemy_kind::wraith ? 4 : 40;
+            const bn::sprite_item& item = enemy_item(kind);
+            int base_hp = kind == enemy_kind::imp || kind == enemy_kind::glob ? 2 : kind == enemy_kind::wraith ? 4 : 40;
             int hp = scaled_hp(base_hp);
             _enemies.push_back(enemy{ kind, item.create_sprite(project(p)), bn::sprite_items::shadow.create_sprite(project(p)),
                                       p, bn::fixed_point(), hp, hp });
             enemy& e = _enemies.back();
             if(kind != enemy_kind::warden) ++enemy_probe.spawned;
             if(kind == enemy_kind::wraith) ++enemy_probe.wisp_spawned;
+            if(kind == enemy_kind::glob) ++enemy_probe.glob_spawned;
+            e.attack_angle = angle_between(p, _pos);
             e.sprite.set_camera(_camera);
             e.shadow.set_camera(_camera);
             e.shadow.set_z_order(1000);
             e.shadow.set_blending_enabled(true);
-            e.timer = kind == enemy_kind::wraith ? 90 + _rng.get_int(60) : 80;
+            e.timer = kind == enemy_kind::wraith ? 90 + _rng.get_int(60) : kind == enemy_kind::glob ? 40 : 80;
             // Staggered, so a wave ripples in instead of popping all at once.
             e.spawn = spawn_reveal + spawn_telegraph + _rng.get_int(28);
             e.sprite.set_visible(false);
@@ -950,7 +992,7 @@ namespace
 
             for(int i = 0; i < imps; ++i)
             {
-                add_enemy(enemy_kind::imp, random_spawn());
+                add_enemy(i % 3 == 0 ? enemy_kind::glob : enemy_kind::imp, random_spawn());
             }
 
             for(int i = 0; i < wraiths; ++i)
@@ -981,6 +1023,13 @@ namespace
 
         void burn_out()
         {
+            _return_knife.reset();
+            _knife_chain.clear();
+            _throw_tick = -1;
+            throw_probe.stage = 0;
+            throw_probe.chain_segments = 0;
+            throw_probe.chain_length = 0;
+            throw_probe.chain_bend = 0;
             bn::sound_items::sfx_boom.play(0.6);
             _slashes.clear();
             _swing_tick = -1;
@@ -1700,10 +1749,26 @@ namespace
             {
                 _swing_tick = -1;
                 _slashes.clear();
+                if(_throw_tick >= 0)
+                {
+                    _throw_tick = -1;
+                    _throw_cd = 12;
+                    ++throw_probe.cancels;
+                }
                 bn::sound_items::sfx_dash.play(_motor.chained() ? 0.6 : 0.45, _motor.chained() ? 1.25 : 1, 0);
             }
 
-            if(_hp > 0 && ! _motor.dashing() && bn::keypad::a_pressed() && _attack_cd == 0)
+            if(_throw_cd > 0) --_throw_cd;
+            if(_hp > 0 && ! _motor.dashing() && bn::keypad::r_pressed() &&
+                    _throw_tick < 0 && ! _return_knife && _throw_cd == 0 && _swing_tick < 0)
+            {
+                _throw_tick = 0;
+                _throw_x = _motor.face_x();
+                _throw_y = _motor.face_y();
+                ++_throw_id;
+            }
+
+            if(_hp > 0 && ! _motor.dashing() && bn::keypad::a_pressed() && _attack_cd == 0 && _throw_tick < 0)
             {
                 _swing_tick = 0;
                 _attack_cd = combat_art::attack_duration + 4;
@@ -1729,14 +1794,161 @@ namespace
             }
 
             ++_walk_tick;
+            update_return_knife();
             bool blink = _invuln > 0 && ! _motor.dashing() && (_invuln / 3) % 2;
-            _avatar.update(_motor, _tuning.dash_charges, _hit_flash > 0, blink, _swing_tick, _attack_x, _attack_y);
+            _avatar.update(_motor, _tuning.dash_charges, _hit_flash > 0, blink, _swing_tick, _attack_x, _attack_y,
+                           _throw_tick, _throw_x, _throw_y);
             combat_probe.body_frame = _avatar.frame_index();
             update_slash();
             if(_swing_tick >= 0 && ++_swing_tick >= combat_art::attack_duration)
             {
                 _swing_tick = -1;
             }
+            if(_throw_tick >= 0 && ! (_return_knife && _throw_tick == throw_art::wait_tick))
+            {
+                if(++_throw_tick >= throw_art::duration) _throw_tick = -1;
+            }
+        }
+
+        void update_return_knife()
+        {
+            if(_throw_tick == throw_art::release_tick)
+            {
+                const dpad_dir& d = dpad(_throw_x, _throw_y);
+                _throw_origin = _pos;
+                _throw_pos = _pos + bn::fixed_point(d.wx * 8, d.wy * 8);
+                _throw_velocity = bn::fixed_point(d.wx * 4, d.wy * 4);
+                _throw_age = 0;
+                _throw_returning = false;
+                _return_knife = bn::sprite_items::vfx_knife.create_sprite(project(_throw_pos, 14), 1);
+                _return_knife->set_camera(_camera);
+                ++throw_probe.launches;
+                bn::sound_items::sfx_slash.play(0.5, 1.7, 0);
+            }
+            if(_return_knife)
+            {
+                if(_throw_returning)
+                {
+                    // Recall follows her current position, including after a dash.
+                    if(dist2(_throw_pos, _pos) <= 8 * 8 &&
+                            (_throw_tick < 0 || (_throw_tick >= throw_art::wait_tick && _throw_age >= 12)))
+                    {
+                        _return_knife.reset();
+                        _throw_cd = 12;
+                        if(_throw_tick >= 0) _throw_tick = throw_art::catch_tick;
+                        ++throw_probe.catches;
+                        bn::sound_items::sfx_hit.play(0.2, 1.8, 0);
+                    }
+                    else if(dist2(_throw_pos, _pos) > 8 * 8)
+                    {
+                        _throw_pos += from_angle(angle_between(_throw_pos, _pos), 6);
+                    }
+                }
+                else
+                {
+                    bn::fixed_point next = _throw_pos + _throw_velocity;
+                    if(_room.blocks_projectile(next))
+                    {
+                        _throw_returning = true;
+                        ++throw_probe.obstacle_returns;
+                    }
+                    else _throw_pos = next;
+                }
+                if(_return_knife)
+                {
+                    for(enemy& e : _enemies)
+                    {
+                        int& last = _throw_returning ? e.last_throw_back : e.last_throw_out;
+                        int r = radius(e.kind) + 5;
+                        if(e.spawn == 0 && e.hp > 0 && last != _throw_id && dist2(_throw_pos, e.pos) < r * r)
+                        {
+                            last = _throw_id;
+                            e.hp -= _damage;
+                            e.flash = 6;
+                            if(_throw_returning) ++throw_probe.return_hits;
+                            else ++throw_probe.outward_hits;
+                            bn::sound_items::sfx_hit.play(0.5, 1.4, 0);
+                            _shake = bn::max(_shake, 2);
+                            trigger_stormcall(e.pos, nullptr);
+                        }
+                    }
+                    for(destructible_prop& prop : _destructibles)
+                    {
+                        if(prop.state == 0 && dist2(_throw_pos, prop.pos) < 14 * 14)
+                        {
+                            shatter_destructible(prop);
+                            if(! _throw_returning) ++throw_probe.obstacle_returns;
+                            _throw_returning = true;
+                        }
+                    }
+                    ++_throw_age;
+                    bn::fixed_point travelled = _throw_pos - _throw_origin;
+                    int distance = bn::max(bn::abs(travelled.x()).round_integer(), bn::abs(travelled.y()).round_integer());
+                    throw_probe.max_distance = bn::max(throw_probe.max_distance, distance);
+                    _return_knife->set_position(project(_throw_pos, 14));
+                    _return_knife->set_z_order(depth_z(_throw_pos) - 2);
+                    _return_knife->set_rotation_angle((_throw_age * 30) % 360);
+                    // 28 outward ticks: 112 world units, then a faster homing recall.
+                    if(_throw_age >= 28) _throw_returning = true;
+                    throw_probe.x = _throw_pos.x().data();
+                    throw_probe.y = _throw_pos.y().data();
+                }
+            }
+            throw_probe.tick = _throw_tick;
+            throw_probe.body_pose = _throw_tick >= 0 ? combat_art::pose_at(_throw_tick, throw_art::ticks) : -1;
+            throw_probe.stage = _return_knife ? (_throw_returning ? 3 : 2) :
+                    _throw_tick >= throw_art::catch_tick ? 4 : _throw_tick >= 0 ? 1 : 0;
+            throw_probe.face_x = _throw_x;
+            throw_probe.face_y = _throw_y;
+            update_knife_chain();
+        }
+
+        void update_knife_chain()
+        {
+            throw_probe.chain_segments = 0;
+            throw_probe.chain_length = 0;
+            throw_probe.chain_bend = 0;
+            if(! _return_knife)
+            {
+                _knife_chain.clear();
+                return;
+            }
+            int fx = _throw_tick >= 0 ? _throw_x : _motor.face_x();
+            int fy = _throw_tick >= 0 ? _throw_y : _motor.face_y();
+            bn::fixed_point start = project(_pos, 14) + bn::fixed_point(fx < 0 ? -5 : 5, fy < 0 ? -3 : 1);
+            bn::fixed_point delta = project(_throw_pos, 14) - start;
+            int dx = delta.x().round_integer(), dy = delta.y().round_integer();
+            int length = bn::sqrt(dx * dx + dy * dy);
+            int count = bn::max(1, (length + 21) / 22);
+            bn::fixed sag = _throw_returning ? bn::min(bn::fixed(5), bn::fixed(length) / 16) : bn::fixed(0);
+            int visible = 0;
+            for(int i = 0; i < count; ++i)
+            {
+                bn::fixed t = bn::fixed(i * 2 + 1) / (count * 2);
+                bn::fixed_point p = start + delta * t + bn::fixed_point(0, 4 * sag * t * (1 - t));
+                // Only the visible span needs sprite slots, even after a long dash.
+                bn::fixed_point screen = p - _camera.position();
+                if(bn::abs(screen.x()) > 140 || bn::abs(screen.y()) > 100) continue;
+                if(visible == _knife_chain.max_size()) break;
+                bn::fixed angle = bn::degrees_atan2(-(delta.y() + 4 * sag * (1 - 2 * t)).round_integer(), dx);
+                if(angle < 0) angle += 360;
+                int frame = ((angle * 64 / 360).round_integer()) % 64;
+                if(visible == _knife_chain.size())
+                {
+                    auto sprite = bn::sprite_items::vfx_chain.create_sprite(p, frame);
+                    sprite.set_camera(_camera);
+                    _knife_chain.push_back(bn::move(sprite));
+                }
+                auto& sprite = _knife_chain[visible++];
+                sprite.set_position(p.x().round_integer(), p.y().round_integer());
+                sprite.set_tiles(bn::sprite_items::vfx_chain.tiles_item(), frame);
+                sprite.set_z_order(depth_z(_pos + (_throw_pos - _pos) * t) + 1);
+            }
+            while(_knife_chain.size() > visible) _knife_chain.pop_back();
+            throw_probe.chain_segments = visible;
+            throw_probe.chain_length = length;
+            throw_probe.chain_bend = sag.round_integer();
+            throw_probe.chain_peak_length = bn::max(throw_probe.chain_peak_length, length);
         }
 
         void update_slash()
@@ -1932,11 +2144,12 @@ namespace
                     }
 
                     int flash_frame = e.kind == enemy_kind::imp ? enemy_art::hound::flash_frame :
-                            e.kind == enemy_kind::wraith ? enemy_art::wisp::flash_frame : 4;
-                    const bn::sprite_item& item = e.kind == enemy_kind::imp ? bn::sprite_items::kiln_hound :
-                            e.kind == enemy_kind::wraith ? bn::sprite_items::censer_wisp : bn::sprite_items::warden;
+                            e.kind == enemy_kind::wraith ? enemy_art::wisp::flash_frame :
+                            e.kind == enemy_kind::glob ? enemy_art::glob::flash_frame : 4;
+                    const bn::sprite_item& item = enemy_item(e.kind);
                     e.sprite.set_tiles(item.tiles_item(), (e.spawn / 3) % 2 ? flash_frame : 0);
                     place_enemy(e);
+                    if(e.spawn == 0 && e.kind == enemy_kind::glob) e.anim = 0;
                     continue;
                 }
 
@@ -1951,7 +2164,7 @@ namespace
                             e.knock = bn::fixed_point();
                             e.flash = 0;
                             e.shadow.set_visible(false);
-                            drop_embers(e.pos, e.kind == enemy_kind::imp ? 1 : 2);
+                            drop_embers(e.pos, e.kind == enemy_kind::wraith ? 2 : 1);
                             ++enemy_probe.deaths_started;
                         }
                         else ++e.death_tick;
@@ -1977,6 +2190,34 @@ namespace
 
                 switch(e.kind)
                 {
+                case enemy_kind::glob:
+                    if(e.attack_tick < 0)
+                    {
+                        if(e.timer > 0) --e.timer;
+                        int phase = combat_art::pose_at(e.anim % enemy_art::glob::move_duration, enemy_art::glob::move_ticks);
+                        if(phase == 0 || phase >= 4) e.attack_angle = to_hero;
+                        if(e.timer <= 0 && d2 < 30 * 30 && (phase == 0 || phase >= 4))
+                        {
+                            e.attack_tick = 0;
+                            e.attack_angle = to_hero;
+                        }
+                        else if(phase >= 1 && phase <= 3)
+                        {
+                            e.pos += from_angle(e.attack_angle, enemy_speed(1.0));
+                        }
+                    }
+                    else
+                    {
+                        int phase = combat_art::pose_at(e.attack_tick, enemy_art::glob::attack_ticks);
+                        if(phase == 1 || phase == 2) e.pos += from_angle(e.attack_angle, enemy_speed(1.4));
+                        if(e.attack_tick == enemy_art::glob::active_start)
+                        {
+                            ++enemy_probe.glob_landings;
+                            bn::sound_items::sfx_boom.play(0.25, 1.3, 0);
+                        }
+                    }
+                    break;
+
                 case enemy_kind::imp:
                     if(e.attack_tick < 0)
                     {
@@ -2047,12 +2288,17 @@ namespace
                     hound_active = delta.x() * facing.x() + delta.y() * facing.y() >= -4;
                 }
                 int touch = radius(e.kind) + 4 + (hound_active ? 8 : 0);
+                bool glob_active = e.kind == enemy_kind::glob && e.attack_tick >= enemy_art::glob::active_start &&
+                                   e.attack_tick < enemy_art::glob::active_end;
+                if(e.kind == enemy_kind::glob) touch = enemy_art::glob::splash_radius + 4;
+                bool can_hurt = e.kind == enemy_kind::imp ? hound_active : e.kind == enemy_kind::glob ? glob_active : true;
 
-                if((e.kind != enemy_kind::imp || hound_active) && dist2(e.pos, _pos) < touch * touch)
+                if(can_hurt && dist2(e.pos, _pos) < touch * touch)
                 {
                     int old_hp = _hp;
                     hurt_hero();
                     if(e.kind == enemy_kind::imp && _hp < old_hp) enemy_probe.hound_damage_tick = e.attack_tick;
+                    if(e.kind == enemy_kind::glob && _hp < old_hp) enemy_probe.glob_damage_tick = e.attack_tick;
                 }
 
                 if(e.flash > 0)
@@ -2064,20 +2310,21 @@ namespace
                 if(e.attack_tick >= 0)
                 {
                     int duration = e.kind == enemy_kind::imp ? enemy_art::hound::attack_duration :
-                                                              enemy_art::wisp::attack_duration;
+                                   e.kind == enemy_kind::glob ? enemy_art::glob::attack_duration : enemy_art::wisp::attack_duration;
                     if(++e.attack_tick >= duration)
                     {
                         e.attack_tick = -1;
                         e.timer = e.kind == enemy_kind::imp ? bn::max(18, 36 - heat() * 2) :
+                                e.kind == enemy_kind::glob ? bn::max(16, 30 - heat() * 2) :
                                 bn::max(45, 130 - heat() * 8) + _rng.get_int(40);
+                        if(e.kind == enemy_kind::glob) e.anim = 0;
                     }
                 }
             }
 
             for(auto it = _enemies.begin(); it != _enemies.end();)
             {
-                int death_duration = it->kind == enemy_kind::imp ? enemy_art::hound::death_duration :
-                                                                 enemy_art::wisp::death_duration;
+                int death_duration = enemy_death_duration(it->kind);
                 if(it->hp <= 0 && it->spawn == 0 &&
                         (it->kind == enemy_kind::warden || it->death_tick >= death_duration))
                 {
@@ -2158,7 +2405,7 @@ namespace
 
         void place_enemy(enemy& e)
         {
-            int lift = e.kind == enemy_kind::imp ? imp_lift : e.kind == enemy_kind::wraith ? wraith_lift : warden_lift;
+            int lift = e.kind == enemy_kind::warden ? warden_lift : e.kind == enemy_kind::wraith ? wraith_lift : imp_lift;
 
             e.sprite.set_position(project(e.pos, lift));
             e.sprite.set_z_order(depth_z(e.pos));
@@ -2172,6 +2419,14 @@ namespace
 
             switch(e.kind)
             {
+            case enemy_kind::glob:
+                item = &bn::sprite_items::ember_glob;
+                frame = e.death_tick >= 0 ? enemy_art::glob::death_start + combat_art::pose_at(e.death_tick, enemy_art::glob::death_ticks) :
+                        e.flash ? enemy_art::glob::flash_frame :
+                        e.attack_tick >= 0 ? enemy_art::glob::attack_start + combat_art::pose_at(e.attack_tick, enemy_art::glob::attack_ticks) :
+                        enemy_art::glob::move_start + combat_art::pose_at(e.anim % enemy_art::glob::move_duration, enemy_art::glob::move_ticks);
+                break;
+
             case enemy_kind::imp:
                 frame = e.death_tick >= 0 ? enemy_art::hound::death_start + combat_art::pose_at(e.death_tick, enemy_art::hound::death_ticks) :
                         e.flash ? enemy_art::hound::flash_frame :
@@ -2203,11 +2458,17 @@ namespace
                     else if(frame < 12) enemy_probe.hound_attack |= bit;
                     else enemy_probe.hound_death |= bit;
                 }
-                else
+                else if(e.kind == enemy_kind::wraith)
                 {
                     if(frame < 6) enemy_probe.wisp_move |= bit;
                     else if(frame < 12) enemy_probe.wisp_attack |= bit;
                     else enemy_probe.wisp_death |= bit;
+                }
+                else if(e.kind == enemy_kind::glob)
+                {
+                    if(frame < 6) enemy_probe.glob_move |= bit;
+                    else if(frame < 12) enemy_probe.glob_attack |= bit;
+                    else enemy_probe.glob_death |= bit;
                 }
             }
             e.sprite.set_horizontal_flip(e.kind == enemy_kind::warden ? project(_pos).x() < project(e.pos).x() : e.facing_left);

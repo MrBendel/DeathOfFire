@@ -18,6 +18,8 @@
     "art:angles": "python scripts/build_isometric_preview.py",
     "art:install": "python scripts/install_combat_art.py",
     "art:enemies": "python scripts/build_enemy_preview.py",
+    "art:throw": "python scripts/build_throw_art.py",
+    "test:throw": "node scripts/tests/test_throw_rom.mjs",
     "test:combat": "node scripts/tests/test_combat_rom.mjs",
     "test:enemies": "node scripts/tests/test_enemy_rom.mjs",
     "bundle": "node scripts/bundle.mjs",

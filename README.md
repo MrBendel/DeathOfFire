@@ -52,12 +52,13 @@ they become the new defaults in `include/dof_motor.h`.
 
 - The playable hero uses the original cyan-haired `hero_ash` sheet and the
   oversized `slash_grand` effect in `graphics/`. They are included in public
-  builds. A attacks; B cancels a swing into a dash. Attacks and ready poses
+  builds. A attacks; B cancels a swing into a dash. R throws a returning knife
+  (keyboard E or O in the web player). Attacks and ready poses
   use five drawn facings with west mirroring; run/dash/death directional art
   is still pending. See [`docs/art/DIRECTIONS.md`](docs/art/DIRECTIONS.md).
 - `npm run art:install` regenerates those runtime assets and clip data from
   the private original sources. `npm run test:combat` checks the built ROM.
-- The original Kiln Hound and Censer Wisp have movement, attack, and death
+- The original Kiln Hound, Censer Wisp, and bouncing Ember Glob have movement, attack, and death
   animations. `npm run art:enemies` regenerates their assets and previews;
   `npm run test:enemies` checks their live animation and attack events.
   See [`docs/art/ENEMIES.md`](docs/art/ENEMIES.md).

@@ -1,6 +1,9 @@
 # Original enemy set 1
 
-Two original enemies replace the old imp and wraith art/behaviour in the game.
+Three original enemies populate the game: Kiln Hound, Censer Wisp, and Ember Glob.
+The [Ember Glob](GLOB.md) adds a hopping approach, telegraphed leap-slam and
+cooling-puddle death. Every third melee slot now spawns a glob; the first wave
+contains one glob and one hound. Its `/enemies/glob` preview joins the two below.
 Each has **six movement, six attack, and six death drawings**, plus a derived
 hit-flash silhouette: 19 frames at 32×32, 4bpp, one shared 15-colour palette
 plus transparent index 0 per enemy. Each complete sheet is 9.5 KiB of raw tiles.

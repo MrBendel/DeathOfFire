@@ -17,11 +17,16 @@ const routes = new Map([
   ['/attack.gif', ['attack-art/attack.gif', 'image/gif']],
   ['/angles', ['isometric-angles/review.html', 'text/html; charset=utf-8']],
   ['/angles.gif', ['isometric-angles/angles.gif', 'image/gif']],
+  ['/throw', ['throw-art/index.html', 'text/html; charset=utf-8']],
+  ['/throw/poses', ['throw-art/review.html', 'text/html; charset=utf-8']],
+  ['/throw.gif', ['throw-art/throw.gif', 'image/gif']],
   ['/enemies', ['enemy-art/index.html', 'text/html; charset=utf-8']],
   ['/enemies/hound', ['enemy-art/hound/review.html', 'text/html; charset=utf-8']],
   ['/enemies/wisp', ['enemy-art/wisp/review.html', 'text/html; charset=utf-8']],
+  ['/enemies/glob', ['enemy-art/glob/review.html', 'text/html; charset=utf-8']],
   ['/enemies/hound.gif', ['enemy-art/hound/motion.gif', 'image/gif']],
   ['/enemies/wisp.gif', ['enemy-art/wisp/motion.gif', 'image/gif']],
+  ['/enemies/glob.gif', ['enemy-art/glob/motion.gif', 'image/gif']],
   ['/enemies/lineup.png', ['enemy-art/lineup.png', 'image/png']],
 ]);
 const server = http.createServer(async (req, res) => {

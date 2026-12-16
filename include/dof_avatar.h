@@ -24,7 +24,8 @@ namespace dof
 
         // flash: draw the hit-flash frame. blink: hide this frame (hurt flicker).
         void update(const hero_motor& motor, int max_charges, bool flash = false, bool blink = false,
-                    int attack_tick = -1, int attack_face_x = 1, int attack_face_y = 1);
+                    int attack_tick = -1, int attack_face_x = 1, int attack_face_y = 1,
+                    int throw_tick = -1, int throw_face_x = 0, int throw_face_y = -1);
 
         [[nodiscard]] int frame_index() const { return _shown_frame; }
 
