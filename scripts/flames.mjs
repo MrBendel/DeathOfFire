@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Plays the first room with a pile of boons and reports how the Flames fired,
 // from dof::flame_probe (src/dof_boons.cpp). Opens the boon screen with L
-// (cycles Cinder, Spark, Stoke).
+// (cycles Cinder, Spark, Stoke, Hearth).
 //   node scripts/flames.mjs [--picks N] [--frames N] [--wait N] [--seed N] [--shot FILE]
 // --seed picks left, middle or right on each boon screen.
 import { loadRom, parseInputScript, replayInput, readTyped, saveScreenshot } from '../harness/node.mjs';
@@ -22,7 +22,7 @@ const NAMES = [
   'Static Strike', 'Thunder Dash', 'Conductor', 'Overvolt', 'Firestorm',
 ];
 
-const s = [`${150 + wait}-${152 + wait}:UP`, `${170 + wait}-${172 + wait}:A`];
+const s = [`${210 + wait}-${212 + wait}:START`];  // depart from camp
 let f = 420 + wait;
 for (let i = 0; i < picks; i++) {
   const side = Math.floor(seed / 3 ** i) % 3;

@@ -1,0 +1,332 @@
+"""Collision outlines for the run's painted rooms, and the data the game reads.
+
+Each room is described by polygons traced over its 512x512 art (art pixels,
+origin top-left):
+  bounds  the playable area; outside it is wall
+  floors  walkable areas (a point is floor if it is in any of them...)
+  cuts    ...and in none of these: holes in the floor
+  solids  walls inside the bounds (pillars, raised blocks); never dashable
+Anything inside the bounds that is not floor and not solid is pit: you can
+dash over it but not stand on it.
+
+From these the script writes include/dof_room_shapes.h:
+  * edges, in world units, between floor, pit and wall. Each edge has the
+    open side on its left (its normal points into the open side). Ledges
+    (floor | pit) are solid while walking, open while dashing; walls are
+    always solid.
+  * a bucket grid over the edges, so a mover only tests nearby ones.
+  * a 128x128 tile grid (4 px a cell) of floor/pit/wall for point checks.
+
+Usage:
+  python scripts/room_shapes.py            write the header
+  python scripts/room_shapes.py --preview  also draw build/collide/shapes_*.png
+"""
+import math
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "include" / "dof_room_shapes.h"
+ART = ["arena", "arena_sandstone", "arena_sanctum"]
+
+WALL, FLOOR, PIT = 0, 1, 2
+GRID = 128           # tile grid cells a side
+CELL = 512 // GRID   # art pixels a cell
+BUCKET = 32          # world units a bucket side
+REACH = 16           # largest mover radius a bucket must cover
+PIECE = 6            # art pixels: edges are split this fine to classify them
+
+
+def mirror_x(poly, axis):
+    return [(axis * 2 - x, y) for x, y in reversed(poly)]
+
+
+# --------------------------------------------------------------------- rooms
+
+FOREST = {
+    # Mossy stone borders frame a wide clearing with chamfered corners.
+    "bounds": [(80, 18), (432, 18), (494, 80), (494, 432), (432, 494), (80, 494), (18, 432), (18, 80)],
+    "floors": None,
+    "cuts": [],
+    "solids": [],
+}
+
+# Twin Bridges: two sunlit terraces joined by two arched bridges over chasms.
+# Starting from Codex's traced 64-grid polygons (8 px units).
+SANDSTONE = {
+    "bounds": [(12, 12), (500, 12), (500, 500), (12, 500)],
+    "floors": [
+        [(x * 8, y * 8) for x, y in poly] for poly in (
+            # upper-left terrace
+            [(1, 1), (28, 1), (42, 8), (34, 14), (37, 16), (30, 20), (26, 17), (16, 23),
+             (20, 27), (14, 31), (10, 35), (4, 37), (1, 35)],
+            # upper-right bridge deck
+            [(33, 14), (55, 24), (50, 28), (29, 18)],
+            # lower-left bridge deck
+            [(10, 30), (16, 31), (36, 43), (30, 48), (8, 35)],
+            # lower-right terrace
+            [(53, 24), (62, 22), (62, 62), (38, 62), (34, 57), (22, 49), (28, 45), (34, 44),
+             (39, 43), (47, 36), (43, 33), (48, 28)],
+        )
+    ],
+    "cuts": [],
+    "solids": [],
+}
+
+# Sanctum Ring: an octagonal hall; four lava moats with low curbs around a
+# central altar. Everything paved is walkable; the moats (curbs included)
+# are pits.
+_WEST_MOAT = [(26, 188), (82, 160), (170, 208), (118, 236), (118, 292), (166, 312), (88, 350), (26, 322)]
+SANCTUM = {
+    "bounds": [(144, 30), (368, 30), (482, 144), (482, 368), (368, 482), (144, 482), (30, 368), (30, 144)],
+    "floors": None,
+    "cuts": [
+        [(196, 95), (324, 95), (396, 136), (318, 184), (200, 184), (124, 138)],      # north
+        [(124, 378), (200, 332), (318, 332), (396, 380), (324, 421), (196, 421)],    # south
+        _WEST_MOAT,
+        mirror_x(_WEST_MOAT, 260),                                                  # east
+    ],
+    "solids": [],
+}
+
+ROOMS = [FOREST, SANDSTONE, SANCTUM]
+
+
+# ------------------------------------------------------------------ geometry
+
+def inside(x, y, poly):
+    hit = False
+    j = len(poly) - 1
+    for i in range(len(poly)):
+        xi, yi = poly[i]
+        xj, yj = poly[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            hit = not hit
+        j = i
+    return hit
+
+
+def classify(room, x, y):
+    if not inside(x, y, room["bounds"]) or any(inside(x, y, p) for p in room["solids"]):
+        return WALL
+    floors = room["floors"] or [room["bounds"]]
+    if any(inside(x, y, p) for p in floors) and not any(inside(x, y, p) for p in room["cuts"]):
+        return FLOOR
+    return PIT
+
+
+def to_world(px, py):
+    # Art pixel -> world point. Inverse of project(): sx = wx - wy, sy = (wx + wy) / 2 + 8,
+    # with the art centred on screen (0, 0).
+    sx, sy = px - 256, py - 256
+    total = (sy - 8) * 2
+    return (total + sx) / 2, (total - sx) / 2
+
+
+def polygons(room):
+    yield room["bounds"]
+    yield from room["floors"] or []
+    yield from room["cuts"]
+    yield from room["solids"]
+
+
+def edges(room):
+    """Edges between regions, as (ax, ay, bx, by, kind) in art pixels, open side on the left."""
+    out = []
+    for poly in polygons(room):
+        for i in range(len(poly)):
+            (ax, ay), (bx, by) = poly[i], poly[(i + 1) % len(poly)]
+            length = math.hypot(bx - ax, by - ay)
+            steps = max(1, math.ceil(length / PIECE))
+            nx, ny = -(by - ay) / length, (bx - ax) / length   # left normal
+            for s in range(steps):
+                x0, y0 = ax + (bx - ax) * s / steps, ay + (by - ay) * s / steps
+                x1, y1 = ax + (bx - ax) * (s + 1) / steps, ay + (by - ay) * (s + 1) / steps
+                mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+                left = classify(room, mx + nx * 1.5, my + ny * 1.5)
+                right = classify(room, mx - nx * 1.5, my - ny * 1.5)
+                if left == right:
+                    continue
+                # Point the open side left: floor beats pit beats wall.
+                rank = {FLOOR: 2, PIT: 1, WALL: 0}
+                if rank[left] < rank[right]:
+                    x0, y0, x1, y1 = x1, y1, x0, y0
+                    left, right = right, left
+                kind = "ledge" if (left, right) == (FLOOR, PIT) else "wall"
+                out.append((x0, y0, x1, y1, kind))
+    return merge(out)
+
+
+def merge(pieces):
+    """Joins collinear neighbouring pieces of the same kind back into longer edges."""
+    merged = []
+    for piece in pieces:
+        if merged:
+            ax, ay, bx, by, kind = merged[-1]
+            cx, cy, dx, dy, k2 = piece
+            cross = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx)
+            if k2 == kind and abs(cross) < 1e-3:
+                if abs(bx - cx) < 1e-6 and abs(by - cy) < 1e-6:     # continues forwards
+                    merged[-1] = (ax, ay, dx, dy, kind)
+                    continue
+                if abs(dx - ax) < 1e-6 and abs(dy - ay) < 1e-6:     # continues backwards
+                    merged[-1] = (cx, cy, bx, by, kind)
+                    continue
+        merged.append(piece)
+    return merged
+
+
+def tile_grid(room):
+    return [classify(room, (gx + 0.5) * CELL, (gy + 0.5) * CELL) for gy in range(GRID) for gx in range(GRID)]
+
+
+# -------------------------------------------------------------------- output
+
+def world_edges(room):
+    result = []
+    for ax, ay, bx, by, kind in edges(room):
+        wa, wb = to_world(ax, ay), to_world(bx, by)
+        result.append((wa, wb, kind))
+    return result
+
+
+def buckets(world):
+    xs = [p[0] for e in world for p in e[:2]]
+    ys = [p[1] for e in world for p in e[:2]]
+    x0 = math.floor((min(xs) - REACH) / BUCKET) * BUCKET
+    y0 = math.floor((min(ys) - REACH) / BUCKET) * BUCKET
+    cols = math.ceil((max(xs) + REACH - x0) / BUCKET)
+    rows = math.ceil((max(ys) + REACH - y0) / BUCKET)
+    cells = [[] for _ in range(cols * rows)]
+    for index, ((ax, ay), (bx, by), _) in enumerate(world):
+        lo_x, hi_x = min(ax, bx) - REACH, max(ax, bx) + REACH
+        lo_y, hi_y = min(ay, by) - REACH, max(ay, by) + REACH
+        for row in range(max(0, int((lo_y - y0) // BUCKET)), min(rows, int((hi_y - y0) // BUCKET) + 1)):
+            for col in range(max(0, int((lo_x - x0) // BUCKET)), min(cols, int((hi_x - x0) // BUCKET) + 1)):
+                # Keep only edges that really pass near this bucket.
+                cx, cy = x0 + (col + 0.5) * BUCKET, y0 + (row + 0.5) * BUCKET
+                if segment_distance(cx, cy, ax, ay, bx, by) <= BUCKET * 0.7072 + REACH:
+                    cells[row * cols + col].append(index)
+    return x0, y0, cols, rows, cells
+
+
+def segment_distance(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    length2 = dx * dx + dy * dy or 1
+    t = max(0, min(1, ((px - ax) * dx + (py - ay) * dy) / length2))
+    return math.hypot(px - ax - dx * t, py - ay - dy * t)
+
+
+def fixed(v):
+    return int(round(v * 4096))
+
+
+def write_header():
+    lines = [
+        "#ifndef DOF_ROOM_SHAPES_H",
+        "#define DOF_ROOM_SHAPES_H",
+        "",
+        "// Generated by scripts/room_shapes.py from outlines traced over the room art.",
+        "// Do not edit by hand.",
+        "",
+        "#include <cstdint>",
+        "",
+        "namespace dof::room_shapes",
+        "{",
+        "    // An edge between floor, pit and wall, in world units (20.12 fixed point).",
+        "    // The open side is on the left: (nx, ny) points into it. (ux, uy) is the",
+        "    // unit direction from a to b and length its length.",
+        "    struct edge",
+        "    {",
+        "        int32_t ax, ay, ux, uy, nx, ny, length;",
+        "        bool ledge;     // floor | pit: solid while walking, open while dashing",
+        "    };",
+        "",
+        "    struct room",
+        "    {",
+        "        const edge* edges;",
+        "        int edge_count;",
+        "        int bucket_x, bucket_y, bucket_cols, bucket_rows;   // world units, buckets",
+        "        const uint16_t* bucket_start;   // bucket_cols * bucket_rows + 1 offsets",
+        "        const uint16_t* bucket_edges;",
+        "        const uint8_t* tiles;           // 128 x 128 cells of 4 art pixels: 0 wall, 1 floor, 2 pit",
+        "    };",
+        "",
+        f"    constexpr int grid = {GRID};",
+        f"    constexpr int cell_px = {CELL};",
+        f"    constexpr int bucket_size = {BUCKET};",
+        f"    constexpr int max_radius = {REACH};",
+        "",
+    ]
+    names = []
+    for index, room in enumerate(ROOMS):
+        world = world_edges(room)
+        x0, y0, cols, rows, cells = buckets(world)
+        name = ART[index]
+        names.append(name)
+        lines.append(f"    inline constexpr edge {name}_edges[] = {{")
+        for (ax, ay), (bx, by), kind in world:
+            length = math.hypot(bx - ax, by - ay)
+            ux, uy = (bx - ax) / length, (by - ay) / length
+            values = [fixed(ax), fixed(ay), fixed(ux), fixed(uy), fixed(-uy), fixed(ux), fixed(length)]
+            lines.append("        { " + ", ".join(map(str, values)) + f", {'true' if kind == 'ledge' else 'false'} }},")
+        lines.append("    };")
+        starts, flat = [0], []
+        for cell in cells:
+            flat.extend(cell)
+            starts.append(len(flat))
+        lines.append(f"    inline constexpr uint16_t {name}_bucket_start[] = {{ {', '.join(map(str, starts))} }};")
+        lines.append(f"    inline constexpr uint16_t {name}_bucket_edges[] = {{ {', '.join(map(str, flat or [0]))} }};")
+        tiles = tile_grid(room)
+        lines.append(f"    inline constexpr uint8_t {name}_tiles[] = {{")
+        for row in range(GRID):
+            lines.append("        " + ",".join(str(v) for v in tiles[row * GRID:(row + 1) * GRID]) + ",")
+        lines.append("    };")
+        lines.append("")
+        room["_buckets"] = (x0, y0, cols, rows)
+        print(f"{name}: {len(world)} edges, {cols}x{rows} buckets, "
+              f"{max(len(c) for c in cells)} edges in the fullest bucket")
+
+    lines.append("    inline constexpr room rooms[] = {")
+    for index, name in enumerate(names):
+        x0, y0, cols, rows = ROOMS[index]["_buckets"]
+        lines.append(f"        {{ {name}_edges, int(sizeof({name}_edges) / sizeof(edge)), {x0}, {y0}, {cols}, {rows},")
+        lines.append(f"          {name}_bucket_start, {name}_bucket_edges, {name}_tiles }},")
+    lines += ["    };", "}", "", "#endif", ""]
+    OUT.write_text("\n".join(lines), newline="\n")
+    print("wrote", OUT)
+
+
+COLORS = {WALL: (40, 110, 245, 90), FLOOR: (40, 220, 90, 30), PIT: (240, 40, 40, 90)}
+
+
+def draw_grid(index, size):
+    """The tile grid and edges as an overlay (ledges orange, walls cyan)."""
+    room = ROOMS[index]
+    overlay = Image.new("RGBA", size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    tiles = tile_grid(room)
+    for gy in range(GRID):
+        for gx in range(GRID):
+            draw.rectangle([gx * CELL, gy * CELL, gx * CELL + CELL - 1, gy * CELL + CELL - 1],
+                           fill=COLORS[tiles[gy * GRID + gx]])
+    for ax, ay, bx, by, kind in edges(room):
+        draw.line([(ax, ay), (bx, by)], fill=(255, 150, 0, 255) if kind == "ledge" else (0, 255, 255, 255))
+    return overlay
+
+
+def preview():
+    out = ROOT / "build" / "collide"
+    out.mkdir(parents=True, exist_ok=True)
+    for index, name in enumerate(ART):
+        art = Image.open(ROOT / "graphics" / f"{name}.bmp").convert("RGBA")
+        Image.alpha_composite(art, draw_grid(index, art.size)).convert("RGB").save(out / f"shapes_{name}.png")
+    print("wrote previews to", out)
+
+
+if __name__ == "__main__":
+    write_header()
+    if "--preview" in sys.argv:
+        preview()
