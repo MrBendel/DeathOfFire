@@ -258,7 +258,7 @@ namespace dof
 
         // Biome-specific architectural anchor pools (32x32 grid, 16px per cell):
         // - Forest Glade: organic grove framing the clearing + 2-3 mid-ground cover trees
-        //   offset from the central crossroad (like BoF IV forest clearings).
+        //   offset from the central crossroad.
         // - Twin Bridges: pillars framing the two sunlit terraces & corners, keeping BOTH
         //   carved sun medallions (upper-left ~7..10,5..8 and lower-right ~22..25,24..27)
         //   and BOTH arched bridges completely clear!

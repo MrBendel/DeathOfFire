@@ -69,7 +69,7 @@ they become the new defaults in `include/dof_motor.h`.
   stand-in with the same name (`scripts/merge_art.py` runs on every build).
 - `scripts/convert_sheet.py`: turn a hand-drawn PNG sheet into a GBA sprite.
 - [`docs/ART_SPEC.md`](docs/ART_SPEC.md): every sprite's size, frame order and colour budget.
-- [`docs/art/PIPELINE.md`](docs/art/PIPELINE.md): BoF IV animation/palette study,
+- [`docs/art/PIPELINE.md`](docs/art/PIPELINE.md): animation timing notes,
   original hero pose plan, and high-resolution-to-GBA candidate workflow.
 
 ## Layout

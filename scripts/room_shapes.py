@@ -118,7 +118,7 @@ FOREST_SHRINE = {
     "solids": [],
 }
 
-# Riverbank Crossing: sunlit BoF IV riverbanks split by a deep teal river &
+# Riverbank Crossing: sunlit riverbanks split by a deep teal river &
 # foaming rapids (dashable pit!) crossed by two weathered timber plank bridges.
 FOREST_RIVER = {
     "bounds": [(56, 36), (434, 36), (484, 96), (484, 424), (420, 484), (90, 484), (28, 418), (28, 96)],
