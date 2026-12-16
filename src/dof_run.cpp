@@ -52,6 +52,7 @@
 #include "bn_sprite_items_vfx_knife.h"
 #include "bn_sprite_items_vfx_flame.h"
 #include "bn_sprite_items_boons.h"
+#include "bn_sprite_items_flame_icons.h"
 #include "bn_sound_items.h"
 
 #include "dof_font.h"
@@ -60,6 +61,7 @@
 #include "dof_motor.h"
 #include "dof_avatar.h"
 #include "dof_fx.h"
+#include "dof_boons.h"
 #include "dof_room_gen.h"
 #include "dof_combat_probe.h"
 #include "dof_enemy_art.h"
@@ -118,6 +120,7 @@ namespace
         int death_tick = -1;
         bn::fixed attack_angle = 0;
         bool facing_left = false;
+        enemy_status status {};   // Burn and Charge (dof_boons.h)
     };
 
     struct projectile
@@ -154,28 +157,15 @@ namespace
         uint8_t timer = 0;
     };
 
-    enum class door_reward : uint8_t
-    {
-        boon = 0,
-        embers = 1,
-        heal = 2,
-    };
-
     struct exit_door
     {
         bn::sprite_ptr sprite;
         bn::optional<bn::sprite_ptr> icon;
         bn::optional<bn::sprite_ptr> arrow;
         bn::fixed_point pos;
-        door_reward reward = door_reward::boon;
+        reward_kind reward = reward_kind::cinder;
         int next_biome = 0;
         bool open = false;
-    };
-
-    struct boon
-    {
-        const char* name;
-        const char* description;
     };
 
     struct lightning_bolt
@@ -202,20 +192,6 @@ namespace
         int life = 120;
         int tick_cd = 0;
     };
-
-    constexpr boon boons[] = {
-        { "Kindled Blade", "+1 slash damage" },
-        { "Quickstep", "Move faster" },
-        { "Hearthstone", "+1 max health, heal 1" },
-        { "Tailwind", "Dash recovers faster" },
-        { "Wide Arc", "Bigger slash" },
-        { "Second Wind", "Heal to full" },
-        { "Stormcall", "Hits & dashes call lightning" },
-        { "Phantom Knives", "Orbiting blades seek foes" },
-        { "Ember Wake", "Dashes leave burning flames" },
-    };
-
-    constexpr int boons_count = 9;
 
     bn::fixed dist2(const bn::fixed_point& a, const bn::fixed_point& b)
     {
@@ -273,6 +249,7 @@ namespace
             _text(dof::sprite_font)
         {
             enemy_probe = enemy_probe_t();
+            flame_probe = flame_probe_t();
             for(int i = 0; i < save.runs * 3 + save.heat; ++i)
             {
                 _rng.update();
@@ -344,6 +321,9 @@ namespace
         int _knife_launch_cd = 0;
         int _flame_lvl = 0;
         int _flame_drop_cd = 0;
+        boon_book _book;          // this run's boons and their levels
+        int _dash_serial = 0;     // counts dashes, so Thunder Dash charges a foe once a dash
+        int _debug_reward = 0;    // L cycles boon screens for testing
         bn::vector<bn::sprite_ptr, 12> _hearts;
         bn::vector<bn::sprite_ptr, 8> _ember_hud;
         bn::vector<bn::sprite_ptr, 12> _boss_bar;
@@ -405,11 +385,9 @@ namespace
             int b = biome_idx % 3;
             const bn::sprite_item& door_item = door_item_for_biome(b);
 
-            // Hades 2-door choice: Left = Boon power-up, Right = Fountain Heal (when hurt) or Ember Trove
-            door_reward rewards[2] = {
-                door_reward::boon,
-                (_hp < _max_hp) ? door_reward::heal : door_reward::embers,
-            };
+            // Two doors, each showing its reward: picking a door steers the build.
+            reward_kind rewards[2];
+            _book.roll_doors(_rng, _hp < _max_hp, rewards);
             int next_biomes[2] = { (b + 1) % 3, (b + 2) % 3 };
 
             for(int i = 0; i < 2; ++i)
@@ -438,11 +416,16 @@ namespace
                 _fx.spawn(fx_kind::burst, d.pos, false, 3);
 
                 bn::fixed_point icon_pos = project(d.pos, 46);
-                if(d.reward == door_reward::boon)
+                if(d.reward == reward_kind::cinder || d.reward == reward_kind::spark || d.reward == reward_kind::stoke)
+                {
+                    int frame = d.reward == reward_kind::cinder ? 0 : d.reward == reward_kind::spark ? 1 : 3;
+                    d.icon = bn::sprite_items::flame_icons.create_sprite(icon_pos, frame);
+                }
+                else if(d.reward == reward_kind::hearth)
                 {
                     d.icon = bn::sprite_items::boons.create_sprite(icon_pos, 0);
                 }
-                else if(d.reward == door_reward::heal)
+                else if(d.reward == reward_kind::heal)
                 {
                     d.icon = bn::sprite_items::heart.create_sprite(icon_pos, 0);
                 }
@@ -699,7 +682,8 @@ namespace
             {
                 if(bn::keypad::l_pressed())
                 {
-                    choose_boon();
+                    constexpr reward_kind cycle[] = { reward_kind::cinder, reward_kind::spark, reward_kind::stoke };
+                    choose_boon(cycle[_debug_reward++ % 3]);
                 }
 
                 if(bn::keypad::select_pressed())
@@ -756,6 +740,7 @@ namespace
                 update_props();
                 update_destructibles();
                 update_powerups();
+                update_flames();
                 update_camera();
 
                 if(_hp <= 0)
@@ -827,8 +812,7 @@ namespace
                         {
                             const exit_door& d = _doors[near_idx];
                             bn::string<32> prompt = "A: ";
-                            prompt += (d.reward == door_reward::boon ? "Boon" :
-                                       d.reward == door_reward::heal ? "Heal" : "Embers");
+                            prompt += reward_name(d.reward);
                             prompt += " - ";
                             prompt += next_is_boss ? bn::string_view("Warden") : procedural_room::biome_short_name(d.next_biome);
                             show_banner(prompt);
@@ -851,11 +835,11 @@ namespace
                             ed.arrow.reset();
                         }
 
-                        if(d.reward == door_reward::boon)
+                        if(d.reward != reward_kind::heal && d.reward != reward_kind::embers)
                         {
-                            choose_boon();
+                            choose_boon(d.reward);
                         }
-                        else if(d.reward == door_reward::heal)
+                        else if(d.reward == reward_kind::heal)
                         {
                             _hp = bn::min(_hp + 1, _max_hp);
                             _run_embers += 3;
@@ -1019,43 +1003,51 @@ namespace
 
         // ---------------------------------------------------------------- boons
 
-        void choose_boon()
+        bn::sprite_ptr boon_icon(boon_id id, int x, int y)
         {
-            int options[3];
-            // Always guarantee at least 1 signature active power-up (Stormcall / Phantom Knives / Ember Wake)
-            options[0] = 6 + _rng.get_int(3);
-            int count = 1;
-
-            while(count < 3)
+            if(int(id) <= int(boon_id::ember_wake))
             {
-                int pick = _rng.get_int(boons_count);
-                bool dup = false;
+                return bn::sprite_items::boons.create_sprite(x, y, int(id));
+            }
 
-                for(int i = 0; i < count; ++i)
+            flame source = boon_info(id).source;
+            int frame = source == flame::cinder ? 0 : source == flame::spark ? 1 : 2;
+            return bn::sprite_items::flame_icons.create_sprite(x, y, frame);
+        }
+
+        // Up to 3 choices from a reward door. Stoke levels up a boon already held.
+        void choose_boon(reward_kind kind)
+        {
+            boon_offer options[3];
+            bool stoke = kind == reward_kind::stoke;
+            int count = stoke ? _book.roll_stoke(_rng, options) : _book.roll_offers(_rng, kind, heat(), options);
+
+            if(count == 0)
+            {
+                if(stoke)
                 {
-                    dup |= options[i] == pick;
+                    choose_boon(reward_kind::hearth);
                 }
 
-                if(! dup)
-                {
-                    options[count++] = pick;
-                }
+                return;
             }
 
             dim_bg(0.5);
             bn::vector<bn::sprite_ptr, 3> icons;
+            int left = -(count - 1) * 28;
 
-            for(int i = 0; i < 3; ++i)
+            for(int i = 0; i < count; ++i)
             {
-                icons.push_back(bn::sprite_items::boons.create_sprite(-56 + i * 56, -12, options[i]));
+                icons.push_back(boon_icon(options[i].id, left + i * 56, -12));
                 icons.back().set_z_order(-1000);
             }
 
-            bn::vector<bn::sprite_ptr, 32> labels;
+            bn::vector<bn::sprite_ptr, 48> labels;
             bn::vector<bn::sprite_ptr, 8> title;
             _text.set_center_alignment();
-            _text.generate(0, -48, "Choose a boon", title);
-            int selected = 1;
+            _text.generate(0, -48, stoke ? "Stoke a boon" : kind == reward_kind::cinder ? "Cinder boon" :
+                                   kind == reward_kind::spark ? "Spark boon" : "Hearth boon", title);
+            int selected = count / 2;
             bool dirty = true;
 
             for(int frame = 0;; ++frame)
@@ -1064,11 +1056,45 @@ namespace
                 {
                     dirty = false;
                     labels.clear();
-                    _text.generate(0, 14, boons[options[selected]].name, labels);
-                    _text.generate(0, 32, boons[options[selected]].description, labels);
+                    const boon_offer& offer = options[selected];
+                    const boon_def& def = boon_info(offer.id);
+                    int held = _book.level(offer.id);
+                    bn::string<40> line = def.name;
+
+                    if(def.max_level > 1)
+                    {
+                        int to = bn::min(held + offer.levels, int(def.max_level));
+                        line += " Lv ";
+                        if(held)
+                        {
+                            line += bn::to_string<4>(held);
+                            line += " to ";
+                        }
+                        line += bn::to_string<4>(to);
+                    }
+
+                    _text.generate(0, 14, line, labels);
+                    _text.generate(0, 30, def.description, labels);
+                    bn::string<40> info = flame_name(def.source);
+
+                    if(! stoke && def.max_level > 1)
+                    {
+                        info += " - ";
+                        info += rarity_name(offer.grade);
+                    }
+
+                    boon_id holder = def.slot == boon_slot::passive ? boon_id::count : _book.slot_holder(def.slot);
+
+                    if(holder != boon_id::count && holder != offer.id)
+                    {
+                        info = "Replaces ";
+                        info += boon_info(holder).name;
+                    }
+
+                    _text.generate(0, 46, info, labels);
                 }
 
-                for(int i = 0; i < 3; ++i)
+                for(int i = 0; i < count; ++i)
                 {
                     int lift = i == selected ? ((frame / 8) % 2) * 2 + 2 : 0;
                     icons[i].set_y(-12 - lift);
@@ -1076,17 +1102,17 @@ namespace
 
                 if(bn::keypad::left_pressed())
                 {
-                    selected = (selected + 2) % 3;
+                    selected = (selected + count - 1) % count;
                     dirty = true;
                 }
                 else if(bn::keypad::right_pressed())
                 {
-                    selected = (selected + 1) % 3;
+                    selected = (selected + 1) % count;
                     dirty = true;
                 }
                 else if(frame > 15 && bn::keypad::a_pressed())
                 {
-                    apply_boon(options[selected]);
+                    take_boon(options[selected]);
                     bn::sound_items::sfx_ember.play(0.8);
                     break;
                 }
@@ -1096,6 +1122,23 @@ namespace
 
             dim_bg(0);
             refresh_hud();
+        }
+
+        void take_boon(const boon_offer& offer)
+        {
+            int gained = 0;
+            _book.take(offer.id, offer.levels, gained);
+
+            for(int i = 0; i < gained; ++i)
+            {
+                apply_boon(int(offer.id));
+            }
+
+            // Slot boons can push each other out, so levels come from the book.
+            _lightning_lvl = _book.level(boon_id::stormcall);
+            _knife_lvl = _book.level(boon_id::phantom_knives);
+            _flame_lvl = _book.level(boon_id::ember_wake);
+            sync_knives();
         }
 
         void apply_boon(int index)
@@ -1131,18 +1174,211 @@ namespace
                 _hp = _max_hp;
                 break;
 
-            case 6:
-                ++_lightning_lvl;
-                break;
-
-            case 7:
-                ++_knife_lvl;
-                sync_knives();
-                break;
-
             default:
-                ++_flame_lvl;
-                break;
+                break;  // Flame boons read their levels from _book
+            }
+        }
+
+        // --------------------------------------------------------------- flames
+
+        void add_burn(enemy& e, int stacks)
+        {
+            if(stacks <= 0 || e.hp <= 0)
+            {
+                return;
+            }
+
+            if(! e.status.burn)
+            {
+                e.status.burn_timer = first_burn_tick;  // catches fast, then burns steadily
+            }
+
+            e.status.burn = uint8_t(bn::min(e.status.burn + stacks, max_burn));
+        }
+
+        void add_charge(enemy& e, int stacks)
+        {
+            if(stacks <= 0 || e.hp <= 0 || e.status.overload_cool)
+            {
+                return;
+            }
+
+            e.status.charge = uint8_t(bn::min(e.status.charge + stacks, overload_charge));
+        }
+
+        void flame_damage(enemy& e, int amount, int flash)
+        {
+            e.hp -= amount;
+            e.flash = bn::max(e.flash, flash);
+        }
+
+        void on_strike_hit(enemy& e)
+        {
+            add_burn(e, _book.strike_burn());
+            add_charge(e, _book.strike_charge());
+        }
+
+        void bolt_at(const bn::fixed_point& pos)
+        {
+            if(_bolts.full())
+            {
+                return;
+            }
+
+            bn::sprite_ptr spr = bn::sprite_items::vfx_lightning.create_sprite(project(pos, 28), 0);
+            spr.set_camera(_camera);
+            spr.set_z_order(depth_z(pos) - 5);
+            _bolts.push_back(lightning_bolt{ bn::move(spr), pos, 12 });
+        }
+
+        // A fully Charged foe overloads: lightning strikes it and leaps to its
+        // nearest neighbours, charging them in turn (chain reactions in crowds).
+        void overload(enemy& source)
+        {
+            source.status.charge = 0;
+            source.status.overload_cool = 20;
+            ++flame_probe.overloads;
+            int damage = _book.overload_damage();
+            int firestorm = _book.level(boon_id::firestorm);
+            bolt_at(source.pos);
+            flame_damage(source, damage, 8);
+            add_burn(source, firestorm);
+            const enemy* struck[5] = { &source };
+            int struck_count = 1;
+
+            for(int jump = 0; jump < _book.overload_jumps() && struck_count < 5; ++jump)
+            {
+                enemy* best = nullptr;
+                bn::fixed best_d2 = 72 * 72;
+
+                for(enemy& e : _enemies)
+                {
+                    bool seen = false;
+
+                    for(int i = 0; i < struck_count; ++i)
+                    {
+                        seen |= struck[i] == &e;
+                    }
+
+                    bn::fixed d2 = dist2(source.pos, e.pos);
+
+                    if(! seen && e.spawn == 0 && e.hp > 0 && d2 < best_d2)
+                    {
+                        best_d2 = d2;
+                        best = &e;
+                    }
+                }
+
+                if(! best)
+                {
+                    break;
+                }
+
+                struck[struck_count++] = best;
+                ++flame_probe.jumps;
+                bolt_at(best->pos);
+                flame_damage(*best, damage, 8);
+                add_burn(*best, firestorm);
+                add_charge(*best, 1);
+            }
+
+            _shake = bn::max(_shake, 4);
+            bn::sound_items::sfx_boom.play(0.4, 2.0, 0);
+        }
+
+        // Burn ticks, Charge overloads, Thunder Dash and Flashpoint, once a frame.
+        void update_flames()
+        {
+            if(_motor.dash_started())
+            {
+                _dash_serial = _dash_serial % 255 + 1;
+            }
+
+            int dash_charge = _motor.dashing() ? _book.dash_charge() : 0;
+            flame_probe.dash_frames += _motor.dashing();
+            bool firestorm = _book.has(boon_id::firestorm);
+            int overloads = 0;
+
+            for(enemy& e : _enemies)
+            {
+                enemy_status& s = e.status;
+
+                if(e.spawn > 0)
+                {
+                    continue;
+                }
+
+                if(e.hp <= 0)
+                {
+                    if(! s.dead)
+                    {
+                        s.dead = true;
+
+                        // A Charged foe discharges as it dies: Spark kills chain.
+                        if(s.charge)
+                        {
+                            overload(e);
+                        }
+
+                        int spread = s.burn ? _book.flashpoint_burn(s.burn) : 0;
+
+                        if(spread)
+                        {
+                            int reach = 40 + _book.level(boon_id::flashpoint) * 8;
+                            ++flame_probe.flashpoints;
+                            _fx.spawn(fx_kind::burst, e.pos, false, 2);
+                            bn::sound_items::sfx_boom.play(0.35, 1.4, 0);
+
+                            for(enemy& other : _enemies)
+                            {
+                                if(&other != &e && other.spawn == 0 && dist2(other.pos, e.pos) < reach * reach)
+                                {
+                                    add_burn(other, spread);
+                                }
+                            }
+                        }
+                    }
+
+                    continue;
+                }
+
+                if(s.overload_cool)
+                {
+                    --s.overload_cool;
+                }
+
+                if(dash_charge && s.dash_mark != _dash_serial)
+                {
+                    int touch = radius(e.kind) + 18;
+
+                    if(dist2(e.pos, _pos) < touch * touch)
+                    {
+                        s.dash_mark = uint8_t(_dash_serial);
+                        add_charge(e, dash_charge);
+                        ++flame_probe.dash_charges;
+                        _fx.spawn(fx_kind::sparks, e.pos, false, 2);
+                    }
+                }
+
+                if(s.burn && --s.burn_timer == 0)
+                {
+                    flame_damage(e, _book.burn_damage(s.burn), 4);
+                    --s.burn;
+                    ++flame_probe.burn_ticks;
+                    s.burn_timer = uint8_t(_book.burn_period());
+                    _fx.spawn(fx_kind::sparks, e.pos, false, 3);
+
+                    if(firestorm)
+                    {
+                        add_charge(e, 1);
+                    }
+                }
+
+                if(s.charge >= overload_charge && e.hp > 0 && overloads < 2)
+                {
+                    ++overloads;
+                    overload(e);
+                }
             }
         }
 
@@ -1168,6 +1404,7 @@ namespace
             }
             target.hp -= (1 + _lightning_lvl);
             target.flash = 8;
+            add_burn(target, _book.level(boon_id::firestorm));
             bn::sprite_ptr spr = bn::sprite_items::vfx_lightning.create_sprite(project(target.pos, 28), 0);
             spr.set_camera(_camera);
             spr.set_z_order(depth_z(target.pos) - 5);
@@ -1388,7 +1625,8 @@ namespace
                         }
                         if(dist2(it->pos, e.pos) < 16 * 16)
                         {
-                            e.hp -= _flame_lvl;
+                            e.hp -= 1;
+                            add_burn(e, _flame_lvl + 1);
                             e.flash = 5;
                             it->tick_cd = 18;
                             bn::sound_items::sfx_hit.play(0.35, 1.2, 0);
@@ -1589,6 +1827,7 @@ namespace
 
                     bn::sound_items::sfx_hit.play(0.7);
                     _shake = bn::max(_shake, 3);
+                    on_strike_hit(e);
                     trigger_stormcall(e.pos, nullptr);
                 }
             }

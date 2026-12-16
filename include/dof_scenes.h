@@ -22,7 +22,7 @@ namespace dof
     };
 
     // Rooms in one descent: the last one is the Warden's.
-    constexpr int rooms_per_run = 5;
+    constexpr int rooms_per_run = 8;
 
     scene title_scene(save_data& save);
     scene hearth_scene(save_data& save);
