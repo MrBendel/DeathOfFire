@@ -15,6 +15,8 @@ class ThrowArtTests(unittest.TestCase):
             poses = [throw.crop((0, i * 32, 32, (i + 1) * 32)).tobytes() for i in range(30)]
             self.assertEqual(len(set(poses)), 30)
             self.assertTrue(all(any(pose) for pose in poses))
+            with Image.open(ROOT / 'graphics/thief_knife.bmp') as knife:
+                self.assertEqual(knife.getpalette()[:48], hero.getpalette()[:48], 'Manual knife shares the hero palette bank')
         self.assertEqual([clip['facing'] for clip in spec['clips']], ['S', 'SE', 'E', 'NE', 'N'])
         self.assertTrue(all(clip['ticks_60hz'] == [4, 4, 3, 5, 4, 6] for clip in spec['clips']))
 

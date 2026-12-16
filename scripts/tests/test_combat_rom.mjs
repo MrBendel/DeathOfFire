@@ -36,7 +36,7 @@ for(const [name,dx,dy] of [['e',1,0],['se',1,1],['s',0,1],['sw',-1,1],['w',-1,0]
  }
  assert.deepEqual(seen.map(p=>p.tick),Array.from({length:20},(_,i)=>i),`${name}: full attack plays`);
  assert.deepEqual(seen.filter(p=>p.slash_frame===2).map(p=>p.tick),[7,8,9],'Bright peak holds');
- assert.ok(seen.filter(p=>p.tick>=5).every(p=>p.parts===4&&p.scale_x100===165),'Four correctly scaled quarters');
+ assert.ok(seen.filter(p=>p.tick>=5).every(p=>p.parts===4&&p.scale_x100===80),'Starting slash uses four compact quarters at Small scale');
  results.push({direction:name,frames:seen.length,hits:seen.at(-1).hits});
 }
 boot();for(let i=0;i<10;i++)step(BTN.UP);step(BTN.A);

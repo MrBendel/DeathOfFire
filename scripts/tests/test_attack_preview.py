@@ -32,7 +32,9 @@ class AttackPreviewTests(unittest.TestCase):
         empty=Image.new('RGBA',(32,32))
         effect=Image.new('RGBA',(64,64*8))
         for frame in range(8):
-            effect.putpixel((12,frame*64+32),(240,248,232,255))
+            for x in range(11,14):
+                for y in range(31,34):
+                    effect.putpixel((x,frame*64+y),(240,248,232,255))
         hero={'frame_size':[32,32],'anchor':[16,29],
               'clips':{'attack_se':{'start':0,'count':1,'ticks_60hz':[18]},
                        'idle_se':{'start':0,'count':1,'ticks_60hz':[24]}}}

@@ -2,7 +2,7 @@
 // Plays the run headless with random running, dashing and attacking, and
 // fails if the game stops on an error screen (a Butano assert).
 //   node scripts/stress.mjs [--frames 6000] [--seed 7] [rom.gba]
-import { loadRom } from '../harness/node.mjs';
+import { loadRom, saveScreenshot } from '../harness/node.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? +args.splice(i, 2)[1] : def; };
@@ -35,6 +35,7 @@ for (let f = 0; f < frames; f++) {
   if (f > 400 && f % 30 === 0) {
     blackFor = isErrorScreen() ? blackFor + 1 : 0;
     if (blackFor >= 4) {   // two seconds of it: not a fade
+      saveScreenshot(emu, `build/stress-error-${seed0}.png`, 3);
       console.log(`error screen at frame ${f} (seed ${seed0})`);
       process.exit(1);
     }

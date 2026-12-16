@@ -96,7 +96,16 @@ def main():
               f'    constexpr int attack_duration = {sum(clips["attack_se"]["ticks_60hz"])+timing["hero_hold_ticks"]};',
               f'    constexpr int active_start = {timing["impact_start_tick"]};',
               f'    constexpr int active_end = {timing["impact_end_tick"]};',
-              f'    constexpr int grand_scale_x100 = {round(timing["effect_scale"]*100)};',
+              f'    constexpr int grand_scale_x100 = {swipe_spec["progression"]["scales_x100"][-1]};',
+              f'    constexpr int slash_tier_scales[] = {array(swipe_spec["progression"]["scales_x100"])};',
+              '    constexpr int slash_scale_x100(int level)',
+              '    {',
+              '        return slash_tier_scales[level < 0 ? 0 : level > 2 ? 2 : level];',
+              '    }',
+              '    constexpr const char* slash_tier_name(int level)',
+              '    {',
+              '        return level <= 0 ? "Small" : level == 1 ? "Medium" : "Large";',
+              '    }',
               f'    constexpr int reach = {timing["range_pixels"]};',
               '    constexpr int half_width = 32;',
               '    template<unsigned N> constexpr int pose_at(int tick, const int (&durations)[N])',
@@ -128,6 +137,10 @@ def main():
               '    static_assert(! contains(-12, 0, 5, 79, 53));',
               '    static_assert(! contains(0, 65, 5, 79, 53));',
               '    static_assert(contains(95, 0, 5, 99, 66));',
+              '    static_assert(slash_scale_x100(0) == 80 && slash_scale_x100(1) == 120);',
+              '    static_assert(slash_scale_x100(2) == 165 && slash_scale_x100(99) == 165);',
+              '    static_assert(! contains(60, 0, 5, 38, 26) && contains(60, 0, 5, 58, 38));',
+              '    static_assert(! contains(82, 0, 5, 58, 38) && contains(82, 0, 5, 79, 53));',
               '}','#endif','']
     (ROOT/'include/dof_combat_art.h').write_text('\n'.join(lines))
     print(f'Installed hero_ash ({final.height//32} frames, five attack facings), grand swipe quarters, and shared combat clip data.')

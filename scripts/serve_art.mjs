@@ -15,6 +15,8 @@ const routes = new Map([
   ['/motion.gif', ['hero-art-cyan/motion.gif', 'image/gif']],
   ['/attack', ['attack-art/review.html', 'text/html; charset=utf-8']],
   ['/attack.gif', ['attack-art/attack.gif', 'image/gif']],
+  ['/attack/tiers', ['attack-art/tiers.html', 'text/html; charset=utf-8']],
+  ['/attack/tiers.gif', ['attack-art/tiers.gif', 'image/gif']],
   ['/angles', ['isometric-angles/review.html', 'text/html; charset=utf-8']],
   ['/angles.gif', ['isometric-angles/angles.gif', 'image/gif']],
   ['/throw', ['throw-art/index.html', 'text/html; charset=utf-8']],

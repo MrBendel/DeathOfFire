@@ -7,14 +7,14 @@
 <label><input id="range" type="checkbox">Range guide</label>
 <label>Projection <select id="projection"><option value="flat">Flat rotation</option><option value="iso">2:1 isometric</option></select></label>
 <label>Facing <select id="facing"><option value="N" selected>North</option><option value="NE">Northeast</option><option value="E">East</option><option value="SE">Southeast</option><option value="S">South</option><option value="SW">Southwest</option><option value="W">West</option><option value="NW">Northwest</option></select></label>
-<label>Sweep <select id="size"><option value="1">Compact</option><option value="1.65" selected>Grand</option></select></label>
+<label>Sweep <select id="size"><option value="0.8" selected>Small · start</option><option value="1.2">Medium · Wide Arc I</option><option value="1.65">Large · Wide Arc II</option></select></label>
 <label>Speed <select id="speed"><option value="0.5">Half</option><option value="1" selected>Normal</option></select></label>
 <label>Floor <select id="floor"><option value="#36303c">Plum</option><option value="#9c8058">Sandstone</option><option value="#602d25">Ember</option></select></label>
 <label>Frame <input id="frame" type="range" min="0" max="59" value="0"></label>
 <canvas id="view" width="240" height="160" style="width:720px;height:480px"></canvas>
 <p id="status">Loading character and swipe…</p>
 <p class="hint">The range guide is a proposed reach for this art study. The dissipating trail is visual recovery.</p>
-<p><a href="/attack.gif">Animated GIF</a> · <a href="/cyan">Character animations</a></p>
+<p><a href="/attack/tiers">Compare all three sizes</a> · <a href="/attack.gif">Animated GIF</a> · <a href="/cyan">Character animations</a></p>
 <noscript>JavaScript is disabled. Use the animated GIF to see the swipe.</noscript>
 <script>
 const data=__PAYLOAD__, $=id=>document.getElementById(id), canvas=$('view'), ctx=canvas.getContext('2d');

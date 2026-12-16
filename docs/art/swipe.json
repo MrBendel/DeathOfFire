@@ -16,13 +16,17 @@
     "effect_start_tick": 5,
     "impact_start_tick": 6,
     "impact_end_tick": 11,
-    "effect_scale": 1.65,
+    "effect_scale": 0.8,
     "hero_hold_tick": 7,
     "hero_hold_ticks": 2,
     "origin_from_ground": [6, -9],
     "clockwise_degrees": 27,
     "range_pixels": 48,
     "loop_ticks": 60,
-    "note": "Grand sweep uses 1.65x affine scale: about 77 pixels of visible reach, with a 79.2-pixel guide. Hero holds at source tick 7 for two extra ticks; the bright peak lasts three ticks. Proposed active interval [6,11). Range is a screen-space art proposal, not the live game's world-space hitbox."
+    "note": "Small starts at 0.8x, Medium at 1.2x, Large at 1.65x. Each Wide Arc reward advances one tier. The same scale drives the rendered swipe and projected hit ellipse. Bright peak and active interval [6,11) are shared by every tier."
+  },
+  "progression": {
+    "names": ["Small", "Medium", "Large"],
+    "scales_x100": [80, 120, 165]
   }
 }

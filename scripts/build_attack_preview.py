@@ -135,6 +135,24 @@ def main() -> None:
         ImageDraw.Draw(image).text((10,145),key,fill=(240,248,232))
         directions_board.paste(image,(column*240,0))
     directions_board.save(out/'directions.png')
+    progression=json.loads(manifest.read_text())['progression']
+    tier_frames=[]
+    for tick in range(timing['loop_ticks']):
+        board=Image.new('RGB',(720,160))
+        for column,(name,scale) in enumerate(zip(progression['names'],progression['scales_x100'])):
+            config=dict(timing,effect_scale=scale/100)
+            image=scene(tick,hero,fx,hero_strip,fx_strip,config)
+            label=f'{name} / '+('Starting attack' if column==0 else f'Wide Arc {column}')
+            ImageDraw.Draw(image).text((10,142),label,fill=(240,248,232))
+            board.paste(image,(column*240,0))
+        tier_frames.append(board.resize((1440,320),Image.Resampling.NEAREST).quantize(palette=palette,dither=Image.Dither.NONE))
+    tier_frames[0].save(out/'tiers.gif',save_all=True,append_images=tier_frames[1:],duration=[20,10,20]*20,loop=0,disposal=2)
+    (out/'tiers.html').write_text('''<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Slash progression</title><style>body{background:#191923;color:#eee;font:16px system-ui;margin:24px}img{max-width:100%;image-rendering:pixelated}a{color:#8de2e4}</style>
+<h1>Small → Medium → Large</h1><p>Start with a close slash. Each Wide Arc reward advances one size, up to Large.
+The visible swipe and hit area scale together; attack timing stays the same.</p>
+<img src="/attack/tiers.gif" alt="Small, medium and large slash animations side by side">
+<p><a href="/attack">Inspect directions and range</a> · <a href="http://127.0.0.1:8080/">Play</a></p>''',encoding='utf-8')
     print(f'Attack study: {out / "review.html"}; GIF: {out / "attack.gif"}')
 
 

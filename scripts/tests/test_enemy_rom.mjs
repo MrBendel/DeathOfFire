@@ -28,7 +28,7 @@ for(let frame=0;frame<1800&&probe().glob_death===0;frame++){
  const sx=dx-dy,sy=(dx+dy)/2;
  const ax=Math.abs(sx)>Math.abs(sy)*.4?Math.sign(sx):0,ay=Math.abs(sy)>Math.abs(sx)*.25?Math.sign(sy):0;
  const direction=(ax>0?16:ax<0?32:0)|(ay>0?128:ay<0?64:0);
- step((frame%24===0?1:0)|(Math.hypot(sx,sy)>60||frame%24===23?direction:0));
+ step((frame%24===0?1:0)|(Math.hypot(sx,sy)>30||frame%24===23?direction:0));
 }
 assert.ok(probe().glob_death>0,'Player can kill the glob');
 for(let i=0;i<1000&&probe().hound_damage_tick<0;i++)step();
@@ -45,7 +45,7 @@ for(let frame=300;frame<4000;frame++){
   const ax=Math.abs(sx)>Math.abs(sy)*.4?Math.sign(sx):0,ay=Math.abs(sy)>Math.abs(sx)*.25?Math.sign(sy):0;
   const direction=(ax>0?16:ax<0?32:0)|(ay>0?128:ay<0?64:0);
   if(!(p.target_kind===1&&p.casts===0)&&!(castAt>=0&&frame-castAt<40)){
-   buttons=(frame%24===0?1:0)|(Math.hypot(sx,sy)>60||frame%24===23?direction:0);
+   buttons=(frame%24===0?1:0)|(Math.hypot(sx,sy)>30||frame%24===23?direction:0);
   }
  }
  p=step(buttons);

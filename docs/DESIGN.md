@@ -86,7 +86,8 @@ Flame has an effect it puts on enemies.
 ### Hearth upgrades (neutral, built)
 
 Kindled Blade (+1 strike damage), Quickstep (move faster), Hearthstone (+1 max
-health), Tailwind (dash recharges faster), Wide Arc (bigger slash), Second Wind
+health), Tailwind (dash recharges faster), Wide Arc (Small to Medium to Large;
+one tier per reward, two ranks maximum), Second Wind
 (heal to full), Phantom Knives (orbiting blades). These are the filler and
 safety picks.
 

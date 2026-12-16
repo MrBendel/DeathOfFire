@@ -5,16 +5,25 @@ the strike read beyond the physical blade while retaining the small hero body.
 The strongest edge is ivory with a pale gold accent; cyan ribbons thin into
 teal fragments. Transparency is palette index 0, and the effect owns a palette
 separate from the hero. All eight frames occupy 16 KiB of raw tile data; a
-single 64×64 frame occupies 2 KiB. The grand version renders that sprite at
-**1.65× scale**, making its visible sweep roughly three hero body heights
-across without adding source tiles. The compact size remains available in the
-viewer for comparison.
+single 64×64 frame occupies 2 KiB. The same animation now supports three earned
+sizes; Small is the starting attack and Large retains the original grand sweep.
+
+| Tier | Unlock during a run | Scale | Forward reach / half-width |
+| --- | --- | --- | --- |
+| Small | Starting attack | 0.80× | 38 / 26 px |
+| Medium | First Wide Arc reward | 1.20× | 58 / 38 px |
+| Large | Second Wide Arc reward | 1.65× | 79 / 53 px |
+
+These are projected hit-ellipse dimensions from the emission pivot, before
+adding enemy radius. Each reward advances one size, including Stokes; Wide Arc
+does not roll multiple ranks from rarity. Large is the cap, then Wide Arc leaves
+both reward pools. Size resets to Small on a new run, and persists between rooms.
 
 `npm run art:swipe` builds the asset and synchronized SE attack study under
 `build/attack-art/`. `npm run art:preview` serves it at
 `http://127.0.0.1:8071/attack`; `attack.gif` is the portable fallback. The viewer
-supports compact/grand size comparison, half speed, frame scrubbing, effect
-on/off, and a proposed range guide. Grand is the default.
+supports all three sizes, half speed, frame scrubbing, effect on/off, and a
+range guide. Small is the default. `/attack/tiers` compares all three together.
 
 The built-in image-generation prompt is saved as `swipe-prompt.txt`; source and
 provenance are in `art/source/vfx/swipe/v001/`. `swipe.json` fixes the palette,
@@ -42,10 +51,9 @@ are for reviewing the art, not world-space collision values.
 The grand swipe is now installed in the live game using new `slash_grand`
 asset names. `npm run art:install` exports four 32×32 quarters and matching
 64×64 padded versions, all sharing one palette and one affine matrix. Normal
-strikes use the small quarters; Wide Arc switches to padded versions to keep
-the growing tips inside hardware bounds. Only one set is resident at a time.
-The baseline effect occupies 2 KiB of sprite tiles; upgraded padded quarters
-occupy 8 KiB. All eight quarters' animation sheets together use 80 KiB in ROM.
+strikes at all three capped sizes fit the small quarters. The padded versions
+remain available for future effects beyond 1.7×. The live effect occupies
+2 KiB of sprite tiles; all exported quarter sheets use 80 KiB in ROM.
 
 `src/dof_run.cpp` now plays the full 20-tick hero attack and eight-frame swipe,
 locks aim for each swing, and uses the same projected direction/scale for a
@@ -62,3 +70,7 @@ pivot. `scripts/tests/test_attack_viewer.mjs` checks the interactive art viewer.
 verify quarter reconstruction and unclipped affine bounds at all aim angles
 and the maximum obtainable Wide Arc scale. The headless tests also check real
 enemy damage, dash cancellation, and the complete death animation.
+`npm run test:slash-tiers` acquires both Wide Arc ranks through the real reward
+UI, verifies the visual and hit dimensions, checks the cap and confirms a fresh
+run resets to Small. L's debug reward cycle now includes Hearth after
+Cinder, Spark and Stoke, so both ranks can be previewed during playtesting.

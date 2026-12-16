@@ -10,7 +10,7 @@ const rotations=[],scales=[];
 ctx.rotate=angle=>rotations.push(angle);ctx.scale=(x,y)=>scales.push([x,y]);
 ctx.drawImage=(...args)=>draws.push(args);
 function element(id){
- if(!elements.has(id))elements.set(id,{value:id==='speed'?'1':id==='facing'?'N':id==='size'?'1.65':id==='floor'?'#36303c':'0',checked:id==='effect',getContext(){return ctx}});
+ if(!elements.has(id))elements.set(id,{value:id==='speed'?'1':id==='facing'?'N':id==='size'?'0.8':id==='floor'?'#36303c':'0',checked:id==='effect',getContext(){return ctx}});
  return elements.get(id);
 }
 const sandbox={document:{getElementById:element},Image:class {constructor(){images.push(this)}set src(value){assert.equal(typeof this.onload,'function');this.source=value}},requestAnimationFrame(fn){sandbox.frame=fn}};
@@ -20,12 +20,14 @@ images[1].onload();assert.equal(typeof sandbox.frame,'function');
 element('frame').value='7';element('frame').oninput();sandbox.frame(0);
 assert.equal(draws.length,2,'Draw hero and peak swipe together');
 assert.equal(draws.at(-1)[2],128,'Peak is effect frame 2');
-assert.equal(draws.at(-1)[7],105.6,'Grand sweep draws wider than its 64-pixel source');
+assert.equal(draws.at(-1)[7],51.2,'Small starts below the full source size');
 assert.equal(draws[0][2],52*32,'North uses its own full-back body art');
 draws.length=0;element('frame').value='9';element('frame').oninput();sandbox.frame(8);
 assert.equal(draws.at(-1)[2],128,'Bright peak holds for three ticks');
-element('size').value='1';draws.length=0;sandbox.frame(12);
-assert.equal(draws.at(-1)[7],64,'Compact size remains available for comparison');
+element('size').value='1.2';draws.length=0;sandbox.frame(12);
+assert.equal(draws.at(-1)[7],76.8,'Medium remains available for comparison');
+element('size').value='1.65';draws.length=0;sandbox.frame(14);
+assert.equal(draws.at(-1)[7],105.6,'Large preserves the original grand swipe');
 draws.length=0;element('effect').checked=false;sandbox.frame(16);
 assert.equal(draws.length,1,'Toggle removes only the swipe');
 draws.length=0;element('effect').checked=true;element('frame').value='20';element('frame').oninput();sandbox.frame(32);

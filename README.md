@@ -51,7 +51,8 @@ they become the new defaults in `include/dof_motor.h`.
 ## Art
 
 - The playable hero uses the original cyan-haired `hero_ash` sheet and the
-  oversized `slash_grand` effect in `graphics/`. They are included in public
+  `slash_grand` effect in `graphics/`, starting Small and growing to Medium and
+  Large through two Wide Arc rewards. They are included in public
   builds. A attacks; B cancels a swing into a dash. R throws a returning knife
   (keyboard E or O in the web player). Attacks and ready poses
   use five drawn facings with west mirroring; run/dash/death directional art

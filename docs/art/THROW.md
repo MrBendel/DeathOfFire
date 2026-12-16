@@ -37,7 +37,9 @@ The revised sheet uses subtle material-colored contours and the original plum
 fabric. Uniform source reduction matches normal stance heights; a common ground
 anchor per facing keeps the feet aligned without recentering individual poses.
 No extracted character pixels are used. The existing original `vfx_knife`
-effect supplies the rotating projectile sprite.
+effect supplies the rotating projectile silhouette. `thief_knife` maps it into
+the hero palette so a simultaneous knife and slash do not need an extra sprite
+palette bank in populated rooms.
 
 `npm run art:throw` reproduces the 32×32 4bpp sheet, timing header and five-angle
 flight preview. `/throw` shows the full move; `/throw/poses` allows scrubbing.
