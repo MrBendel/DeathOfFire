@@ -25,13 +25,13 @@ namespace dof
     };
 
     // Painted 512x512 2:1 isometric Hades room controller with pixel-aligned
-    // 32x32 walk / pit-dash / wall collision masks.
+    // 64x64 (8x8 px) walk / pit-dash / wall collision masks.
     class procedural_room
     {
     public:
-        static constexpr int grid_w = 32;
-        static constexpr int grid_h = 32;
-        static constexpr int tile_px = 16;
+        static constexpr int grid_w = 64;
+        static constexpr int grid_h = 64;
+        static constexpr int tile_px = 8;
         static constexpr int map_px = 512;
 
         procedural_room() = default;

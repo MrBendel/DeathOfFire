@@ -104,8 +104,9 @@ namespace dof
 
         auto cell_to_world = [](int gx, int gy) -> bn::fixed_point
         {
-            bn::fixed sx = (gx - grid_w / 2) * tile_px + tile_px / 2;
-            bn::fixed sy = (gy - grid_h / 2) * tile_px + tile_px / 2;
+            // Door spots are in 32x32 (16px) room coordinates
+            bn::fixed sx = (gx - 16) * 16 + 8;
+            bn::fixed sy = (gy - 16) * 16 + 8;
             return screen_to_world(sx, sy);
         };
         out_doors[0] = cell_to_world(gx0, gy0);
@@ -162,14 +163,15 @@ namespace dof
             n_cand = int(sizeof(sanctum_spots) / sizeof(sanctum_spots[0]));
         }
 
-        // Helper: ensure (gx, gy) sits on solid ground, not on a bridge bottleneck,
-        // and not overhanging a chasm or lava moat.
-        auto is_good_spot = [&](int gx, int gy) -> bool
+        // Helper: ensure (gx, gy) (in 32x32 16px anchor coords -> 64x64 8px mask) sits on solid ground
+        auto is_good_spot = [&](int gx32, int gy32) -> bool
         {
-            // 1) Require a 3x3 walkable floor pad around the obstacle base
-            for(int dy = -1; dy <= 1; ++dy)
+            int gx = gx32 * 2 + 1;
+            int gy = gy32 * 2 + 1;
+            // 1) Require a walkable 5x5 pad (40x40 px) around the obstacle base
+            for(int dy = -2; dy <= 2; ++dy)
             {
-                for(int dx = -1; dx <= 1; ++dx)
+                for(int dx = -2; dx <= 2; ++dx)
                 {
                     if(grid_at(gx + dx, gy + dy) != room_tile::floor)
                     {
@@ -178,9 +180,9 @@ namespace dof
                 }
             }
 
-            // 2) Reject narrow bridge / causeway bottlenecks (pits on opposite sides within 3 tiles)
+            // 2) Reject narrow bridge / causeway bottlenecks
             bool pit_w = false, pit_e = false, pit_n = false, pit_s = false;
-            for(int d = 1; d <= 3; ++d)
+            for(int d = 2; d <= 6; ++d)
             {
                 if(grid_at(gx - d, gy) == room_tile::pit) pit_w = true;
                 if(grid_at(gx + d, gy) == room_tile::pit) pit_e = true;
@@ -192,8 +194,8 @@ namespace dof
                 return false;
             }
 
-            // 3) Avoid overhanging a south pit drop-off (tall sprite base visually clips cliff)
-            if(grid_at(gx, gy + 2) == room_tile::pit)
+            // 3) Avoid overhanging a south pit drop-off
+            if(grid_at(gx, gy + 4) == room_tile::pit)
             {
                 return false;
             }
@@ -217,8 +219,8 @@ namespace dof
                 continue;
             }
 
-            bn::fixed sx = (gx - grid_w / 2) * tile_px + tile_px / 2;
-            bn::fixed sy = (gy - grid_h / 2) * tile_px + tile_px / 2;
+            bn::fixed sx = (gx - 16) * 16 + 8;
+            bn::fixed sy = (gy - 16) * 16 + 8;
             bn::fixed_point w = screen_to_world(sx, sy);
 
             // Keep generous clearance around hero spawn so combat starts cleanly
@@ -297,13 +299,15 @@ namespace dof
             int gx = candidates[idx][0];
             int gy = candidates[idx][1];
 
-            // Require walkable floor and no adjacent pit drop-off
+            // Require walkable 4x4 (32x32 px) pad in 64x64 mask
             bool ok = true;
+            int gx64 = gx * 2 + 1;
+            int gy64 = gy * 2 + 1;
             for(int dy = -1; dy <= 1 && ok; ++dy)
             {
                 for(int dx = -1; dx <= 1; ++dx)
                 {
-                    if(grid_at(gx + dx, gy + dy) != room_tile::floor)
+                    if(grid_at(gx64 + dx, gy64 + dy) != room_tile::floor)
                     {
                         ok = false;
                         break;
@@ -315,8 +319,8 @@ namespace dof
                 continue;
             }
 
-            bn::fixed sx = (gx - grid_w / 2) * tile_px + tile_px / 2;
-            bn::fixed sy = (gy - grid_h / 2) * tile_px + tile_px / 2;
+            bn::fixed sx = (gx - 16) * 16 + 8;
+            bn::fixed sy = (gy - 16) * 16 + 8;
             bn::fixed_point w = screen_to_world(sx, sy);
 
             // Clear of hero spawn
