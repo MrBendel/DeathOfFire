@@ -75,6 +75,9 @@
 
 namespace dof
 {
+// Pit falls this run, read by the test harness.
+int fall_probe = 0;
+
 
 combat_probe_t combat_probe;
 throw_probe_t throw_probe;
@@ -320,6 +323,7 @@ namespace
         {
             enemy_probe = enemy_probe_t();
             flame_probe = flame_probe_t();
+            fall_probe = 0;
             for(int i = 0; i < save.runs * 3 + save.heat; ++i)
             {
                 _rng.update();
@@ -1990,10 +1994,12 @@ namespace
             // Slide along walls and pit ledges (dashes cross ledges).
             next_pos = _room.move(prev_pos, next_pos, hero_radius, allow_pit);
 
-            // If a dash ended mid-pit, pull hero cleanly back to last safe ground
+            // If a dash ended mid-pit, the hero falls: back to last safe ground, 1 health.
             if(!allow_pit && !_room.can_stand(next_pos, false))
             {
                 next_pos = _last_safe_pos;
+                hurt_hero(true);
+                ++fall_probe;
             }
             else if(_room.can_stand(next_pos, false))
             {
@@ -2328,9 +2334,10 @@ namespace
             }
         }
 
-        void hurt_hero()
+        // A fall always costs health, even mid-dash or just after a hit.
+        void hurt_hero(bool fall = false)
         {
-            if(_invuln > 0 || _motor.invulnerable() || _hp <= 0)
+            if(_hp <= 0 || (! fall && (_invuln > 0 || _motor.invulnerable())))
             {
                 return;
             }
