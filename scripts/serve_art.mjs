@@ -28,11 +28,13 @@ const routes = new Map([
   ['/enemies/glob', ['enemy-art/glob/review.html', 'text/html; charset=utf-8']],
   ['/enemies/bramble', ['enemy-art/bramble/review.html', 'text/html; charset=utf-8']],
   ['/enemies/mauler', ['enemy-art/mauler/review.html', 'text/html; charset=utf-8']],
+  ['/enemies/hurler', ['enemy-art/hurler/review.html', 'text/html; charset=utf-8']],
   ['/enemies/hound.gif', ['enemy-art/hound/motion.gif', 'image/gif']],
   ['/enemies/wisp.gif', ['enemy-art/wisp/motion.gif', 'image/gif']],
   ['/enemies/glob.gif', ['enemy-art/glob/motion.gif', 'image/gif']],
   ['/enemies/bramble.gif', ['enemy-art/bramble/motion.gif', 'image/gif']],
   ['/enemies/mauler.gif', ['enemy-art/mauler/motion.gif', 'image/gif']],
+  ['/enemies/hurler.gif', ['enemy-art/hurler/motion.gif', 'image/gif']],
   ['/enemies/lineup.png', ['enemy-art/lineup.png', 'image/png']],
 ]);
 const server = http.createServer(async (req, res) => {

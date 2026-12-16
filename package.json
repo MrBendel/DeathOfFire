@@ -24,6 +24,7 @@
     "test:slash-tiers": "node scripts/tests/test_slash_tiers_rom.mjs",
     "test:enemies": "node scripts/tests/test_enemy_rom.mjs",
     "test:forest-enemies": "node scripts/tests/test_forest_enemies_rom.mjs",
+    "test:hurler": "node scripts/tests/test_hurler_rom.mjs",
     "bundle": "node scripts/bundle.mjs",
     "core": "bash harness/core/build.sh"
   },

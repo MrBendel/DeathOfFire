@@ -5,6 +5,9 @@ and design study are in [NEXT_ENEMIES.md](NEXT_ENEMIES.md). Generation used the
 built-in image tool; exact prompts, source versions and SHA-256 provenance are
 retained. Extracted reference pixels are not included in production art.
 
+The Mauler also has a [Cairn Hurler](CAIRN_HURLER.md) stone relative with a
+separate boulder-throw animation and a dodgeable marked landing attack.
+
 | Enemy | Runtime cell | Drawings + flash | Shared palette bank | First appearance |
 | --- | --- | --- | --- | --- |
 | Bramblebeak | 32×32 | 30 + 1 (15.5 KiB) | Cyan heroine | Room 1, wave 2 |

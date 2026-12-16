@@ -1,7 +1,7 @@
 # Original enemy set 1
 
-Five original enemies populate the game: Kiln Hound, Censer Wisp, Ember Glob,
-Bramblebeak, and Mossback Mauler. The [forest pair](FOREST_ENEMIES.md) adds a
+Six original enemies populate the game: Kiln Hound, Censer Wisp, Ember Glob,
+Bramblebeak, Mossback Mauler and [Cairn Hurler](CAIRN_HURLER.md). The [forest pair](FOREST_ENEMIES.md) adds a
 committed beak rush and a marked ground slam, with separate front/back views.
 The original three are documented below.
 The [Ember Glob](GLOB.md) adds a hopping approach, telegraphed leap-slam and

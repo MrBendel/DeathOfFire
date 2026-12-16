@@ -39,6 +39,8 @@
 #include "bn_sprite_items_bramblebeak.h"
 #include "bn_sprite_items_mossback_mauler.h"
 #include "bn_sprite_items_mauler_mark.h"
+#include "bn_sprite_items_cairn_hurler.h"
+#include "bn_sprite_items_cairn_stone.h"
 #include "bn_sprite_items_warden.h"
 #include "bn_sprite_items_fireball.h"
 #include "bn_sprite_items_ember.h"
@@ -119,6 +121,7 @@ namespace
         glob,
         bramble,
         mauler,
+        hurler,
     };
 
     const bn::sprite_item& enemy_item(enemy_kind kind)
@@ -130,6 +133,7 @@ namespace
         case enemy_kind::glob: return bn::sprite_items::ember_glob;
         case enemy_kind::bramble: return bn::sprite_items::bramblebeak;
         case enemy_kind::mauler: return bn::sprite_items::mossback_mauler;
+        case enemy_kind::hurler: return bn::sprite_items::cairn_hurler;
         default: return bn::sprite_items::warden;
         }
     }
@@ -139,7 +143,8 @@ namespace
         return kind == enemy_kind::imp ? enemy_art::hound::death_duration :
                kind == enemy_kind::glob ? enemy_art::glob::death_duration :
                kind == enemy_kind::bramble ? enemy_art::bramble::death_duration :
-               kind == enemy_kind::mauler ? enemy_art::mauler::death_duration : enemy_art::wisp::death_duration;
+               kind == enemy_kind::mauler ? enemy_art::mauler::death_duration :
+               kind == enemy_kind::hurler ? enemy_art::hurler::death_duration : enemy_art::wisp::death_duration;
     }
 
     int enemy_attack_duration(enemy_kind kind)
@@ -147,7 +152,8 @@ namespace
         return kind == enemy_kind::imp ? enemy_art::hound::attack_duration :
                kind == enemy_kind::glob ? enemy_art::glob::attack_duration :
                kind == enemy_kind::bramble ? enemy_art::bramble::attack_duration :
-               kind == enemy_kind::mauler ? enemy_art::mauler::attack_duration : enemy_art::wisp::attack_duration;
+               kind == enemy_kind::mauler ? enemy_art::mauler::attack_duration :
+               kind == enemy_kind::hurler ? enemy_art::hurler::attack_duration : enemy_art::wisp::attack_duration;
     }
 
     struct enemy
@@ -183,6 +189,16 @@ namespace
         bn::fixed_point pos;
         bn::fixed_point vel;
         int life;
+    };
+
+    struct thrown_stone
+    {
+        bn::sprite_ptr sprite;
+        bn::sprite_ptr marker;
+        bn::sprite_ptr shadow;
+        bn::fixed_point start;
+        bn::fixed_point target;
+        int age = 0;
     };
 
     struct pickup
@@ -410,6 +426,7 @@ namespace
         bn::sprite_text_generator _text;
         bn::vector<enemy, 16> _enemies;
         bn::vector<projectile, 24> _projectiles;
+        bn::vector<thrown_stone, 6> _stones;
         bn::vector<pickup, 16> _pickups;
         bn::vector<arena_prop, 8> _props;
         bn::vector<bn::sprite_ptr, 12> _giant_tree_parts;
@@ -1363,7 +1380,7 @@ namespace
         static int radius(enemy_kind kind)
         {
             return kind == enemy_kind::imp || kind == enemy_kind::bramble ? 5 : kind == enemy_kind::wraith ? 7 :
-                   kind == enemy_kind::glob ? 6 : kind == enemy_kind::mauler ? 11 : 14;
+                   kind == enemy_kind::glob ? 6 : kind == enemy_kind::mauler || kind == enemy_kind::hurler ? 11 : 14;
         }
 
         // ---------------------------------------------------------------- rooms
@@ -1399,6 +1416,7 @@ namespace
             _throw_cd = 0;
             _fx.clear();
             _projectiles.clear();
+            clear_stones();
             _pickups.clear();
             _enemies.clear();
             _bolts.clear();
@@ -1429,7 +1447,9 @@ namespace
                     enemy_probe = enemy_probe_t();
                     wave = waves;
                     cleared = false;
-                    if(bn::keypad::a_held()) add_enemy(enemy_kind::wraith, random_spawn());
+                    clear_stones();
+                    if(bn::keypad::b_held()) add_enemy(enemy_kind::hurler, random_spawn());
+                    else if(bn::keypad::a_held()) add_enemy(enemy_kind::wraith, random_spawn());
                     else if(bn::keypad::left_held()) add_enemy(enemy_kind::imp, random_spawn());
                     else if(bn::keypad::right_held()) add_enemy(enemy_kind::glob, random_spawn());
                     else
@@ -1517,6 +1537,7 @@ namespace
                     {
                         cleared = true;
                         _projectiles.clear();
+                        clear_stones();
 
                         if(boss_room)
                         {
@@ -1532,6 +1553,7 @@ namespace
                 update_enemies();
                 _fx.update();
                 update_projectiles();
+                update_stones();
                 update_pickups();
                 update_props();
                 update_enemy_arrows();
@@ -1707,7 +1729,7 @@ namespace
 
             const bn::sprite_item& item = enemy_item(kind);
             int base_hp = kind == enemy_kind::imp || kind == enemy_kind::glob || kind == enemy_kind::bramble ? 2 :
-                          kind == enemy_kind::mauler ? 8 : kind == enemy_kind::wraith ? 4 : 40;
+                          kind == enemy_kind::mauler ? 8 : kind == enemy_kind::hurler ? 6 : kind == enemy_kind::wraith ? 4 : 40;
             int hp = scaled_hp(base_hp);
             _enemies.push_back(enemy{ kind, item.create_sprite(project(p)), bn::sprite_items::shadow.create_sprite(project(p)),
                                       p, bn::fixed_point(), hp, hp });
@@ -1717,6 +1739,7 @@ namespace
             if(kind == enemy_kind::glob) ++enemy_probe.glob_spawned;
             if(kind == enemy_kind::bramble) ++enemy_probe.bramble_spawned;
             if(kind == enemy_kind::mauler) ++enemy_probe.mauler_spawned;
+            if(kind == enemy_kind::hurler) ++enemy_probe.hurler_spawned;
             e.attack_angle = angle_between(p, _pos);
             e.sprite.set_camera(_camera);
             e.shadow.set_camera(_camera);
@@ -1726,7 +1749,7 @@ namespace
             // Staggered, so a wave ripples in instead of popping all at once.
             e.spawn = spawn_reveal + spawn_telegraph + _rng.get_int(28);
             e.sprite.set_visible(false);
-            if(kind == enemy_kind::mauler)
+            if(kind == enemy_kind::mauler || kind == enemy_kind::hurler)
             {
                 e.shadow.set_scale(1.6);
                 e.timer = 40;
@@ -1761,6 +1784,7 @@ namespace
                 enemy_kind kind = i % 3 == 0 ? enemy_kind::glob : enemy_kind::imp;
                 if(i == 1 && (wave > 0 || room > 1)) kind = enemy_kind::bramble;
                 if(i == imps - 1 && room >= 2) kind = enemy_kind::mauler;
+                if(i == imps - 1 && room >= 3 && wave % 2 == 0) kind = enemy_kind::hurler;
                 add_enemy(kind, random_spawn());
             }
 
@@ -1792,6 +1816,7 @@ namespace
 
         void burn_out()
         {
+            clear_stones();
             _return_knife.reset();
             _knife_chain.clear();
             _throw_tick = -1;
@@ -2922,6 +2947,70 @@ namespace
 
         // -------------------------------------------------------------- enemies
 
+        void launch_stone(const bn::fixed_point& from, const bn::fixed_point& target)
+        {
+            if(_stones.full()) return;
+            _stones.push_back(thrown_stone{
+                bn::sprite_items::cairn_stone.create_sprite(project(from, 24)),
+                bn::sprite_items::mauler_mark.create_sprite(project(target)),
+                bn::sprite_items::shadow.create_sprite(project(from)), from, target });
+            auto& stone = _stones.back();
+            stone.sprite.set_camera(_camera);
+            stone.marker.set_camera(_camera);
+            stone.marker.set_z_order(900);
+            stone.shadow.set_camera(_camera);
+            stone.shadow.set_z_order(1000);
+            stone.shadow.set_blending_enabled(true);
+            ++enemy_probe.stones_thrown;
+            bn::sound_items::sfx_slash.play(0.35, 0.65, 0);
+        }
+
+        void clear_stones()
+        {
+            _stones.clear();
+            enemy_probe.stones_active = 0;
+            enemy_probe.stone_age = -1;
+            enemy_probe.stone_lift = 0;
+        }
+
+        void update_stones()
+        {
+            enemy_probe.stone_age = -1;
+            enemy_probe.stone_lift = 0;
+            for(auto it = _stones.begin(); it != _stones.end();)
+            {
+                ++it->age;
+                bn::fixed t = bn::fixed(bn::min(it->age, enemy_art::hurler::flight_ticks)) / enemy_art::hurler::flight_ticks;
+                bn::fixed_point pos = it->start + (it->target - it->start) * t;
+                int lift = ((1 - t) * 24 + 4 * 30 * t * (1 - t)).round_integer();
+                bool airborne = it->age < enemy_art::hurler::flight_ticks;
+                it->sprite.set_position(project(pos, lift));
+                it->sprite.set_z_order(depth_z(pos) - 2);
+                it->sprite.set_tiles(bn::sprite_items::cairn_stone.tiles_item(), (it->age / 4) % 4);
+                it->sprite.set_visible(airborne);
+                it->shadow.set_position(project(pos));
+                it->shadow.set_visible(airborne);
+                it->marker.set_tiles(bn::sprite_items::mauler_mark.tiles_item(), airborne ? (it->age / 5) % 2 : 2);
+                if(it->age == enemy_art::hurler::flight_ticks)
+                {
+                    ++enemy_probe.stones_landed;
+                    int old_hp = _hp;
+                    int radius = enemy_art::hurler::splash_radius + hero_radius;
+                    if(dist2(it->target, _pos) < radius * radius) hurt_hero();
+                    if(_hp < old_hp) enemy_probe.stone_damage_age = it->age;
+                    _fx.spawn(fx_kind::step_dust, it->target, false, 2);
+                    bn::sound_items::sfx_boom.play(0.35, 1.2, 0);
+                }
+                enemy_probe.stone_age = it->age;
+                enemy_probe.stone_lift = lift;
+                enemy_probe.stone_target_x = it->target.x().data();
+                enemy_probe.stone_target_y = it->target.y().data();
+                if(it->age >= enemy_art::hurler::flight_ticks + 6) it = _stones.erase(it);
+                else ++it;
+            }
+            enemy_probe.stones_active = _stones.size();
+        }
+
         void fire(const bn::fixed_point& from, bn::fixed angle, bn::fixed speed)
         {
             if(_projectiles.full())
@@ -2994,7 +3083,8 @@ namespace
                             e.kind == enemy_kind::wraith ? enemy_art::wisp::flash_frame :
                             e.kind == enemy_kind::glob ? enemy_art::glob::flash_frame :
                             e.kind == enemy_kind::bramble ? enemy_art::bramble::flash_frame :
-                            e.kind == enemy_kind::mauler ? enemy_art::mauler::flash_frame : 4;
+                            e.kind == enemy_kind::mauler ? enemy_art::mauler::flash_frame :
+                            e.kind == enemy_kind::hurler ? enemy_art::hurler::flash_frame : 4;
                     const bn::sprite_item& item = enemy_item(e.kind);
                     e.sprite.set_tiles(item.tiles_item(), (e.spawn / 3) % 2 ? flash_frame : 0);
                     place_enemy(e);
@@ -3015,7 +3105,7 @@ namespace
                             e.shadow.set_visible(false);
                             e.attack_marker.reset();
                             if(e.kind == enemy_kind::mauler) enemy_probe.mauler_marker = 0;
-                            drop_embers(e.pos, e.kind == enemy_kind::mauler ? 3 : e.kind == enemy_kind::wraith ? 2 : 1);
+                            drop_embers(e.pos, e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? 3 : e.kind == enemy_kind::wraith ? 2 : 1);
                             ++enemy_probe.deaths_started;
                             on_kill(e.pos);
                         }
@@ -3046,6 +3136,37 @@ namespace
 
                 switch(e.kind)
                 {
+                case enemy_kind::hurler:
+                    if(e.attack_tick < 0)
+                    {
+                        if(d2 > 95 * 95) e.pos += from_angle(to_hero, enemy_speed(0.3));
+                        else if(d2 < 65 * 65) e.pos -= from_angle(to_hero, enemy_speed(0.3));
+                        if(e.timer > 0) --e.timer;
+                        if(e.timer <= 0 && d2 < 120 * 120)
+                        {
+                            e.attack_tick = 0;
+                            e.attack_angle = to_hero;
+                            e.attack_target = _pos;
+                            if(! e.attack_marker)
+                            {
+                                e.attack_marker = bn::sprite_items::mauler_mark.create_sprite(project(e.attack_target));
+                                e.attack_marker->set_camera(_camera);
+                                e.attack_marker->set_z_order(900);
+                            }
+                        }
+                    }
+                    if(e.attack_marker)
+                    {
+                        e.attack_marker->set_visible(e.attack_tick >= 0 && e.attack_tick < enemy_art::hurler::release_tick);
+                        e.attack_marker->set_position(project(e.attack_target));
+                        e.attack_marker->set_tiles(bn::sprite_items::mauler_mark.tiles_item(), (_walk_tick / 5) % 2);
+                    }
+                    if(e.attack_tick == enemy_art::hurler::release_tick) launch_stone(e.pos, e.attack_target);
+                    enemy_probe.hurler_attack_tick = e.attack_tick;
+                    enemy_probe.hurler_target_x = e.attack_target.x().data();
+                    enemy_probe.hurler_target_y = e.attack_target.y().data();
+                    break;
+
                 case enemy_kind::bramble:
                     if(e.attack_tick < 0)
                     {
@@ -3187,7 +3308,7 @@ namespace
                     break;
                 }
 
-                e.pos += e.kind == enemy_kind::mauler ? e.knock / 4 : e.knock;
+                e.pos += e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? e.knock / 4 : e.knock;
                 e.knock = bn::fixed_point(e.knock.x() * bn::fixed(0.75), e.knock.y() * bn::fixed(0.75));
                 bool can_float = (e.kind == enemy_kind::wraith);
                 e.pos = _room.move(prev_epos, e.pos, bn::min(radius(e.kind), 10), can_float);
@@ -3213,7 +3334,7 @@ namespace
                 bool mauler_hit = e.kind == enemy_kind::mauler &&
                         e.attack_tick >= enemy_art::mauler::active_start && e.attack_tick < enemy_art::mauler::active_end &&
                         dist2(e.attack_target, _pos) < (enemy_art::mauler::splash_radius + 4) * (enemy_art::mauler::splash_radius + 4);
-                if(e.kind == enemy_kind::mauler) can_hurt = false;
+                if(e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler) can_hurt = false;
 
                 if((can_hurt && dist2(e.pos, _pos) < touch * touch) || mauler_hit)
                 {
@@ -3241,6 +3362,7 @@ namespace
                                 e.kind == enemy_kind::glob ? bn::max(16, 30 - heat() * 2) :
                                 e.kind == enemy_kind::bramble ? bn::max(30, 48 - heat() * 2) :
                                 e.kind == enemy_kind::mauler ? bn::max(36, 60 - heat() * 2) :
+                                e.kind == enemy_kind::hurler ? bn::max(60, 85 - heat() * 2) :
                                 bn::max(45, 130 - heat() * 8) + _rng.get_int(40);
                         if(e.kind == enemy_kind::glob) e.anim = 0;
                     }
@@ -3330,7 +3452,7 @@ namespace
 
         void place_enemy(enemy& e)
         {
-            int lift = e.kind == enemy_kind::warden || e.kind == enemy_kind::mauler ? warden_lift :
+            int lift = e.kind == enemy_kind::warden || e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? warden_lift :
                        e.kind == enemy_kind::wraith ? wraith_lift : imp_lift;
 
             e.sprite.set_position(project(e.pos, lift));
@@ -3345,6 +3467,28 @@ namespace
 
             switch(e.kind)
             {
+            case enemy_kind::hurler:
+            {
+                item = &bn::sprite_items::cairn_hurler;
+                bool dead = e.death_tick >= 0, attacking = e.attack_tick >= 0;
+                int pose = dead ? combat_art::pose_at(e.death_tick, enemy_art::hurler::death_ticks) :
+                           attacking ? combat_art::pose_at(e.attack_tick, enemy_art::hurler::attack_ticks) :
+                           combat_art::pose_at(e.anim % enemy_art::hurler::move_duration, enemy_art::hurler::move_ticks);
+                frame = dead ? enemy_art::hurler::death_start + pose : e.flash ? enemy_art::hurler::flash_frame :
+                        attacking ? (e.facing_back ? enemy_art::hurler::attack_ne_start : enemy_art::hurler::attack_start) + pose :
+                        (e.facing_back ? enemy_art::hurler::move_ne_start : enemy_art::hurler::move_start) + pose;
+                if(! e.flash || dead)
+                {
+                    int& mask = dead ? enemy_probe.hurler_death : attacking ? enemy_probe.hurler_attack : enemy_probe.hurler_move;
+                    mask |= 1 << pose;
+                    if(e.facing_back && ! dead)
+                    {
+                        int& back = attacking ? enemy_probe.hurler_back_attack : enemy_probe.hurler_back_move;
+                        back |= 1 << pose;
+                    }
+                }
+                break;
+            }
             case enemy_kind::bramble:
             case enemy_kind::mauler:
             {

@@ -49,6 +49,23 @@ namespace dof
         int bramble_attack_tick = -1;
         int bramble_attack_angle = 0;
         int mauler_attack_angle = 0;
+        int hurler_move = 0;
+        int hurler_attack = 0;
+        int hurler_death = 0;
+        int hurler_spawned = 0;
+        int hurler_back_move = 0;
+        int hurler_back_attack = 0;
+        int stones_thrown = 0;
+        int stones_landed = 0;
+        int stone_damage_age = -1;
+        int hurler_attack_tick = -1;
+        int hurler_target_x = 0;
+        int hurler_target_y = 0;
+        int stone_age = -1;
+        int stone_lift = 0;
+        int stone_target_x = 0;
+        int stone_target_y = 0;
+        int stones_active = 0;
     };
     extern enemy_probe_t enemy_probe;
 }

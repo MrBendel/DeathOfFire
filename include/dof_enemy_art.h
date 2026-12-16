@@ -93,5 +93,27 @@ namespace dof::enemy_art
         constexpr int impact_tick = 39;
         constexpr int splash_radius = 18;
     }
+    namespace hurler {
+        constexpr int move_start = 0;
+        constexpr int move_duration = 56;
+        constexpr int move_ticks[] = { 8, 7, 6, 7, 8, 7, 6, 7 };
+        constexpr int attack_start = 8;
+        constexpr int attack_duration = 64;
+        constexpr int attack_ticks[] = { 8, 8, 6, 10, 4, 6, 10, 12 };
+        constexpr int death_start = 16;
+        constexpr int death_duration = 53;
+        constexpr int death_ticks[] = { 4, 5, 5, 6, 6, 7, 8, 12 };
+        constexpr int move_ne_start = 24;
+        constexpr int move_ne_duration = 56;
+        constexpr int move_ne_ticks[] = { 8, 7, 6, 7, 8, 7, 6, 7 };
+        constexpr int attack_ne_start = 32;
+        constexpr int attack_ne_duration = 64;
+        constexpr int attack_ne_ticks[] = { 8, 8, 6, 10, 4, 6, 10, 12 };
+        constexpr int flash_frame = 40;
+        constexpr int frame_size = 64;
+        constexpr int release_tick = 32;
+        constexpr int flight_ticks = 40;
+        constexpr int splash_radius = 18;
+    }
 }
 #endif
