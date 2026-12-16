@@ -4,8 +4,13 @@
 #include "dof_room_shapes.h"
 
 #include "bn_math.h"
+#include "bn_sprite_items_collision_dot.h"
+
+#include "dof_sprite_guard.h"
 
 #include "bn_regular_bg_items_arena.h"
+#include "bn_regular_bg_items_arena_forest_boss.h"
+#include "bn_regular_bg_items_arena_forest_boss_fg.h"
 #include "bn_regular_bg_items_arena_forest_ravine.h"
 #include "bn_regular_bg_items_arena_forest_river.h"
 #include "bn_regular_bg_items_arena_forest_shrine.h"
@@ -32,15 +37,25 @@ namespace dof
         return bn::fixed_point((sum + sx) / 2, (sum - sx) / 2);
     }
 
+    namespace
+    {
+        // The painted mask's class at a cell of the 2-bit packed tile grid.
+        room_tile shape_tile(const room_shapes::room& shapes, int cx, int cy)
+        {
+            int i = cy * room_shapes::grid + cx;
+            return room_tile((shapes.tiles[i >> 2] >> ((i & 3) * 2)) & 3);
+        }
+    }
+
     room_tile procedural_room::grid_at(int gx, int gy) const
     {
         if(gx < 0 || gx >= grid_w || gy < 0 || gy >= grid_h)
         {
             return room_tile::wall;
         }
-        // The tile grid is twice as fine: sample the middle of the 8 px cell.
-        const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
-        return room_tile(shapes.tiles[(gy * 2 + 1) * room_shapes::grid + gx * 2 + 1]);
+        // Sample the middle of the 8 px cell on the finer tile grid.
+        constexpr int scale = tile_px / room_shapes::cell_px;
+        return shape_tile(room_shapes::rooms[int(_shape)], gx * scale + scale / 2, gy * scale + scale / 2);
     }
 
     room_tile procedural_room::tile_at_screen(bn::fixed sx, bn::fixed sy) const
@@ -53,9 +68,8 @@ namespace dof
             return room_tile::wall;
         }
 
-        const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
         int cell = room_shapes::cell_px;
-        return room_tile(shapes.tiles[(py / cell) * room_shapes::grid + px / cell]);
+        return shape_tile(room_shapes::rooms[int(_shape)], px / cell, py / cell);
     }
 
     room_tile procedural_room::tile_at_world(bn::fixed_point world) const
@@ -149,10 +163,134 @@ namespace dof
 
         for(int i = 0; i < steps; ++i)
         {
-            p = push_out(shapes, p + step, radius, through_ledges);
+            // Solids first, walls last: a tree beside a wall can't push you into it.
+            p = push_out_of_solids(p + step, radius, through_ledges);
+            p = push_out(shapes, p, radius, through_ledges);
         }
 
         return p;
+    }
+
+    void procedural_room::clear_solids()
+    {
+        _solids.clear();
+    }
+
+    void procedural_room::add_solid(const bn::fixed_point& centre, int radius, bool breakable)
+    {
+        if(! _solids.full())
+        {
+            _solids.push_back(solid{ centre, int16_t(radius), breakable });
+        }
+    }
+
+    void procedural_room::remove_solid(const bn::fixed_point& centre)
+    {
+        for(auto it = _solids.begin(); it != _solids.end(); ++it)
+        {
+            if(it->centre == centre)
+            {
+                _solids.erase(it);
+                return;
+            }
+        }
+    }
+
+    bn::fixed_point procedural_room::push_out_of_solids(bn::fixed_point p, int radius, bool dashing) const
+    {
+        for(const solid& s : _solids)
+        {
+            if(dashing && s.breakable)
+            {
+                continue;
+            }
+
+            bn::fixed reach = s.radius + radius;
+            bn::fixed dx = p.x() - s.centre.x();
+            bn::fixed dy = p.y() - s.centre.y();
+
+            if(bn::abs(dx) >= reach || bn::abs(dy) >= reach)
+            {
+                continue;
+            }
+
+            bn::fixed d2 = dx * dx + dy * dy;
+
+            if(d2 < reach * reach)
+            {
+                if(d2 == 0)
+                {
+                    p.set_y(s.centre.y() + reach);     // dead centre: out the front
+                    continue;
+                }
+
+                bn::fixed d = bn::sqrt(d2);
+                bn::fixed push = (reach - d) / d;
+                p += bn::fixed_point(dx * push, dy * push);
+            }
+        }
+
+        return p;
+    }
+
+    void procedural_room::update_overlay(const bn::fixed_point& cam_pos)
+    {
+        if(! _overlay_on || ! _camera)
+        {
+            _overlay.clear();
+            return;
+        }
+
+        const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
+        const bn::sprite_item& item = bn::sprite_items::collision_dot;
+        int used = 0;
+        bool full = false;
+
+        for(int e = 0; e < shapes.edge_count && ! full; ++e)
+        {
+            const room_shapes::edge& edge = shapes.edges[e];
+            bn::fixed length = raw(edge.length);
+
+            for(bn::fixed t = 3; t < length; t += 9)
+            {
+                bn::fixed_point world(raw(edge.ax) + raw(edge.ux) * t, raw(edge.ay) + raw(edge.uy) * t);
+                bn::fixed_point s = project(world, 0);
+
+                if(bn::abs(s.x() - cam_pos.x()) > 124 || bn::abs(s.y() - cam_pos.y()) > 84)
+                {
+                    continue;
+                }
+
+                int frame = edge.ledge ? 1 : 0;
+
+                if(used < _overlay.size())
+                {
+                    _overlay[used].set_position(s);
+                    _overlay[used].set_tiles(item.tiles_item(), frame);
+                }
+                else
+                {
+                    bn::optional<bn::sprite_ptr> dot = _overlay.full() ? bn::nullopt : create_decor(item, s, frame);
+
+                    if(! dot)
+                    {
+                        full = true;
+                        break;
+                    }
+
+                    dot->set_camera(*_camera);
+                    dot->set_z_order(-32000);
+                    _overlay.push_back(bn::move(*dot));
+                }
+
+                ++used;
+            }
+        }
+
+        while(_overlay.size() > used)
+        {
+            _overlay.pop_back();
+        }
     }
 
     bool procedural_room::blocks_projectile(bn::fixed_point world) const
@@ -177,11 +315,31 @@ namespace dof
             // Center of the ancient carved leaf-and-sun limestone plaza
             return screen_to_world(0, 12);
         }
+        if(_shape == room_shape::forest_boss)
+        {
+            // South side of the open rectangular boss arena facing the central stone ring
+            return screen_to_world(0, 118);
+        }
         return screen_to_world(0, 8);
+    }
+
+    bn::fixed_point procedural_room::boss_spawn() const
+    {
+        if(_shape == room_shape::forest_boss)
+        {
+            // Dead center of the inlaid mossy stone ring
+            return screen_to_world(0, 0);
+        }
+        return bn::fixed_point(-16, -16);
     }
 
     bn::fixed_point procedural_room::chest_spot() const
     {
+        if(_shape == room_shape::forest_boss)
+        {
+            // North side of the stone ring in the boss arena
+            return screen_to_world(0, -96);
+        }
         if(_shape == room_shape::sandstone_bridges)
         {
             // Carved sun medallion on the upper-left sunlit terrace
@@ -237,6 +395,13 @@ namespace dof
             gx1 = 22; gy1 = 5; hf1 = true;
         }
 
+        else if(_shape == room_shape::forest_boss)
+        {
+            // Grove Ring (Act I Boss Zone): NW & NE mossy stone walls flanking the north corner
+            gx0 = 11; gy0 = 7; hf0 = false;
+            gx1 = 20; gy1 = 7; hf1 = true;
+        }
+
         auto cell_to_world = [](int gx, int gy) -> bn::fixed_point
         {
             // Door spots are in 32x32 (16px) room coordinates
@@ -252,6 +417,11 @@ namespace dof
 
     int procedural_room::fill_prop_spots(bn::fixed_point* out_world, int max_count, unsigned seed) const
     {
+        if(_shape == room_shape::forest_boss)
+        {
+            // Wide open rectangular boss arena: zero internal obstacles for clean charge lanes!
+            return 0;
+        }
         int count = 0;
         bn::fixed_point spawn = hero_spawn();
 
@@ -435,9 +605,19 @@ namespace dof
             { 10, 6 },  { 21, 6 },  { 10, 26 }, { 21, 26 },
         };
 
+        static constexpr int forest_boss_dest[][2] = {
+            // Four corner barrels tucked out of the central ring & main charge lanes
+            { 8, 16 }, { 23, 16 }, { 16, 10 }, { 16, 24 },
+        };
+
         const int (*candidates)[2] = forest_dest;
         int n_cand = int(sizeof(forest_dest) / sizeof(forest_dest[0]));
-        if(_shape == room_shape::sandstone_bridges)
+        if(_shape == room_shape::forest_boss)
+        {
+            candidates = forest_boss_dest;
+            n_cand = int(sizeof(forest_boss_dest) / sizeof(forest_boss_dest[0]));
+        }
+        else if(_shape == room_shape::sandstone_bridges)
         {
             candidates = sandstone_dest;
             n_cand = int(sizeof(sandstone_dest) / sizeof(sandstone_dest[0]));
@@ -542,6 +722,7 @@ namespace dof
         case room_shape::forest_river:      return "Riverbank Crossing";
         case room_shape::forest_ravine:     return "Mossy Ravine";
         case room_shape::forest_shrine:     return "Overgrown Shrine";
+        case room_shape::forest_boss:       return "Grove Ring";
         case room_shape::sandstone_bridges: return "Twin Bridges";
         case room_shape::sanctum_ring:      return "Sanctum Ring";
         default:                            return "Arena";
@@ -556,6 +737,7 @@ namespace dof
         case room_shape::forest_river:      return "River";
         case room_shape::forest_ravine:     return "Ravine";
         case room_shape::forest_shrine:     return "Shrine";
+        case room_shape::forest_boss:       return "Boss";
         case room_shape::sandstone_bridges: return "Bridges";
         case room_shape::sanctum_ring:      return "Sanctum";
         default:                            return "Arena";
@@ -584,8 +766,12 @@ namespace dof
 
     void procedural_room::reset()
     {
+        _solids.clear();
+        _overlay.clear();
+        _camera.reset();
         _ambient.stop();
         _weather_bg.reset();
+        _fg_bg.reset();
         _bg.reset();
     }
 
@@ -593,10 +779,14 @@ namespace dof
     {
         _shape = shape;
         _biome = biome_for_shape(shape);
+        _solids.clear();
+        _overlay.clear();
+        _camera = camera;
 
         // Free previous BGs before allocating the new ones to avoid VRAM spikes
         _ambient.stop();
         _weather_bg.reset();
+        _fg_bg.reset();
         _bg.reset();
         switch(_shape)
         {
@@ -617,6 +807,15 @@ namespace dof
         case room_shape::forest_shrine:
             _bg = bn::regular_bg_items::arena_forest_shrine.create_bg(0, 0);
             break;
+        case room_shape::forest_boss:
+            _bg = bn::regular_bg_items::arena_forest_boss.create_bg(0, 0);
+            _fg_bg = bn::regular_bg_items::arena_forest_boss_fg.create_bg_optional(0, 128);
+            if(_fg_bg)
+            {
+                _fg_bg->set_priority(2);
+                _fg_bg->set_camera(camera);
+            }
+            break;
         default:
             _bg = bn::regular_bg_items::arena.create_bg(0, 0);
             break;
@@ -636,8 +835,17 @@ namespace dof
 
     void procedural_room::update_weather(const bn::fixed_point& cam_pos, int tick)
     {
+        update_overlay(cam_pos);
+        if(_fg_bg)
+        {
+            // Keep 512x256 southern-wall foreground BG from wrapping into the north half
+            _fg_bg->set_visible(cam_pos.y() > 16);
+        }
+
         if(! _weather_bg)
         {
+            // Forest rooms have no haze layer, but their leaves and motes still move.
+            _ambient.update(cam_pos, tick);
             return;
         }
         // 1.15x foreground parallax + gentle biome-specific wind/mist drift

@@ -41,6 +41,8 @@
 #include "bn_sprite_items_mauler_mark.h"
 #include "bn_sprite_items_cairn_hurler.h"
 #include "bn_sprite_items_cairn_stone.h"
+#include "bn_sprite_items_thornhide_l.h"
+#include "bn_sprite_items_thornhide_r.h"
 #include "bn_sprite_items_warden.h"
 #include "bn_sprite_items_fireball.h"
 #include "bn_sprite_items_ember.h"
@@ -81,6 +83,8 @@
 #include "dof_throw_art.h"
 #include "dof_enemy_art.h"
 #include "dof_enemy_probe.h"
+#include "dof_boss_art.h"
+#include "dof_boss_probe.h"
 
 namespace dof
 {
@@ -92,6 +96,7 @@ combat_probe_t combat_probe;
 run_probe_t run_probe;
 throw_probe_t throw_probe;
 enemy_probe_t enemy_probe;
+boss_probe_t boss_probe;
 
 namespace
 {
@@ -106,6 +111,7 @@ namespace
     // Wide safety bound for 512x512 procedural rooms (actual walls/pits enforced by procedural_room).
     constexpr int run_arena_r = 320;
     constexpr int hero_radius = 4;   // world units kept between the hero's feet and a wall or ledge
+    constexpr int prop_radius = 7;   // trunks, pillars, braziers and barrels (see procedural_room::add_solid)
 
     // How far above its ground point each sprite's centre is drawn.
     // imp_lift and prop_lift adapt automatically to stand-in vs art/ override sprite sizes.
@@ -124,7 +130,13 @@ namespace
         bramble,
         mauler,
         hurler,
+        thornhide,
     };
+
+    bool is_boss(enemy_kind kind)
+    {
+        return kind == enemy_kind::warden || kind == enemy_kind::thornhide;
+    }
 
     const bn::sprite_item& enemy_item(enemy_kind kind)
     {
@@ -136,6 +148,7 @@ namespace
         case enemy_kind::bramble: return bn::sprite_items::bramblebeak;
         case enemy_kind::mauler: return bn::sprite_items::mossback_mauler;
         case enemy_kind::hurler: return bn::sprite_items::cairn_hurler;
+        case enemy_kind::thornhide: return bn::sprite_items::thornhide_l;
         default: return bn::sprite_items::warden;
         }
     }
@@ -146,7 +159,8 @@ namespace
                kind == enemy_kind::glob ? enemy_art::glob::death_duration :
                kind == enemy_kind::bramble ? enemy_art::bramble::death_duration :
                kind == enemy_kind::mauler ? enemy_art::mauler::death_duration :
-               kind == enemy_kind::hurler ? enemy_art::hurler::death_duration : enemy_art::wisp::death_duration;
+               kind == enemy_kind::hurler ? enemy_art::hurler::death_duration :
+               kind == enemy_kind::thornhide ? 66 : enemy_art::wisp::death_duration;
     }
 
     int enemy_attack_duration(enemy_kind kind)
@@ -183,6 +197,10 @@ namespace
         bn::fixed_point attack_target {};
         bn::optional<bn::sprite_ptr> attack_marker {};
         enemy_status status {};   // Burn and Charge (dof_boons.h)
+        bn::optional<bn::sprite_ptr> body_part {};
+        int boss_phase = 1;
+        int boss_combo = 0;
+        int boss_windup = 30;
     };
 
     struct projectile
@@ -191,6 +209,8 @@ namespace
         bn::fixed_point pos;
         bn::fixed_point vel;
         int life;
+        bool debris = false;
+        int launch_delay = 0;
     };
 
     struct thrown_stone
@@ -365,6 +385,7 @@ namespace
             _text(dof::sprite_font)
         {
             enemy_probe = enemy_probe_t();
+            boss_probe = boss_probe_t();
             flame_probe = flame_probe_t();
             fall_probe = 0;
             gear_probe = gear_probe_t();
@@ -392,6 +413,11 @@ namespace
 
             for(int room = 1; room <= rooms_per_run; ++room)
             {
+                if(_room_override >= 0)
+                {
+                    room = _room_override;
+                    _room_override = -1;
+                }
                 result.room = room;
 
                 if(! play_room(room))
@@ -453,6 +479,7 @@ namespace
         bn::vector<bn::sprite_ptr, 12> _hearts;
         bn::vector<bn::sprite_ptr, 8> _ember_hud;
         bn::vector<bn::sprite_ptr, 12> _boss_bar;
+        bn::vector<bn::sprite_ptr, 12> _boss_name;
         bn::vector<bn::sprite_ptr, 24> _banner;
 
         // hero state (world coordinates)
@@ -461,6 +488,7 @@ namespace
         bn::fixed_point _cam_pos;
         int _next_shape = -1;
         int _current_room_num = 1;
+        int _room_override = -1;
         int _max_hp = 3;
         int _hp = 3;
         int _damage = 1;
@@ -872,8 +900,7 @@ namespace
                     bn::fixed_point next = it->pos + it->vel;
                     if(_room.can_stand(next, false))
                     {
-                        push_out_of_props(next, 14);
-                        it->pos = next;
+                        it->pos = _room.push_out_of_solids(next, 7, false);
                     }
                     else
                     {
@@ -981,13 +1008,11 @@ namespace
             const bn::sprite_item& door_item = door_item_for_biome(b);
 
             // Two doors, each showing its reward & next room within the current World (Act):
-            // Rooms 1-3 = Act I (Whispering Woods: Sunlit Glade / Mossy Ravine / Overgrown Shrine)
-            // Room 4    = Act II (Sun-Bleached Ruins: Twin Bridges)
-            // Room 5    = Act III (Dragon Sanctum: The Warden)
+            // Three forest rooms lead to Thornhide in room 4; the Warden stays in room 8.
             reward_kind rewards[2];
             _book.roll_doors(_rng, _hp < _max_hp, rewards);
             room_shape next_shapes[2] = { room_shape::forest_ravine, room_shape::forest_shrine };
-            if(_current_room_num <= 2)
+            if(_current_room_num == 1)
             {
                 // Stay in Act I (Whispering Woods): offer two distinct OTHER forest room layouts!
                 static constexpr room_shape forest_pool[4] = {
@@ -1007,11 +1032,17 @@ namespace
             }
             else if(_current_room_num == 3)
             {
+                // Act I Boss Zone (Grove Ring)
+                next_shapes[0] = room_shape::forest_boss;
+                next_shapes[1] = room_shape::forest_boss;
+            }
+            else if(_current_room_num >= 4 && _current_room_num < rooms_per_run - 1)
+            {
                 // Act I finale -> transition into Act II (Sun-Bleached Ruins)
                 next_shapes[0] = room_shape::sandstone_bridges;
                 next_shapes[1] = room_shape::sandstone_bridges;
             }
-            else
+            else if(_current_room_num >= rooms_per_run - 1)
             {
                 // Act II finale -> transition into Act III (Dragon Sanctum / The Warden)
                 next_shapes[0] = room_shape::sanctum_ring;
@@ -1076,6 +1107,7 @@ namespace
         void spawn_props_for_biome(int biome_idx)
         {
             _props.clear();
+            _room.clear_solids();
             _giant_tree_parts.clear();
             const bn::sprite_item& obs_item =
                 (biome_idx % 3) == 1 ? bn::sprite_items::prop_pillar :
@@ -1122,6 +1154,7 @@ namespace
                     sh.set_blending_enabled(true);
                     sh.set_scale(bn::fixed(1.65));
                     _props.push_back(arena_prop{ bn::move(bl), bn::move(sh), p, false, part_off });
+                    _room.add_solid(p, prop_radius, false);
                     continue;
                 }
 
@@ -1135,6 +1168,7 @@ namespace
                 sh.set_z_order(1000);
                 sh.set_blending_enabled(true);
                 _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, is_brazier, -1 });
+                _room.add_solid(p, prop_radius, false);
             }
 
             // Spawn smashable biome destructibles (barrels / sandstone urns / explosive ember urns)
@@ -1158,6 +1192,7 @@ namespace
                 _destructibles.push_back(destructible_prop{
                     bn::move(spr), bn::move(sh), p, b_id, 0, 0
                 });
+                _room.add_solid(p, prop_radius, true);
             }
         }
 
@@ -1168,6 +1203,7 @@ namespace
                 return;
             }
             d.state = 1;
+            _room.remove_solid(d.pos);
             d.timer = 4;  // 4-frame impact flash & crack
             d.sprite.set_tiles(bn::sprite_items::destructibles.tiles_item(), d.biome * 4 + 1);
             bn::sound_items::sfx_hit.play(0.55, 1.35, 0);
@@ -1243,24 +1279,6 @@ namespace
                         d.sprite.set_tiles(bn::sprite_items::destructibles.tiles_item(), d.biome * 4 + 3);
                         d.sprite.set_z_order(990);
                     }
-                }
-            }
-        }
-
-        void push_out_of_props(bn::fixed_point& pos, int min_dist)
-        {
-            int min_d2 = min_dist * min_dist;
-            for(const arena_prop& pr : _props)
-            {
-                bn::fixed dx = pos.x() - pr.pos.x();
-                bn::fixed dy = pos.y() - pr.pos.y();
-                bn::fixed d2 = dx * dx + dy * dy;
-                if(d2 < min_d2 && d2 > 0)
-                {
-                    bn::fixed d = bn::sqrt(d2);
-                    bn::fixed push = bn::fixed(min_dist) - d;
-                    pos.set_x(pos.x() + dx * push / d);
-                    pos.set_y(pos.y() + dy * push / d);
                 }
             }
         }
@@ -1382,7 +1400,8 @@ namespace
         static int radius(enemy_kind kind)
         {
             return kind == enemy_kind::imp || kind == enemy_kind::bramble ? 5 : kind == enemy_kind::wraith ? 7 :
-                   kind == enemy_kind::glob ? 6 : kind == enemy_kind::mauler || kind == enemy_kind::hurler ? 11 : 14;
+                   kind == enemy_kind::glob ? 6 : kind == enemy_kind::mauler || kind == enemy_kind::hurler ? 11 :
+                   kind == enemy_kind::thornhide ? 20 : 14;
         }
 
         // ---------------------------------------------------------------- rooms
@@ -1392,12 +1411,19 @@ namespace
             run_probe.room = room;
             ++run_probe.rooms_entered;
             _current_room_num = room;
-            bool boss_room = room == rooms_per_run;
-            room_shape shape = boss_room ? room_shape::sanctum_ring :
+            bool forest_boss = room == first_boss_room;
+            bool boss_room = forest_boss || room == rooms_per_run;
+            room_shape shape = forest_boss ? room_shape::forest_boss : boss_room ? room_shape::sanctum_ring :
                                (_next_shape >= 0 ? static_cast<room_shape>(_next_shape) :
                                 (room <= 3 ? room_shape::forest_clearing : room_shape::sandstone_bridges));
             _next_shape = -1;
             load_room_layout(shape, unsigned(_rng.get_int(0, 65535)), boss_room);
+            if(forest_boss)
+            {
+                _props.clear();
+                _destructibles.clear();
+                _room.clear_solids();
+            }
 
             _pos = _room.hero_spawn();
             _last_safe_pos = _pos;
@@ -1427,6 +1453,7 @@ namespace
             _flames.clear();
             sync_knives();
             _boss_bar.clear();
+            _boss_name.clear();
             _boss_bucket = -1;
             refresh_hud();
             _avatar.update(_motor, _tuning.dash_charges);
@@ -1438,12 +1465,21 @@ namespace
             bool doors_unlocked = false;
             int hovered_door = -1;
 
-            show_banner(boss_room ? "The Warden" : room_label(room));
+            if(forest_boss) show_banner("Thornhide, the Rootbreaker");
+            else if(boss_room) show_banner("The Warden");
+            else show_banner(room_label(room));
             fade_from_black();
             int banner_timer = 90;
 
             while(true)
             {
+                if(bn::keypad::r_held() && bn::keypad::b_held() && bn::keypad::select_pressed())
+                {
+                    _room_override = first_boss_room;
+                    _next_shape = -1;
+                    fade_to_black();
+                    return true;
+                }
                 if(bn::keypad::r_held() && bn::keypad::l_pressed() && ! boss_room)
                 {
                     // Playtest encounter: Up isolates the Mauler, Down the Bramblebeak.
@@ -1486,20 +1522,26 @@ namespace
                     _enemies.clear();
                     wave = waves;
                 }
+                else if(bn::keypad::b_held() && bn::keypad::select_pressed())
+                {
+                    // Playtest chord (B+SELECT): show the room's collision edges
+                    _room.set_collision_overlay(! _room.collision_overlay());
+                }
                 else if(bn::keypad::select_pressed())
                 {
-                    // Cycle through all 6 themed arenas in World order:
-                    // Act I Woods (Glade -> River -> Ravine -> Shrine) -> Act II Bridges -> Act III Sanctum
-                    static constexpr room_shape order[6] = {
+                    // Cycle through all 7 themed arenas in World order:
+                    // Act I Woods (Glade -> River -> Ravine -> Shrine -> Grove Ring Boss) -> Act II Bridges -> Act III Sanctum
+                    static constexpr room_shape order[7] = {
                         room_shape::forest_clearing,
                         room_shape::forest_river,
                         room_shape::forest_ravine,
                         room_shape::forest_shrine,
+                        room_shape::forest_boss,
                         room_shape::sandstone_bridges,
                         room_shape::sanctum_ring,
                     };
                     int cur = 0;
-                    for(int i = 0; i < 6; ++i)
+                    for(int i = 0; i < 7; ++i)
                     {
                         if(order[i] == _room.current_shape())
                         {
@@ -1507,7 +1549,7 @@ namespace
                             break;
                         }
                     }
-                    room_shape next_s = order[(cur + 1) % 6];
+                    room_shape next_s = order[(cur + 1) % 7];
                     load_room_layout(next_s, unsigned(_rng.get_int(0, 65535)));
                     _pos = _room.hero_spawn();
                     _last_safe_pos = _pos;
@@ -1541,11 +1583,12 @@ namespace
                     {
                         cleared = true;
                         _projectiles.clear();
+                        boss_probe.debris_active = 0;
                         clear_stones();
 
                         if(boss_room)
                         {
-                            return finish_boss();
+                            return finish_boss(forest_boss);
                         }
 
                         _run_embers += room * 2;
@@ -1599,7 +1642,7 @@ namespace
                 {
                     int bob = ((_walk_tick / 10) % 4 == 1) ? 1 : ((_walk_tick / 10) % 4 == 2) ? 2 : ((_walk_tick / 10) % 4 == 3) ? 1 : 0;
                     int near_idx = -1;
-                    bool next_is_boss = (room + 1) == rooms_per_run;
+                    bool next_is_boss = (room + 1) == first_boss_room || (room + 1) == rooms_per_run;
 
                     for(int i = 0; i < _doors.size(); ++i)
                     {
@@ -1652,7 +1695,8 @@ namespace
                             bn::string<32> prompt = "A: ";
                             prompt += reward_name(d.reward);
                             prompt += " - ";
-                            prompt += next_is_boss ? bn::string_view("Warden") : procedural_room::shape_short_name(d.next_shape);
+                            prompt += (room + 1) == first_boss_room ? bn::string_view("Thornhide") :
+                                      next_is_boss ? bn::string_view("Warden") : procedural_room::shape_short_name(d.next_shape);
                             show_banner(prompt);
                             banner_timer = 0;
                         }
@@ -1746,12 +1790,13 @@ namespace
 
             const bn::sprite_item& item = enemy_item(kind);
             int base_hp = kind == enemy_kind::imp || kind == enemy_kind::glob || kind == enemy_kind::bramble ? 2 :
-                          kind == enemy_kind::mauler ? 8 : kind == enemy_kind::hurler ? 6 : kind == enemy_kind::wraith ? 4 : 40;
+                          kind == enemy_kind::mauler ? 8 : kind == enemy_kind::hurler ? 6 : kind == enemy_kind::wraith ? 4 :
+                          kind == enemy_kind::thornhide ? 30 : 40;
             int hp = scaled_hp(base_hp);
             _enemies.push_back(enemy{ kind, item.create_sprite(project(p)), bn::sprite_items::shadow.create_sprite(project(p)),
                                       p, bn::fixed_point(), hp, hp });
             enemy& e = _enemies.back();
-            if(kind != enemy_kind::warden) ++enemy_probe.spawned;
+            if(! is_boss(kind)) ++enemy_probe.spawned;
             if(kind == enemy_kind::wraith) ++enemy_probe.wisp_spawned;
             if(kind == enemy_kind::glob) ++enemy_probe.glob_spawned;
             if(kind == enemy_kind::bramble) ++enemy_probe.bramble_spawned;
@@ -1766,6 +1811,15 @@ namespace
             // Staggered, so a wave ripples in instead of popping all at once.
             e.spawn = spawn_reveal + spawn_telegraph + _rng.get_int(28);
             e.sprite.set_visible(false);
+            if(kind == enemy_kind::thornhide)
+            {
+                e.body_part = bn::sprite_items::thornhide_r.create_sprite(project(p));
+                e.body_part->set_camera(_camera);
+                e.body_part->set_visible(false);
+                e.shadow.set_scale(bn::fixed(2.5), bn::fixed(1.6));
+                e.timer = 40;
+                boss_probe.active = 1;
+            }
             if(kind == enemy_kind::mauler || kind == enemy_kind::hurler)
             {
                 e.shadow.set_scale(1.6);
@@ -1783,6 +1837,11 @@ namespace
         {
             if(boss_room)
             {
+                if(room == first_boss_room)
+                {
+                    add_enemy(enemy_kind::thornhide, _room.boss_spawn());
+                    return;
+                }
                 add_enemy(enemy_kind::warden, bn::fixed_point(-16, -16));
 
                 for(int i = 0; i < heat() / 2 && i < 3; ++i)
@@ -1811,17 +1870,24 @@ namespace
             }
         }
 
-        bool finish_boss()
+        bool finish_boss(bool forest_boss)
         {
             _boss_bar.clear();
-            show_banner("The Warden falls");
-            _run_embers += 10 + heat() * 3;
+            _boss_name.clear();
+            show_banner(forest_boss ? "Thornhide falls" : "The Warden falls");
+            _run_embers += (forest_boss ? 15 : 10) + heat() * 3;
+            if(forest_boss)
+            {
+                drop_gear(_pos, roll_gear(_gear_rng, gear_rarity::rare), 0, 0);
+                ++boss_probe.reward_drops;
+            }
             refresh_hud();
 
             for(int i = 0; i < 120; ++i)
             {
                 update_hero();
                 update_pickups();
+                update_loot_and_chest();
                 update_camera();
                 bn::core::update();
             }
@@ -2555,7 +2621,6 @@ namespace
             }
 
             _pos = next_pos;
-            push_out_of_props(_pos, 11);
             _motor.set_pos(_pos);
 
             if(_motor.dash_started())
@@ -3040,6 +3105,29 @@ namespace
             _projectiles.back().sprite.set_camera(_camera);
         }
 
+        void crash_debris(const enemy& e)
+        {
+            // The impact sprays uprooted stones back into the arena. Fixed rays,
+            // with generous gaps: these never steer after leaving the crash.
+            int count = e.boss_phase == 1 ? 3 : 5;
+            bn::fixed aim = angle_between(e.pos, _pos);
+            for(int i = 0; i < count && ! _projectiles.full(); ++i)
+            {
+                bn::fixed angle = aim + (i - count / 2) * 26;
+                while(angle < 0) angle += 360;
+                while(angle >= 360) angle -= 360;
+                bn::fixed_point origin = e.pos + from_angle(angle, 12);
+                _projectiles.push_back(projectile{
+                    bn::sprite_items::cairn_stone.create_sprite(project(origin, 5)),
+                    origin, from_angle(angle, e.boss_phase == 1 ? bn::fixed(1.0) : bn::fixed(1.25)),
+                    110, true, 20 });
+                _projectiles.back().sprite.set_camera(_camera);
+                if(e.boss_phase == 1) ++boss_probe.phase_one_debris;
+                else ++boss_probe.phase_two_debris;
+            }
+            ++boss_probe.debris_bursts;
+        }
+
         void drop_embers(const bn::fixed_point& at, int count)
         {
             for(int i = 0; i < count && ! _pickups.full(); ++i)
@@ -3101,9 +3189,11 @@ namespace
                             e.kind == enemy_kind::glob ? enemy_art::glob::flash_frame :
                             e.kind == enemy_kind::bramble ? enemy_art::bramble::flash_frame :
                             e.kind == enemy_kind::mauler ? enemy_art::mauler::flash_frame :
-                            e.kind == enemy_kind::hurler ? enemy_art::hurler::flash_frame : 4;
+                            e.kind == enemy_kind::hurler ? enemy_art::hurler::flash_frame :
+                            e.kind == enemy_kind::thornhide ? boss_art::flash_frame : 4;
                     const bn::sprite_item& item = enemy_item(e.kind);
                     e.sprite.set_tiles(item.tiles_item(), (e.spawn / 3) % 2 ? flash_frame : 0);
+                    if(e.body_part) e.body_part->set_tiles(bn::sprite_items::thornhide_r.tiles_item(), (e.spawn / 3) % 2 ? flash_frame : 0);
                     place_enemy(e);
                     if(e.spawn == 0 && e.kind == enemy_kind::glob) e.anim = 0;
                     continue;
@@ -3122,9 +3212,12 @@ namespace
                             e.shadow.set_visible(false);
                             e.attack_marker.reset();
                             if(e.kind == enemy_kind::mauler) enemy_probe.mauler_marker = 0;
-                            drop_embers(e.pos, e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? 3 : e.kind == enemy_kind::wraith ? 2 : 1);
-                            ++enemy_probe.deaths_started;
-                            on_kill(e.pos);
+                            if(! is_boss(e.kind))
+                            {
+                                drop_embers(e.pos, e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? 3 : e.kind == enemy_kind::wraith ? 2 : 1);
+                                ++enemy_probe.deaths_started;
+                                on_kill(e.pos);
+                            }
                         }
                         else ++e.death_tick;
                         update_enemy_sprite(e);
@@ -3145,7 +3238,7 @@ namespace
                 }
                 bn::fixed d2 = dist2(e.pos, _pos);
                 bn::fixed to_hero = angle_between(e.pos, _pos);
-                if(e.attack_tick < 0)
+                if(e.attack_tick < 0 && (e.kind != enemy_kind::thornhide || e.state == 0))
                 {
                     e.facing_left = project(_pos).x() < project(e.pos).x();
                     e.facing_back = project(_pos).y() < project(e.pos).y();
@@ -3153,6 +3246,9 @@ namespace
 
                 switch(e.kind)
                 {
+                case enemy_kind::thornhide:
+                    update_thornhide(e, d2, to_hero);
+                    break;
                 case enemy_kind::hurler:
                     if(e.attack_tick < 0)
                     {
@@ -3325,10 +3421,21 @@ namespace
                     break;
                 }
 
-                e.pos += e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? e.knock / 4 : e.knock;
+                if(e.kind != enemy_kind::thornhide) e.pos += e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? e.knock / 4 : e.knock;
                 e.knock = bn::fixed_point(e.knock.x() * bn::fixed(0.75), e.knock.y() * bn::fixed(0.75));
                 bool can_float = (e.kind == enemy_kind::wraith);
-                e.pos = _room.move(prev_epos, e.pos, bn::min(radius(e.kind), 10), can_float);
+                bn::fixed_point desired = e.pos;
+                e.pos = _room.move(prev_epos, e.pos, e.kind == enemy_kind::thornhide ? 18 : bn::min(radius(e.kind), 10), can_float);
+                if(e.kind == enemy_kind::thornhide && e.state == 2 && dist2(e.pos, desired) > 1)
+                {
+                    e.state = 5;
+                    e.timer = 54;
+                    e.boss_combo = 0;
+                    ++boss_probe.wall_staggers;
+                    crash_debris(e);
+                    _shake = bn::max(_shake, 8);
+                    bn::sound_items::sfx_boom.play(0.65, 0.8, 0);
+                }
 
                 bool hound_active = e.kind == enemy_kind::imp &&
                         e.attack_tick >= enemy_art::hound::active_start && e.attack_tick < enemy_art::hound::active_end;
@@ -3352,8 +3459,26 @@ namespace
                         e.attack_tick >= enemy_art::mauler::active_start && e.attack_tick < enemy_art::mauler::active_end &&
                         dist2(e.attack_target, _pos) < (enemy_art::mauler::splash_radius + 4) * (enemy_art::mauler::splash_radius + 4);
                 if(e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler) can_hurt = false;
+                bool boar_hit = false;
+                if(e.kind == enemy_kind::thornhide)
+                {
+                    can_hurt = false;
+                    if(e.state == 2) boar_hit = dist2(e.pos + from_angle(e.attack_angle, 8), _pos) < 23 * 23;
+                    int age = 36 - e.timer;
+                    if(e.state == 4 && age >= 18 && age < 26)
+                    {
+                        bn::fixed_point delta = project(_pos) - project(e.pos);
+                        bn::fixed_point direction = from_angle(e.attack_angle, 100);
+                        bn::fixed_point projected(direction.x() - direction.y(), (direction.x() + direction.y()) / 2);
+                        bn::fixed angle = bn::degrees_atan2(-projected.y().round_integer(), projected.x().round_integer());
+                        if(angle < 0) angle += 360;
+                        bn::fixed ux = bn::degrees_lut_cos(angle), uy = -bn::degrees_lut_sin(angle);
+                        boar_hit = combat_art::contains((delta.x()*ux+delta.y()*uy).round_integer(),
+                                                       (-delta.x()*uy+delta.y()*ux).round_integer(),4,46,24);
+                    }
+                }
 
-                if((can_hurt && dist2(e.pos, _pos) < touch * touch) || mauler_hit)
+                if((can_hurt && dist2(e.pos, _pos) < touch * touch) || mauler_hit || boar_hit)
                 {
                     int old_hp = _hp;
                     hurt_hero();
@@ -3361,6 +3486,7 @@ namespace
                     if(e.kind == enemy_kind::glob && _hp < old_hp) enemy_probe.glob_damage_tick = e.attack_tick;
                     if(e.kind == enemy_kind::bramble && _hp < old_hp) enemy_probe.bramble_damage_tick = e.attack_tick;
                     if(e.kind == enemy_kind::mauler && _hp < old_hp) enemy_probe.mauler_damage_tick = e.attack_tick;
+                    if(e.kind == enemy_kind::thornhide && _hp < old_hp) boss_probe.damage_state = e.state;
                 }
 
                 if(e.flash > 0)
@@ -3392,10 +3518,16 @@ namespace
                 if(it->hp <= 0 && it->spawn == 0 &&
                         (it->kind == enemy_kind::warden || it->death_tick >= death_duration))
                 {
-                    if(it->kind == enemy_kind::warden)
+                    if(is_boss(it->kind))
                     {
                         bn::sound_items::sfx_boom.play(1);
                         _shake = 30;
+                        if(it->kind == enemy_kind::thornhide)
+                        {
+                            ++boss_probe.defeats;
+                            boss_probe.active = 0;
+                            boss_probe.body_parts = 0;
+                        }
                     }
                     else ++enemy_probe.deaths_finished;
                     it = _enemies.erase(it);
@@ -3407,6 +3539,97 @@ namespace
             }
 
             update_boss_bar();
+        }
+
+        void aim_thornhide(enemy& e, bn::fixed angle)
+        {
+            e.attack_angle = angle;
+            bn::fixed_point d = from_angle(angle, 100);
+            e.facing_left = d.x() - d.y() < 0;
+            e.facing_back = d.x() + d.y() < 0;
+        }
+
+        void update_thornhide(enemy& e, bn::fixed d2, bn::fixed to_hero)
+        {
+            if(e.boss_phase == 1 && e.hp * 2 <= e.max_hp)
+            {
+                e.boss_phase = 2;
+                bn::sound_items::sfx_boom.play(0.6, 0.7, 0);
+                _shake = bn::max(_shake, 6);
+            }
+            switch(e.state)
+            {
+            case 0: // Slow stalk, followed by a committed attack.
+                e.pos += from_angle(to_hero, enemy_speed(0.18));
+                if(--e.timer <= 0)
+                {
+                    aim_thornhide(e, to_hero);
+                    if(d2 < 42 * 42)
+                    {
+                        e.state = 4;
+                        e.timer = 36;
+                        ++boss_probe.sweeps;
+                    }
+                    else
+                    {
+                        e.state = 1;
+                        e.boss_windup = 30;
+                        e.timer = e.boss_windup;
+                        e.boss_combo = e.boss_phase == 2 ? 1 : 0;
+                    }
+                }
+                break;
+            case 1: // Brace and lower the head; no tracking after commitment.
+                if(--e.timer <= 0)
+                {
+                    e.state = 2;
+                    e.timer = 36;
+                    ++boss_probe.charges;
+                    bn::sound_items::sfx_dash.play(0.65, 0.75, 0);
+                }
+                break;
+            case 2:
+                e.pos += from_angle(e.attack_angle, enemy_speed(e.boss_phase == 2 ? bn::fixed(3.6) : bn::fixed(3.2)));
+                if(--e.timer <= 0)
+                {
+                    // Dig in and skid even when the charge misses the boundary.
+                    crash_debris(e);
+                    _shake = bn::max(_shake, 5);
+                    bn::sound_items::sfx_boom.play(0.5, 0.9, 0);
+                    if(e.boss_combo > 0)
+                    {
+                        --e.boss_combo;
+                        ++boss_probe.double_charges;
+                        e.state = 1;
+                        e.boss_windup = 24;
+                        e.timer = e.boss_windup;
+                        aim_thornhide(e, to_hero);
+                    }
+                    else
+                    {
+                        e.state = 3;
+                        e.timer = 44;
+                    }
+                }
+                break;
+            case 3: // Brake and breathe: a long safe punish window.
+            case 5: // Wall collision: even longer stagger, cancels a combo.
+                if(--e.timer <= 0)
+                {
+                    e.state = 0;
+                    e.timer = 36;
+                }
+                break;
+            case 4:
+                if(--e.timer <= 0)
+                {
+                    e.state = 0;
+                    e.timer = 36;
+                }
+                break;
+            default:
+                break;
+            }
         }
 
         void update_warden(enemy& e, bn::fixed d2, bn::fixed to_hero)
@@ -3469,6 +3692,21 @@ namespace
 
         void place_enemy(enemy& e)
         {
+            if(e.kind == enemy_kind::thornhide)
+            {
+                bn::fixed_point center = project(e.pos, 29);
+                int offset = e.facing_left ? 32 : -32;
+                e.sprite.set_position(center + bn::fixed_point(offset, 0));
+                e.sprite.set_z_order(depth_z(e.pos));
+                if(e.body_part)
+                {
+                    e.body_part->set_position(center - bn::fixed_point(offset, 0));
+                    e.body_part->set_z_order(depth_z(e.pos));
+                    e.body_part->set_visible(e.sprite.visible());
+                }
+                e.shadow.set_position(project(e.pos));
+                return;
+            }
             int lift = e.kind == enemy_kind::warden || e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? warden_lift :
                        e.kind == enemy_kind::wraith ? wraith_lift : imp_lift;
 
@@ -3479,6 +3717,69 @@ namespace
 
         void update_enemy_sprite(enemy& e)
         {
+            if(e.kind == enemy_kind::thornhide)
+            {
+                int base = e.facing_back ? boss_art::move_ne_start : boss_art::move_se_start;
+                int pose = combat_art::pose_at(e.anim % 44, boss_art::move_se_ticks);
+                int* mask = &boss_probe.move_poses;
+                int* back_mask = e.facing_back ? &boss_probe.back_move : nullptr;
+                if(e.death_tick >= 0)
+                {
+                    base = boss_art::death_se_start;
+                    pose = combat_art::pose_at(e.death_tick, boss_art::death_se_ticks);
+                    mask = &boss_probe.death_poses;
+                    back_mask = nullptr;
+                }
+                else if(e.state == 1 || e.state == 2 || (e.state == 3 && e.timer > 36))
+                {
+                    base = e.facing_back ? boss_art::charge_ne_start : boss_art::charge_se_start;
+                    pose = e.state == 1 ? (e.boss_windup - e.timer < 12 ? 0 : 1) :
+                           e.state == 2 ? 2 + ((36 - e.timer) / 4) % 3 : 5;
+                    mask = &boss_probe.charge_poses;
+                    back_mask = e.facing_back ? &boss_probe.back_charge : nullptr;
+                }
+                else if(e.state == 4)
+                {
+                    base = e.facing_back ? boss_art::sweep_ne_start : boss_art::sweep_se_start;
+                    pose = combat_art::pose_at(36 - e.timer, boss_art::sweep_se_ticks);
+                    mask = &boss_probe.sweep_poses;
+                    back_mask = e.facing_back ? &boss_probe.back_sweep : nullptr;
+                }
+                else if(e.state == 3 || e.state == 5)
+                {
+                    base = boss_art::stagger_se_start;
+                    pose = e.state == 5 ? combat_art::pose_at(54 - e.timer, boss_art::stagger_se_ticks) : bn::min(5, 3 + (36 - e.timer) / 12);
+                    mask = &boss_probe.stagger_poses;
+                    back_mask = nullptr;
+                }
+                int frame = base + pose;
+                if(e.flash && e.death_tick < 0) frame = e.facing_back ? boss_art::flash_back_frame : boss_art::flash_frame;
+                else
+                {
+                    *mask |= 1 << pose;
+                    if(back_mask) *back_mask |= 1 << pose;
+                }
+                e.sprite.set_tiles(bn::sprite_items::thornhide_l.tiles_item(), frame);
+                e.sprite.set_horizontal_flip(e.facing_left);
+                if(e.body_part)
+                {
+                    e.body_part->set_tiles(bn::sprite_items::thornhide_r.tiles_item(), frame);
+                    e.body_part->set_horizontal_flip(e.facing_left);
+                }
+                boss_probe.active = 1;
+                boss_probe.state = e.death_tick >= 0 ? 6 : e.state;
+                boss_probe.timer = e.timer;
+                boss_probe.phase = e.boss_phase;
+                boss_probe.hp = e.hp;
+                boss_probe.max_hp = e.max_hp;
+                boss_probe.x = e.pos.x().data();
+                boss_probe.y = e.pos.y().data();
+                boss_probe.angle = e.attack_angle.data();
+                boss_probe.combo = e.boss_combo;
+                boss_probe.body_parts = 2;
+                place_enemy(e);
+                return;
+            }
             int frame = 0;
             const bn::sprite_item* item = &bn::sprite_items::kiln_hound;
 
@@ -3609,7 +3910,7 @@ namespace
 
             for(const enemy& e : _enemies)
             {
-                if(e.kind == enemy_kind::warden)
+                if(is_boss(e.kind))
                 {
                     boss = &e;
                 }
@@ -3624,6 +3925,13 @@ namespace
 
             _boss_bucket = bucket;
             _boss_bar.clear();
+            _boss_name.clear();
+
+            if(boss)
+            {
+                _text.set_center_alignment();
+                _text.generate(0, 64, boss->kind == enemy_kind::thornhide ? "THORNHIDE" : "WARDEN", _boss_name);
+            }
 
             for(int i = 0; i < bucket; ++i)
             {
@@ -3635,13 +3943,22 @@ namespace
 
         void update_projectiles()
         {
+            boss_probe.debris_active = 0;
             for(auto it = _projectiles.begin(); it != _projectiles.end();)
             {
-                it->pos += it->vel;
-                --it->life;
-                it->sprite.set_position(project(it->pos, fireball_lift));
+                bool airborne = it->launch_delay == 0;
+                if(airborne)
+                {
+                    it->pos += it->vel;
+                    --it->life;
+                }
+                else --it->launch_delay;
+                it->sprite.set_position(project(it->pos, it->debris ? 5 + it->launch_delay / 3 : fireball_lift));
                 it->sprite.set_z_order(depth_z(it->pos) - 1);
-                it->sprite.set_tiles(bn::sprite_items::fireball.tiles_item(), (it->life / 4) % 2);
+                if(it->debris)
+                    it->sprite.set_tiles(bn::sprite_items::cairn_stone.tiles_item(), (it->life / 5) % 4);
+                else
+                    it->sprite.set_tiles(bn::sprite_items::fireball.tiles_item(), (it->life / 4) % 2);
                 bool hit_prop = false;
                 for(const arena_prop& pr : _props)
                 {
@@ -3657,9 +3974,11 @@ namespace
                            it->pos.x() < -run_arena_r - 4 || it->pos.x() > run_arena_r + 4 ||
                            it->pos.y() < -run_arena_r - 4 || it->pos.y() > run_arena_r + 4;
 
-                if(_hp > 0 && dist2(it->pos, _pos) < 6 * 6)
+                if(airborne && _hp > 0 && dist2(it->pos, _pos) < 6 * 6)
                 {
+                    int old_hp = _hp;
                     hurt_hero();
+                    if(it->debris && _hp < old_hp) ++boss_probe.debris_hits;
                     out = ! _motor.invulnerable();
                 }
 
@@ -3669,6 +3988,7 @@ namespace
                 }
                 else
                 {
+                    if(it->debris) ++boss_probe.debris_active;
                     ++it;
                 }
             }
@@ -3708,6 +4028,19 @@ namespace
             // A little lead in the direction of travel, so dashes open up space ahead.
             bn::fixed_point lead(_pos.x() + _motor.vel().x() * 6, _pos.y() + _motor.vel().y() * 6);
             bn::fixed_point target = project(lead, hero_lift);
+            for(const enemy& e : _enemies)
+            {
+                if(e.kind == enemy_kind::thornhide && e.hp > 0)
+                {
+                    bn::fixed_point hero = project(_pos, hero_lift);
+                    bn::fixed_point boar = project(e.pos);
+                    target.set_x((bn::min(hero.x()-16,boar.x()-50) + bn::max(hero.x()+16,boar.x()+50))/2);
+                    target.set_y((bn::min(hero.y()-14,boar.y()-48) + bn::max(hero.y()+14,boar.y()))/2);
+                    target.set_x(bn::clamp(target.x(),hero.x()-95,hero.x()+95));
+                    target.set_y(bn::clamp(target.y(),hero.y()-65,hero.y()+60));
+                    break;
+                }
+            }
             // Clamp camera inside the 512x512 procedural Hades room (240x160 viewport -> +/-136, +/-176)
             target.set_x(bn::clamp(target.x(), bn::fixed(-136), bn::fixed(136)));
             target.set_y(bn::clamp(target.y(), bn::fixed(-176), bn::fixed(176)));

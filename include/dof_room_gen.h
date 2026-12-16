@@ -5,7 +5,9 @@
 #include "bn_fixed_point.h"
 #include "bn_optional.h"
 #include "bn_regular_bg_ptr.h"
+#include "bn_sprite_ptr.h"
 #include "bn_string_view.h"
+#include "bn_vector.h"
 
 #include "dof_ambient.h"
 
@@ -16,6 +18,7 @@ namespace dof
         wall = 0,
         floor = 1,
         pit = 2,
+        low = 3,    // railings, fences: blocks walking and dashing, not thrown knives
     };
 
     enum class room_shape : uint8_t
@@ -26,7 +29,8 @@ namespace dof
         forest_ravine = 3,
         forest_shrine = 4,
         forest_river = 5,
-        count = 6,
+        forest_boss = 6,
+        count = 7,
     };
 
     // Painted 512x512 2:1 isometric Hades room controller with pixel-aligned
@@ -57,7 +61,23 @@ namespace dof
         [[nodiscard]] bn::fixed_point move(const bn::fixed_point& from, const bn::fixed_point& to,
                                            int radius, bool through_ledges) const;
 
+        // Round solids standing in the room (tree trunks, pillars, braziers,
+        // barrels), resolved by move() together with the walls so nothing can
+        // be pushed through a wall. Breakable ones (barrels) let dashes through.
+        static constexpr int max_solids = 24;
+        void clear_solids();
+        void add_solid(const bn::fixed_point& centre, int radius, bool breakable);
+        void remove_solid(const bn::fixed_point& centre);
+        // Pushes a point out of the solids only (bouncing loot).
+        [[nodiscard]] bn::fixed_point push_out_of_solids(bn::fixed_point p, int radius, bool dashing) const;
+
+        // Debug: dots along the collision edges near the camera, cyan for
+        // walls and low solids, orange for pit ledges (B+SELECT in a run).
+        void set_collision_overlay(bool on) { _overlay_on = on; }
+        [[nodiscard]] bool collision_overlay() const { return _overlay_on; }
+
         bn::fixed_point hero_spawn() const;
+        bn::fixed_point boss_spawn() const;
         bn::fixed_point chest_spot() const;
         void fill_door_spots(bn::fixed_point out_doors[2], bool out_hflip[2]) const;
         int fill_prop_spots(bn::fixed_point* out_world, int max_count, unsigned seed) const;
@@ -77,7 +97,21 @@ namespace dof
     private:
         room_tile grid_at(int gx, int gy) const;
 
+        struct solid
+        {
+            bn::fixed_point centre;
+            int16_t radius;
+            bool breakable;
+        };
+
+        void update_overlay(const bn::fixed_point& cam_pos);
+
+        bn::vector<solid, max_solids> _solids;
+        bn::optional<bn::camera_ptr> _camera;
+        bn::vector<bn::sprite_ptr, 40> _overlay;
+        bool _overlay_on = false;
         bn::optional<bn::regular_bg_ptr> _bg;
+        bn::optional<bn::regular_bg_ptr> _fg_bg;
         bn::optional<bn::regular_bg_ptr> _weather_bg;
         ambient_fx _ambient;
         room_shape _shape = room_shape::forest_clearing;

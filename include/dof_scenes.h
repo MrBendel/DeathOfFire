@@ -21,7 +21,8 @@ namespace dof
         int embers = 0;
     };
 
-    // Rooms in one descent: the last one is the Warden's.
+    // Two four-room acts: Thornhide at the forest gate, then the Warden.
+    constexpr int first_boss_room = 4;
     constexpr int rooms_per_run = 8;
 
     scene title_scene(save_data& save);
