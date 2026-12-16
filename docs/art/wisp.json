@@ -1,0 +1,134 @@
+{
+  "name": "censer_wisp_candidate",
+  "display_name": "Censer Wisp",
+  "source": "../../art/source/enemies/censer_wisp/v001/wisp.png",
+  "grid": [
+    6,
+    3
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "source_anchor": [
+    0.5,
+    0.90625
+  ],
+  "target_anchor": [
+    16,
+    29
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#201828",
+    "#383040",
+    "#605868",
+    "#483048",
+    "#785070",
+    "#b08098",
+    "#705038",
+    "#b08048",
+    "#e0b868",
+    "#989080",
+    "#d8d0b8",
+    "#f0e8d0",
+    "#984038",
+    "#e86838",
+    "#f8d878"
+  ],
+  "clips": [
+    {
+      "name": "move_se",
+      "facing": "SE",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "ticks_60hz": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "loop": true,
+      "poses": [
+        "low hover",
+        "rising",
+        "high hover",
+        "tip forward",
+        "low curl",
+        "rise and return"
+      ]
+    },
+    {
+      "name": "attack_se",
+      "facing": "SE",
+      "cells": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "ticks_60hz": [
+        8,
+        8,
+        4,
+        2,
+        6,
+        8
+      ],
+      "loop": false,
+      "poses": [
+        "settle",
+        "draw inward",
+        "charge vents",
+        "release",
+        "dim",
+        "recover"
+      ]
+    },
+    {
+      "name": "death_se",
+      "facing": "SE",
+      "cells": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "ticks_60hz": [
+        4,
+        5,
+        5,
+        6,
+        6,
+        10
+      ],
+      "loop": false,
+      "poses": [
+        "cracked mask",
+        "rim splits",
+        "lid breaks",
+        "tumble",
+        "settle",
+        "still shards"
+      ]
+    }
+  ],
+  "combat": {
+    "release_tick": 20
+  },
+  "palette_note": "Original GBA-snapped material ramps informed by the extracted enemy study; not a claim of one exact original CLUT."
+}

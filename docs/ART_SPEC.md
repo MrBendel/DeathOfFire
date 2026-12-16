@@ -10,6 +10,25 @@ and rebuild. Files in `art/` override stand-ins; nothing else changes.
 
 ![stand-ins](standins_preview.png)
 
+The playable hero now uses `hero_ash` (32×32, 60 frames): idle 0–1, run 2–7,
+attack 8–15, death 16–21, dash 22, hit silhouette 23. The approved SE body is
+retained for those clips; attacks now add S at 24–31, E 32–39, NE 40–47, N
+48–55, with matching flashes 56–59 and mirrored west-facing attacks. See
+[directional attack notes](art/DIRECTIONS.md). Run/dash/death facings remain
+pending. `slash_grand_q0`–`q3`
+are four 32×32 quarters, eight frames each, rendered together at 1.65× scale.
+The matching `slash_grand_p0`–`p3` sheets contain those same quarters centered
+in 64×64 frames for Wide Arc upgrades. This keeps the tips inside the GBA's
+doubled affine bounds. `hero` and `slash` below are retained legacy sheets.
+Runtime timing is generated in `include/dof_combat_art.h` from the art manifests;
+see [the integration notes](art/SWIPE.md).
+
+The current regular enemies use `kiln_hound` and `censer_wisp`: each is 32×32
+with movement 0–5, attack/cast 6–11, death 12–17, and hit silhouette 18. Their
+movement, active/release events and death timing are in `include/dof_enemy_art.h`;
+see [the original enemy notes](art/ENEMIES.md). The `imp` and `wraith` rows below
+describe retained legacy sheets.
+
 ## Perspective
 
 The game is **2:1 isometric** (pixel-art isometric: lines step 2 across, 1 down).

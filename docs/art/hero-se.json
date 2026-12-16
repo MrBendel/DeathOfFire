@@ -1,0 +1,20 @@
+{
+  "name": "hero_ash_se_candidate",
+  "source": "../../art/source/hero_ash/v002/hero-se.png",
+  "grid": [8, 4],
+  "frame_size": [32, 32],
+  "source_anchor": [0.5, 0.90625],
+  "target_anchor": [16, 29],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": ["#f800f8", "#302028", "#382838", "#504058", "#887890", "#886848", "#c08858", "#e0a870", "#886040", "#a08030", "#d0b040", "#684830", "#983838", "#909088", "#b0a898", "#e0d8b8"],
+  "palette_note": "Exact GBA-snapped swatches from multiple field characters, curated into a new 15-colour ramp. Index 0 is our transparent sentinel. This is not one original CLUT.",
+  "palette_sources": [null, ["field/00_ryu",14], ["field/00_ryu",13], ["field/06_fou_lu",12], ["field/06_fou_lu",7], ["field/00_ryu",4], ["field/00_ryu",3], ["field/00_ryu",2], ["field/02_cray",4], ["field/03_scias",1], ["field/02_cray",11], ["field/03_scias",3], ["field/06_fou_lu",9], ["field/00_ryu",11], ["field/00_ryu",10], ["field/02_cray",1]],
+  "clips": [
+    {"name":"idle_se", "facing":"SE", "cells":[0,1], "ticks_60hz":[24,24], "loop":true, "poses":["rest","breath / mantle lift"]},
+    {"name":"run_se", "facing":"SE", "cells":[8,9,10,11,12,13], "ticks_60hz":[3,3,3,3,3,3], "loop":true, "poses":["left contact","left compression","left passing / flight","right contact","right compression","right passing / flight"]},
+    {"name":"attack_se", "facing":"SE", "cells":[16,17,18,19,20,21,22,23], "ticks_60hz":[3,2,1,1,2,3,3,3], "loop":false, "poses":["ready","coil","blade raised","cut / impact","follow-through","recoil","recover","ready"], "events":{"hitbox_on":3,"hitbox_off":5}},
+    {"name":"death_se", "facing":"SE", "cells":[24,25,26,27,28,29], "ticks_60hz":[4,5,6,8,10,30], "loop":false, "poses":["stagger","buckle","kneel","fall","settle","still"]},
+    {"name":"dash_se", "facing":"SE", "cells":[30], "ticks_60hz":[8], "loop":false, "poses":["forward lean"]}
+  ]
+}

@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// Serve only generated art previews on this computer; no builds or file writes.
+import http from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+
+const portIndex = process.argv.indexOf('--port');
+const port = portIndex >= 0 ? Number(process.argv[portIndex + 1]) : 8071;
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid port');
+const root = new URL('../build/', import.meta.url);
+const routes = new Map([
+  ['/', ['hero-art-cyan/review.html', 'text/html; charset=utf-8']],
+  ['/cyan', ['hero-art-cyan/review.html', 'text/html; charset=utf-8']],
+  ['/dark', ['hero-art/review.html', 'text/html; charset=utf-8']],
+  ['/motion.gif', ['hero-art-cyan/motion.gif', 'image/gif']],
+  ['/attack', ['attack-art/review.html', 'text/html; charset=utf-8']],
+  ['/attack.gif', ['attack-art/attack.gif', 'image/gif']],
+  ['/angles', ['isometric-angles/review.html', 'text/html; charset=utf-8']],
+  ['/angles.gif', ['isometric-angles/angles.gif', 'image/gif']],
+  ['/enemies', ['enemy-art/index.html', 'text/html; charset=utf-8']],
+  ['/enemies/hound', ['enemy-art/hound/review.html', 'text/html; charset=utf-8']],
+  ['/enemies/wisp', ['enemy-art/wisp/review.html', 'text/html; charset=utf-8']],
+  ['/enemies/hound.gif', ['enemy-art/hound/motion.gif', 'image/gif']],
+  ['/enemies/wisp.gif', ['enemy-art/wisp/motion.gif', 'image/gif']],
+  ['/enemies/lineup.png', ['enemy-art/lineup.png', 'image/png']],
+]);
+const server = http.createServer(async (req, res) => {
+  const pathname = new URL(req.url, 'http://localhost').pathname;
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, {Allow:'GET, HEAD'});res.end();return;
+  }
+  if (pathname === '/health') {
+    res.writeHead(200, {'Content-Type':'application/json'});
+    res.end(JSON.stringify({app:'death-of-fire-art-preview'}));return;
+  }
+  const route = routes.get(pathname);
+  if (!route) {res.writeHead(404);res.end('Not found');return;}
+  try {
+    const data = await readFile(fileURLToPath(new URL(route[0], root)));
+    res.writeHead(200, {'Content-Type':route[1], 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff'});
+    res.end(req.method === 'HEAD' ? undefined : data);
+  } catch {
+    res.writeHead(503, {'Content-Type':'text/plain; charset=utf-8'});
+    res.end('Preview not generated. Run npm run art:hero:cyan (or npm run art:hero for /dark), then reload.');
+  }
+});
+server.on('error', error => {console.error(`Art preview: ${error.message}`);process.exitCode=1;});
+server.listen(port, '127.0.0.1', () => console.log(`Art preview: http://127.0.0.1:${port}/`));

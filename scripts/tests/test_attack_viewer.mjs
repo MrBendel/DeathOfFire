@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+
+const html=readFileSync(process.argv[2]||'build/attack-art/review.html','utf8');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const elements=new Map(),draws=[],images=[];
+const ctx=Object.fromEntries(['fillRect','beginPath','moveTo','lineTo','stroke','save','restore','translate','rotate','scale','arc','closePath'].map(name=>[name,()=>{}]));
+const rotations=[],scales=[];
+ctx.rotate=angle=>rotations.push(angle);ctx.scale=(x,y)=>scales.push([x,y]);
+ctx.drawImage=(...args)=>draws.push(args);
+function element(id){
+ if(!elements.has(id))elements.set(id,{value:id==='speed'?'1':id==='facing'?'N':id==='size'?'1.65':id==='floor'?'#36303c':'0',checked:id==='effect',getContext(){return ctx}});
+ return elements.get(id);
+}
+const sandbox={document:{getElementById:element},Image:class {constructor(){images.push(this)}set src(value){assert.equal(typeof this.onload,'function');this.source=value}},requestAnimationFrame(fn){sandbox.frame=fn}};
+vm.createContext(sandbox);vm.runInContext(script,sandbox);
+images[0].onload();assert.equal(sandbox.frame,undefined,'Wait for both images');
+images[1].onload();assert.equal(typeof sandbox.frame,'function');
+element('frame').value='7';element('frame').oninput();sandbox.frame(0);
+assert.equal(draws.length,2,'Draw hero and peak swipe together');
+assert.equal(draws.at(-1)[2],128,'Peak is effect frame 2');
+assert.equal(draws.at(-1)[7],105.6,'Grand sweep draws wider than its 64-pixel source');
+assert.equal(draws[0][2],52*32,'North uses its own full-back body art');
+draws.length=0;element('frame').value='9';element('frame').oninput();sandbox.frame(8);
+assert.equal(draws.at(-1)[2],128,'Bright peak holds for three ticks');
+element('size').value='1';draws.length=0;sandbox.frame(12);
+assert.equal(draws.at(-1)[7],64,'Compact size remains available for comparison');
+draws.length=0;element('effect').checked=false;sandbox.frame(16);
+assert.equal(draws.length,1,'Toggle removes only the swipe');
+draws.length=0;element('effect').checked=true;element('frame').value='20';element('frame').oninput();sandbox.frame(32);
+assert.equal(draws.length,1,'Swipe has finished by recovery end');
+element('replay').onclick();sandbox.frame(48);
+assert.equal(element('frame').value,0,'Replay restarts the swing');
+element('facing').value='E';element('facing').onchange();draws.length=0;sandbox.frame(64);
+assert.equal(draws[0][2],32*32,'East selects its own ready pose');
+element('projection').value='iso';element('facing').value='SE';element('frame').value='7';element('frame').oninput();sandbox.frame(80);
+assert.equal(rotations.at(-1),Math.PI/4,'Isometric diagonal rotates 45 degrees in the world plane');
+assert.deepEqual(scales.at(-1),[1,.5],'Only the effect plane is foreshortened vertically');
+console.log('Attack viewer: image readiness, synchronized peak, effect toggle, ending, and replay passed (logic only).');

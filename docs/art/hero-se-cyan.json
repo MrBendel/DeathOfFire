@@ -1,0 +1,230 @@
+{
+  "name": "hero_ash_se_cyan_candidate",
+  "source": "../../art/source/hero_ash/v003-cyan/hero-se.png",
+  "grid": [
+    8,
+    4
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "source_anchor": [
+    0.5,
+    0.90625
+  ],
+  "target_anchor": [
+    16,
+    29
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302028",
+    "#382838",
+    "#504058",
+    "#287880",
+    "#886848",
+    "#c08858",
+    "#e0a870",
+    "#886040",
+    "#a08030",
+    "#d0b040",
+    "#684830",
+    "#48c8d8",
+    "#909088",
+    "#a8e8e8",
+    "#e0d8b8"
+  ],
+  "palette_note": "Cyan-hair variant: new teal/cyan/pale-cyan ramp at slots 4, 12, 14 replaces plum highlight, red lining and middle steel tone. Other colours retain their recorded BoF IV swatch provenance. Still 15 opaque colours plus transparency.",
+  "palette_sources": [
+    null,
+    [
+      "field/00_ryu",
+      14
+    ],
+    [
+      "field/00_ryu",
+      13
+    ],
+    [
+      "field/06_fou_lu",
+      12
+    ],
+    null,
+    [
+      "field/00_ryu",
+      4
+    ],
+    [
+      "field/00_ryu",
+      3
+    ],
+    [
+      "field/00_ryu",
+      2
+    ],
+    [
+      "field/02_cray",
+      4
+    ],
+    [
+      "field/03_scias",
+      1
+    ],
+    [
+      "field/02_cray",
+      11
+    ],
+    [
+      "field/03_scias",
+      3
+    ],
+    null,
+    [
+      "field/00_ryu",
+      11
+    ],
+    null,
+    [
+      "field/02_cray",
+      1
+    ]
+  ],
+  "clips": [
+    {
+      "name": "idle_se",
+      "facing": "SE",
+      "cells": [
+        0,
+        1
+      ],
+      "ticks_60hz": [
+        24,
+        24
+      ],
+      "loop": true,
+      "poses": [
+        "rest",
+        "breath / mantle lift"
+      ]
+    },
+    {
+      "name": "run_se",
+      "facing": "SE",
+      "cells": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "ticks_60hz": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "loop": true,
+      "poses": [
+        "left contact",
+        "left compression",
+        "left passing / flight",
+        "right contact",
+        "right compression",
+        "right passing / flight"
+      ]
+    },
+    {
+      "name": "attack_se",
+      "facing": "SE",
+      "cells": [
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "ticks_60hz": [
+        3,
+        2,
+        1,
+        1,
+        2,
+        3,
+        3,
+        3
+      ],
+      "loop": false,
+      "poses": [
+        "ready",
+        "coil",
+        "blade raised",
+        "cut / impact",
+        "follow-through",
+        "recoil",
+        "recover",
+        "ready"
+      ],
+      "events": {
+        "hitbox_on": 3,
+        "hitbox_off": 5
+      }
+    },
+    {
+      "name": "death_se",
+      "facing": "SE",
+      "cells": [
+        24,
+        25,
+        26,
+        27,
+        28,
+        29
+      ],
+      "ticks_60hz": [
+        4,
+        5,
+        6,
+        8,
+        10,
+        30
+      ],
+      "loop": false,
+      "poses": [
+        "stagger",
+        "buckle",
+        "kneel",
+        "fall",
+        "settle",
+        "still"
+      ]
+    },
+    {
+      "name": "dash_se",
+      "facing": "SE",
+      "cells": [
+        30
+      ],
+      "ticks_60hz": [
+        8
+      ],
+      "loop": false,
+      "poses": [
+        "forward lean"
+      ]
+    }
+  ],
+  "palette_roles": {
+    "hair_shadow": 4,
+    "hair_base": 12,
+    "hair_highlight": 14
+  }
+}

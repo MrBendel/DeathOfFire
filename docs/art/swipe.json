@@ -1,0 +1,28 @@
+{
+  "name": "slash_swipe_candidate",
+  "source": "../../art/source/vfx/swipe/v001/swipe-east.png",
+  "grid": [4, 2],
+  "frame_size": [64, 64],
+  "source_anchor": [0.1875, 0.5],
+  "target_anchor": [12, 32],
+  "resample": "box",
+  "alpha_threshold": 96,
+  "palette": ["#f800f8", "#f0f8e8", "#f8d888", "#a8e8e8", "#48c8d8", "#287880", "#184850", "#101820", "#203838", "#386068", "#589898", "#70b8c0", "#c8f0e8", "#e8c070", "#b89050", "#687858"],
+  "clips": [
+    {"name":"swipe_e", "facing":"E", "cells":[0,1,2,3,4,5,6,7], "ticks_60hz":[1,1,3,2,2,2,2,2], "loop":false, "poses":["starter","accelerate","impact","follow-through","ribbon breakup","fragments","wisps","last sparks"]}
+  ],
+  "preview": {
+    "hero_clip": "attack_se",
+    "effect_start_tick": 5,
+    "impact_start_tick": 6,
+    "impact_end_tick": 11,
+    "effect_scale": 1.65,
+    "hero_hold_tick": 7,
+    "hero_hold_ticks": 2,
+    "origin_from_ground": [6, -9],
+    "clockwise_degrees": 27,
+    "range_pixels": 48,
+    "loop_ticks": 60,
+    "note": "Grand sweep uses 1.65x affine scale: about 77 pixels of visible reach, with a 79.2-pixel guide. Hero holds at source tick 7 for two extra ticks; the bright peak lasts three ticks. Proposed active interval [6,11). Range is a screen-space art proposal, not the live game's world-space hitbox."
+  }
+}

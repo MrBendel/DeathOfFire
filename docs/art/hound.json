@@ -1,0 +1,136 @@
+{
+  "name": "kiln_hound_candidate",
+  "display_name": "Kiln Hound",
+  "source": "../../art/source/enemies/kiln_hound/v001/hound.png",
+  "grid": [
+    6,
+    3
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "source_anchor": [
+    0.5,
+    0.90625
+  ],
+  "target_anchor": [
+    16,
+    29
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#201820",
+    "#383038",
+    "#585058",
+    "#883830",
+    "#c85030",
+    "#f08838",
+    "#f0c068",
+    "#887058",
+    "#b8a080",
+    "#e0d0a8",
+    "#f0e8c8",
+    "#604030",
+    "#986848",
+    "#503030",
+    "#f8e8a0"
+  ],
+  "clips": [
+    {
+      "name": "move_se",
+      "facing": "SE",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "ticks_60hz": [
+        5,
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "loop": true,
+      "poses": [
+        "left contact",
+        "compress",
+        "left passing",
+        "right contact",
+        "opposite compress",
+        "right passing"
+      ]
+    },
+    {
+      "name": "attack_se",
+      "facing": "SE",
+      "cells": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "ticks_60hz": [
+        8,
+        6,
+        2,
+        2,
+        4,
+        8
+      ],
+      "loop": false,
+      "poses": [
+        "alert",
+        "coil",
+        "surge",
+        "paw slam",
+        "follow-through",
+        "recover"
+      ]
+    },
+    {
+      "name": "death_se",
+      "facing": "SE",
+      "cells": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "ticks_60hz": [
+        3,
+        4,
+        5,
+        5,
+        6,
+        10
+      ],
+      "loop": false,
+      "poses": [
+        "stagger",
+        "shell splits",
+        "buckle",
+        "collapse",
+        "crumble",
+        "still shards"
+      ]
+    }
+  ],
+  "combat": {
+    "active_start": 14,
+    "active_end": 18
+  },
+  "palette_note": "Original GBA-snapped material ramps informed by the extracted enemy study; not a claim of one exact original CLUT.",
+  "scale": 0.0844
+}

@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Death of Fire — sword swipe</title>
+<style>body{margin:28px;background:#191923;color:#eee;font:16px system-ui}h1{font-size:24px}canvas{display:block;image-rendering:pixelated;border:1px solid #575460;margin:20px 0;max-width:100%;height:auto!important}button,select,input{margin:6px}label{display:inline-block}a{color:#8de2e4}.hint{color:#bcb5c7;max-width:720px}</style>
+<h1>Directional sword attacks</h1><p class="hint">The body, blade and grand swipe face the same target. North uses a full back view.</p>
+<button id="play">Pause</button><button id="replay">Replay</button>
+<label><input id="effect" type="checkbox" checked>Swipe effect</label>
+<label><input id="range" type="checkbox">Range guide</label>
+<label>Projection <select id="projection"><option value="flat">Flat rotation</option><option value="iso">2:1 isometric</option></select></label>
+<label>Facing <select id="facing"><option value="N" selected>North</option><option value="NE">Northeast</option><option value="E">East</option><option value="SE">Southeast</option><option value="S">South</option><option value="SW">Southwest</option><option value="W">West</option><option value="NW">Northwest</option></select></label>
+<label>Sweep <select id="size"><option value="1">Compact</option><option value="1.65" selected>Grand</option></select></label>
+<label>Speed <select id="speed"><option value="0.5">Half</option><option value="1" selected>Normal</option></select></label>
+<label>Floor <select id="floor"><option value="#36303c">Plum</option><option value="#9c8058">Sandstone</option><option value="#602d25">Ember</option></select></label>
+<label>Frame <input id="frame" type="range" min="0" max="59" value="0"></label>
+<canvas id="view" width="240" height="160" style="width:720px;height:480px"></canvas>
+<p id="status">Loading character and swipe…</p>
+<p class="hint">The range guide is a proposed reach for this art study. The dissipating trail is visual recovery.</p>
+<p><a href="/attack.gif">Animated GIF</a> · <a href="/cyan">Character animations</a></p>
+<noscript>JavaScript is disabled. Use the animated GIF to see the swipe.</noscript>
+<script>
+const data=__PAYLOAD__, $=id=>document.getElementById(id), canvas=$('view'), ctx=canvas.getContext('2d');
+const hero=new Image(),fx=new Image();let loaded=0,playing=true,tick=0,last=null;
+$('projection').value=data.projection||'flat';
+function poseAt(clip,t){let n=0;for(;n<clip.count-1&&t>=clip.ticks_60hz[n];n++)t-=clip.ticks_60hz[n];return n}
+function bodyTick(t){return t-Math.min(Math.max(t-(data.timing.hero_hold_tick??t),0),data.timing.hero_hold_ticks??0)}
+function draw(t){
+ const dt=last===null?0:Math.min(t-last,100);last=t;
+ if(playing)tick=(tick+dt*.06*Number($('speed').value))%data.timing.loop_ticks;
+ const direction=data.facings[$('facing').value];
+ const k=Math.floor(tick), attack=data.hero.clips[direction.clip], idle=data.hero.clips['idle_'+direction.clip.slice(7)];
+ const body=bodyTick(k),attacking=body<attack.ticks_60hz.reduce((a,b)=>a+b,0), clip=attacking?attack:idle;
+ const hpose=poseAt(clip,attacking?body:0), eclip=data.fx.clips.swipe_e, age=k-data.timing.effect_start_tick;
+ const visible=$('effect').checked&&age>=0&&age<eclip.ticks_60hz.reduce((a,b)=>a+b,0);
+ ctx.fillStyle=$('floor').value;ctx.fillRect(0,0,240,160);ctx.strokeStyle='#ffffff12';ctx.beginPath();
+ for(let x=-160;x<400;x+=32){ctx.moveTo(x,0);ctx.lineTo(x+320,160);ctx.moveTo(x,0);ctx.lineTo(x-320,160)}ctx.stroke();
+ const [ax,ay]=data.hero.anchor,[w,h]=data.hero.frame_size;
+ const iso=$('projection').value==='iso',squash=iso?.5:1;
+ const angle=(iso?direction.world_angle:direction.angle)*Math.PI/180,ox=Math.cos(angle)*6.7,oy=-12+Math.sin(angle)*6.7*squash,scale=Number($('size').value);
+ if($('range').checked){ctx.save();ctx.translate(120+ox,100+oy);ctx.scale(1,squash);ctx.rotate(angle);ctx.strokeStyle=k>=data.timing.impact_start_tick&&k<data.timing.impact_end_tick?'#f8d888':'#a8e8e866';ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,data.timing.range_pixels*scale,-.9,.9);ctx.closePath();ctx.stroke();ctx.restore()}
+ ctx.save();ctx.translate(120,100);if(direction.flip)ctx.scale(-1,1);ctx.drawImage(hero,0,(clip.start+hpose)*h,w,h,-ax,-ay,w,h);ctx.restore();
+ if(visible){const p=poseAt(eclip,age),[fw,fh]=data.fx.frame_size,[px,py]=data.fx.anchor;ctx.save();ctx.translate(120+ox,100+oy);ctx.scale(1,squash);ctx.rotate(angle);ctx.imageSmoothingEnabled=false;ctx.drawImage(fx,0,(eclip.start+p)*fh,fw,fh,-px*scale,-py*scale,fw*scale,fh*scale);ctx.restore()}
+ $('frame').value=k;$('status').textContent=attacking?'Attack · '+attack.poses[hpose]+(visible?' · '+eclip.poses[poseAt(eclip,age)]:''):'Ready';requestAnimationFrame(draw);
+}
+function start(){if(++loaded===2)requestAnimationFrame(draw)}
+for(const image of [hero,fx]){image.onload=start;image.onerror=()=>{$('status').textContent='An image could not load. Open the animated GIF instead.'}}
+hero.src=data.hero_image;fx.src=data.fx_image;
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play'};
+$('replay').onclick=()=>{tick=0;last=null;playing=true;$('play').textContent='Pause'};
+$('facing').onchange=$('replay').onclick;
+$('frame').oninput=()=>{tick=Number($('frame').value);playing=false;$('play').textContent='Play'};
+</script>
