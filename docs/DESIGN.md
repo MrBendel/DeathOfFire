@@ -4,6 +4,8 @@ This is a living document. It describes what the game is trying to be and what
 is built so far. Sections marked **(built)** are in the game. Everything else
 is a plan that can change after playtesting.
 
+The full list of planned power-ups is in [ARSENAL.md](ARSENAL.md).
+
 ## The core idea
 
 Each run should feel different because the upgrades you collect **change what
@@ -31,7 +33,7 @@ Five rules follow from that:
 |---|---|---|---|
 | A | **Strike**: the sword slash | one Strike upgrade | (built) |
 | B | **Dash**: two charges | one Dash upgrade | (built) |
-| R | **Flare**: a ranged fire shot | one Flare upgrade | planned |
+| R | **Throw**: the returning knife on its chain | one Throw upgrade | move built, upgrades planned |
 | L | **Kindle**: place a fire trap | one Kindle upgrade | planned |
 
 Passive upgrades have no slot and can stack: "burning enemies take more
