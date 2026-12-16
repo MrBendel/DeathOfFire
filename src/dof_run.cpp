@@ -62,6 +62,7 @@
 #include "bn_sound_items.h"
 
 #include "dof_font.h"
+#include "dof_gear.h"
 
 #include "dof_iso.h"
 #include "dof_motor.h"
@@ -230,6 +231,7 @@ namespace
         ember = 0,
         heart = 1,
         relic = 2,
+        gear = 3,       // relic_id indexes _ground_gear
     };
 
     struct loot_drop
@@ -325,9 +327,12 @@ namespace
             enemy_probe = enemy_probe_t();
             flame_probe = flame_probe_t();
             fall_probe = 0;
+            gear_probe = gear_probe_t();
             for(int i = 0; i < save.runs * 3 + save.heat; ++i)
             {
                 _rng.update();
+                _gear_rng.update();
+                _gear_rng.update();
             }
 
             _max_hp = 3 + save.up_hp;
@@ -417,6 +422,15 @@ namespace
         int _max_hp = 3;
         int _hp = 3;
         int _damage = 1;
+
+        // Gear (docs/GEAR.md). Its own random stream, so gear never changes
+        // how enemies roll.
+        gear_item _worn[gear_slot_count];
+        gear_stats _gear;
+        gear_item _ground_gear[6];
+        bn::random _gear_rng;
+        int _gear_hp = 0;
+        int _kills = 0;
         int _walk_tick = 0;
         int _attack_cd = 0;
         int _swing_tick = -1;
@@ -458,6 +472,7 @@ namespace
         {
             _chest.reset();
             _loot.clear();
+            for(gear_item& g : _ground_gear) g = gear_item();
             if(boss_room)
             {
                 return;
@@ -494,6 +509,8 @@ namespace
             bn::fixed_point vel = from_angle(angle, speed);
             bn::sprite_ptr spr =
                 kind == loot_kind::relic ? bn::sprite_items::relics.create_sprite(project(origin, 14), relic_id) :
+                kind == loot_kind::gear ? bn::sprite_items::relics.create_sprite(project(origin, 14),
+                                                                             gear_icon_frame(_ground_gear[relic_id].slot)) :
                 kind == loot_kind::heart ? bn::sprite_items::heart.create_sprite(project(origin, 14), 0) :
                                            bn::sprite_items::ember.create_sprite(project(origin, 14), 0);
             bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(origin));
@@ -520,7 +537,7 @@ namespace
             bn::sound_items::sfx_select.play(0.8, 1.25, 0);
             _shake = bn::max(_shake, 6);
 
-            // Diablo-style loot fountain: 5 bouncing Embers + 1 Health Heart + 1 Named Relic!
+            // Diablo-style loot fountain: 5 bouncing Embers + 1 Health Heart + 1 piece of gear
             bn::fixed base_ang = bn::fixed(_rng.get_int(0, 360));
             for(int i = 0; i < 5; ++i)
             {
@@ -528,10 +545,235 @@ namespace
                 spawn_loot_arc(_chest->pos, loot_kind::ember, 0, a, bn::fixed(1.25) + bn::fixed(_rng.get_int(0, 6)) / 10, bn::fixed(2.2));
             }
             spawn_loot_arc(_chest->pos, loot_kind::heart, 0, base_ang + 34, bn::fixed(1.15), bn::fixed(2.7));
-            uint8_t relic_id = uint8_t(_rng.get_int(6));
-            // Arc the hero's featured Relic high and cleanly toward the player so it never hides behind props
+            // Arc the gear high and toward the player so it never hides behind props
             bn::fixed to_hero = angle_between(_chest->pos, _pos);
-            spawn_loot_arc(_chest->pos, loot_kind::relic, relic_id, to_hero, bn::fixed(0.75), bn::fixed(3.3));
+            drop_gear(_chest->pos, roll_gear(_gear_rng, roll_gear_rarity(_gear_rng, true)), to_hero);
+        }
+
+        // ----------------------------------------------------------------- gear
+
+        static int gear_icon_frame(gear_slot slot)
+        {
+            // Frames of the relics sheet: sword, cloak, amulet, ring.
+            switch(slot)
+            {
+            case gear_slot::armour: return 5;
+            case gear_slot::charm: return 3;
+            case gear_slot::ring: return 1;
+            default: return 0;
+            }
+        }
+
+        void drop_gear(const bn::fixed_point& at, const gear_item& item, bn::fixed angle, bn::fixed speed = bn::fixed(0.75))
+        {
+            for(int i = 0; i < 6; ++i)
+            {
+                if(! _ground_gear[i].valid())
+                {
+                    _ground_gear[i] = item;
+                    spawn_loot_arc(at, loot_kind::gear, uint8_t(i), angle, speed, bn::fixed(3.3));
+                    ++gear_probe.drops;
+                    return;
+                }
+            }
+        }
+
+        // Hero damage with gear: +% damage rounds up by chance (so +10% on 1
+        // damage is a 10% chance of 2), then a critical hit doubles it.
+        int hero_hit(int base, int bonus_pct)
+        {
+            int damage = base;
+
+            if(bonus_pct > 0)
+            {
+                int total = base * (100 + bonus_pct);
+                damage = total / 100;
+                if(_gear_rng.get_int(100) < total % 100)
+                {
+                    ++damage;
+                }
+            }
+
+            int crit = _gear[gear_stat::crit];
+
+            if(crit > 0 && _gear_rng.get_int(100) < crit)
+            {
+                damage *= 2;
+                ++gear_probe.crits;
+                _shake = bn::max(_shake, 3);
+            }
+
+            return damage;
+        }
+
+        void add_embers(int amount)
+        {
+            int bonus = _gear[gear_stat::embers];
+
+            if(bonus > 0)
+            {
+                int total = amount * (100 + bonus);
+                amount = total / 100 + (_gear_rng.get_int(100) < total % 100 ? 1 : 0);
+            }
+
+            _run_embers += amount;
+        }
+
+        void apply_gear()
+        {
+            _gear = gear_totals(_worn, gear_slot_count);
+            int hp = _gear[gear_stat::max_hp];
+            int delta = hp - _gear_hp;
+            _gear_hp = hp;
+            _max_hp += delta;
+            if(delta > 0)
+            {
+                _hp += delta;
+            }
+            _hp = bn::clamp(_hp, 1, _max_hp);
+
+            for(int i = 0; i < gear_slot_count; ++i)
+            {
+                gear_probe.equipped[i] = _worn[i].valid() ? int(_worn[i].rarity) + 1 : 0;
+            }
+            for(int i = 0; i < int(gear_stat::count); ++i)
+            {
+                gear_probe.stats[i] = _gear.values[i];
+            }
+            refresh_hud();
+        }
+
+        // Walking over gear: compare with what's worn, A equips, B salvages.
+        void gear_popup(const gear_item& item)
+        {
+            ++gear_probe.popups;
+            dim_bg(0.5);
+            const gear_item& worn = _worn[int(item.slot)];
+            bn::sprite_ptr icon = bn::sprite_items::relics.create_sprite(0, -58, gear_icon_frame(item.slot));
+            icon.set_bg_priority(1);
+            icon.set_z_order(-1000);
+            bn::vector<bn::sprite_ptr, 64> labels;
+            _text.set_center_alignment();
+            _text.generate(0, -40, gear_name(item), labels);
+
+            for(int i = 0; i < item.affix_count; ++i)
+            {
+                _text.generate(0, -22 + i * 14, gear_affix_line(item.affixes[i], &worn), labels);
+            }
+
+            bn::string<48> worn_line = "Worn: ";
+            worn_line += worn.valid() ? gear_name(worn) : bn::string<40>("nothing");
+            _text.generate(0, 28, worn_line, labels);
+            bn::string<48> keys = "A: Equip   B: Salvage +";
+            keys += bn::to_string<4>(gear_salvage_embers(item));
+            _text.generate(0, 50, keys, labels);
+
+            for(int frame = 0;; ++frame)
+            {
+                icon.set_y(-58 - ((frame / 10) % 2));
+
+                // A short wait, so a slash in progress doesn't pick for you.
+                if(frame > 20 && bn::keypad::a_pressed())
+                {
+                    if(worn.valid())
+                    {
+                        add_embers(gear_salvage_embers(worn));
+                        ++gear_probe.salvaged;
+                    }
+                    _worn[int(item.slot)] = item;
+                    apply_gear();
+                    bn::sound_items::sfx_select.play(0.8, 1.3, 0);
+                    break;
+                }
+                if(frame > 20 && bn::keypad::b_pressed())
+                {
+                    add_embers(gear_salvage_embers(item));
+                    ++gear_probe.salvaged;
+                    bn::sound_items::sfx_ember.play(0.7);
+                    break;
+                }
+
+                bn::core::update();
+            }
+
+            dim_bg(0);
+            refresh_hud();
+        }
+
+        // START: the four slots. UP/DOWN shows a slot's stats; START or B closes.
+        void show_inventory()
+        {
+            dim_bg(0.6);
+            bn::vector<bn::sprite_ptr, 4> icons;
+            bn::vector<bn::sprite_ptr, 40> names;
+            bn::vector<bn::sprite_ptr, 32> details;
+            _text.set_left_alignment();
+
+            for(int i = 0; i < gear_slot_count; ++i)
+            {
+                int y = -44 + i * 18;
+                bn::sprite_ptr s = bn::sprite_items::relics.create_sprite(-96, y, gear_icon_frame(gear_slot(i)));
+                s.set_bg_priority(1);
+                s.set_z_order(-1000);
+                icons.push_back(bn::move(s));
+                bn::string<48> line = _worn[i].valid() ? gear_name(_worn[i]) : bn::string<40>(gear_slot_name(gear_slot(i)));
+                if(! _worn[i].valid())
+                {
+                    line += ": empty";
+                }
+                _text.generate(-82, y, line, names);
+            }
+
+            int selected = 0;
+            bool dirty = true;
+
+            for(int frame = 0;; ++frame)
+            {
+                if(dirty)
+                {
+                    dirty = false;
+                    details.clear();
+                    _text.set_center_alignment();
+                    const gear_item& item = _worn[selected];
+                    if(item.valid())
+                    {
+                        for(int a = 0; a < item.affix_count; ++a)
+                        {
+                            _text.generate(0, 34 + a * 13, gear_affix_line(item.affixes[a]), details);
+                        }
+                    }
+                    else
+                    {
+                        _text.generate(0, 34, "Find gear in chests", details);
+                    }
+                    _text.set_left_alignment();
+                }
+
+                for(int i = 0; i < gear_slot_count; ++i)
+                {
+                    icons[i].set_x(i == selected ? -98 + (frame / 8) % 2 : -96);
+                }
+
+                if(bn::keypad::up_pressed())
+                {
+                    selected = (selected + gear_slot_count - 1) % gear_slot_count;
+                    dirty = true;
+                }
+                else if(bn::keypad::down_pressed())
+                {
+                    selected = (selected + 1) % gear_slot_count;
+                    dirty = true;
+                }
+                else if(frame > 4 && (bn::keypad::start_pressed() || bn::keypad::b_pressed()))
+                {
+                    break;
+                }
+
+                bn::core::update();
+            }
+
+            _text.set_center_alignment();
+            dim_bg(0);
         }
 
         void apply_relic(uint8_t relic_id)
@@ -631,7 +873,7 @@ namespace
                 {
                     if(it->kind == loot_kind::ember)
                     {
-                        ++_run_embers;
+                        add_embers(1);
                         bn::sound_items::sfx_ember.play(0.45);
                         refresh_hud();
                     }
@@ -649,6 +891,14 @@ namespace
                         }
                         bn::sound_items::sfx_ember.play(0.65, 1.25, 0);
                         refresh_hud();
+                    }
+                    else if(it->kind == loot_kind::gear)
+                    {
+                        gear_item item = _ground_gear[it->relic_id];
+                        _ground_gear[it->relic_id] = gear_item();
+                        it = _loot.erase(it);
+                        gear_popup(item);
+                        continue;
                     }
                     else
                     {
@@ -1064,6 +1314,16 @@ namespace
                 {
                     constexpr reward_kind cycle[] = { reward_kind::cinder, reward_kind::spark, reward_kind::stoke, reward_kind::hearth };
                     choose_boon(cycle[_debug_reward++ % 4]);
+                }
+
+                if(bn::keypad::start_pressed() && bn::keypad::r_held())
+                {
+                    // Playtest chord (R+START): drop a random piece of gear at the hero's feet
+                    drop_gear(_pos, roll_gear(_gear_rng, roll_gear_rarity(_gear_rng, true)), 0, 0);
+                }
+                else if(bn::keypad::start_pressed() && _hp > 0)
+                {
+                    show_inventory();
                 }
 
                 if(bn::keypad::r_held() && bn::keypad::select_pressed() && ! boss_room)
@@ -2090,7 +2350,10 @@ namespace
             }
 
             bn::fixed_point prev_pos = _pos;
-            _motor.update(input, _tuning, 4, run_arena_r);
+            motor_tuning tuned = _tuning;
+            tuned.run_speed_x100 = tuned.run_speed_x100 * (100 + _gear[gear_stat::move]) / 100;
+            tuned.recharge_frames = bn::max(tuned.recharge_frames * (100 - _gear[gear_stat::dash_recharge]) / 100, 6);
+            _motor.update(input, tuned, 4, run_arena_r);
             bn::fixed_point next_pos = _motor.pos();
             bool allow_pit = _motor.dashing();
 
@@ -2266,7 +2529,7 @@ namespace
                         if(e.spawn == 0 && e.hp > 0 && last != _throw_id && dist2(_throw_pos, e.pos) < r * r)
                         {
                             last = _throw_id;
-                            e.hp -= _damage;
+                            e.hp -= hero_hit(_damage, _gear[gear_stat::damage] + _gear[gear_stat::knife]);
                             e.flash = 6;
                             if(_throw_returning) ++throw_probe.return_hits;
                             else ++throw_probe.outward_hits;
@@ -2436,7 +2699,7 @@ namespace
                 if(in_sweep(e.pos, radius(e.kind)))
                 {
                     e.last_swing = _swing_id;
-                    e.hp -= _damage;
+                    e.hp -= hero_hit(_damage, _gear[gear_stat::damage]);
                     ++combat_probe.hits;
                     e.flash = 6;
 
@@ -2473,10 +2736,37 @@ namespace
         }
 
         // A fall always costs health, even mid-dash or just after a hit.
+        // Gear on a kill: heal every N kills, and a small chance to drop gear.
+        void on_kill(const bn::fixed_point& at)
+        {
+            ++_kills;
+            int every = _gear[gear_stat::heal_kills];
+            if(every > 0 && _kills % every == 0 && _hp < _max_hp)
+            {
+                ++_hp;
+                bn::sound_items::sfx_ember.play(0.6, 1.4, 0);
+                refresh_hud();
+            }
+            if(_gear_rng.get_int(100) < 3)
+            {
+                drop_gear(at, roll_gear(_gear_rng, roll_gear_rarity(_gear_rng, false)), bn::fixed(_gear_rng.get_int(360)));
+            }
+        }
+
         void hurt_hero(bool fall = false)
         {
             if(_hp <= 0 || (! fall && (_invuln > 0 || _motor.invulnerable())))
             {
+                return;
+            }
+
+            int block = _gear[gear_stat::defence];
+            if(! fall && block > 0 && _gear_rng.get_int(100) < block)
+            {
+                // Shrugged off: a short grace instead of damage.
+                ++gear_probe.blocks;
+                _invuln = 20;
+                bn::sound_items::sfx_hit.play(0.5, 0.7, 0);
                 return;
             }
 
@@ -2581,6 +2871,7 @@ namespace
                             e.shadow.set_visible(false);
                             drop_embers(e.pos, e.kind == enemy_kind::wraith ? 2 : 1);
                             ++enemy_probe.deaths_started;
+                            on_kill(e.pos);
                         }
                         else ++e.death_tick;
                         update_enemy_sprite(e);
@@ -2970,7 +3261,7 @@ namespace
 
                 if(it->life > 20 && d2 < 7 * 7)
                 {
-                    _run_embers += it->value;
+                    add_embers(it->value);
                     bn::sound_items::sfx_ember.play(0.4);
                     it = _pickups.erase(it);
                     refresh_hud();

@@ -1,8 +1,27 @@
 # Death of Fire: Gear
 
 Diablo-style equipment: items drop with random stats and rarities, and hunting
-for the right roll is part of the fun. This is a plan; nothing here is built
-yet. Numbers are placeholders.
+for the right roll is part of the fun. Numbers are placeholders.
+
+## Built so far (first slice)
+
+- **Items:** four slots; Common, Magic and Rare items with 1, 2 or 3 random
+  stats. Code: `include/dof_gear.h`, `src/dof_gear.cpp` (rolls, names, stat
+  lines, totals) and the gear section of `src/dof_run.cpp`.
+- **Stats that work today:** damage, critical, max health, block, move speed,
+  dash recharge, knife damage, Embers found, heal 1 per N kills. Health and
+  damage are still whole numbers, so +% damage rounds up by chance: +10% on 1
+  damage is a 10% chance of dealing 2. A critical hit doubles the damage.
+- **Drops:** each room's chest drops one Magic or Rare item (in place of the
+  old relic); any enemy has a 3% chance to drop a Common or Magic item.
+- **Pickup popup:** walk over an item to see it against what you wear; A equips
+  (the old item is salvaged), B salvages for Embers (2, 4 or 8 by rarity).
+- **START** opens the inventory: your four slots; UP/DOWN shows a slot's stats.
+- **Playtest chord:** R+START drops a random Magic or Rare item at your feet.
+- **Not yet:** Legendaries, Flame-touched items, thorns, attack speed, slash
+  size, gold, elites, the Merchant, heirlooms and the stash. Gear is lost at
+  the end of a run. Icons reuse the old relic sprites and aren't tinted by
+  rarity yet.
 
 ## How gear fits with everything else
 
