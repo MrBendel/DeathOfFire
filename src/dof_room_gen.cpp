@@ -85,21 +85,23 @@ namespace dof
         return screen_to_world(0, 8);
     }
 
-    void procedural_room::fill_door_spots(bn::fixed_point out_doors[2]) const
+    void procedural_room::fill_door_spots(bn::fixed_point out_doors[2], bool out_hflip[2]) const
     {
-        // Two built-in architectural exit doorways per arena, flush against natural walls/rims
-        int gx0 = 10, gy0 = 3, gx1 = 21, gy1 = 3;  // Forest Glade: NW & NE mossy rim
+        // Two built-in 64x64 angle-matched architectural gateways per arena (visually verified flush on walls)
+        int gx0 = 6, gy0 = 5, gx1 = 25, gy1 = 5;
+        bool hf0 = false, hf1 = true;  // Forest Glade: NW & NE mossy corner walls
+
         if(_shape == room_shape::sandstone_bridges)
         {
-            // Twin Bridges: two far-terrace gates across the bridges
-            gx0 = 29; gy0 = 17;
-            gx1 = 17; gy1 = 29;
+            // Twin Bridges: far SE terrace wings across the twin bridges
+            gx0 = 28; gy0 = 17; hf0 = false;
+            gx1 = 18; gy1 = 28; hf1 = true;
         }
         else if(_shape == room_shape::sanctum_ring)
         {
-            // Sanctum Ring: NW & NE parapet gates flanking the north stairs
-            gx0 = 11; gy0 = 3;
-            gx1 = 20; gy1 = 3;
+            // Sanctum Ring: NW & NE octagonal parapet walls flanking north stairs
+            gx0 = 9;  gy0 = 4; hf0 = true;
+            gx1 = 22; gy1 = 4; hf1 = false;
         }
 
         auto cell_to_world = [](int gx, int gy) -> bn::fixed_point
@@ -111,6 +113,8 @@ namespace dof
         };
         out_doors[0] = cell_to_world(gx0, gy0);
         out_doors[1] = cell_to_world(gx1, gy1);
+        out_hflip[0] = hf0;
+        out_hflip[1] = hf1;
     }
 
     int procedural_room::fill_prop_spots(bn::fixed_point* out_world, int max_count, unsigned seed) const
@@ -377,6 +381,16 @@ namespace dof
         case room_shape::sandstone_bridges: return "Twin Bridges";
         case room_shape::sanctum_ring:      return "Sanctum Ring";
         default:                            return "Arena";
+        }
+    }
+
+    bn::string_view procedural_room::biome_short_name(int biome_idx)
+    {
+        switch(biome_idx % 3)
+        {
+        case 1:  return "Bridges";
+        case 2:  return "Sanctum";
+        default: return "Glade";
         }
     }
 

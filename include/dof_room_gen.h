@@ -46,13 +46,14 @@ namespace dof
         bool blocks_projectile(bn::fixed_point world) const;
 
         bn::fixed_point hero_spawn() const;
-        void fill_door_spots(bn::fixed_point out_doors[2]) const;
+        void fill_door_spots(bn::fixed_point out_doors[2], bool out_hflip[2]) const;
         int fill_prop_spots(bn::fixed_point* out_world, int max_count, unsigned seed) const;
         int fill_destructible_spots(
             bn::fixed_point* out_world, int max_count,
             const bn::fixed_point* avoid_props, int avoid_count, unsigned seed) const;
 
         bn::string_view shape_name() const;
+        static bn::string_view biome_short_name(int biome_idx);
         room_shape current_shape() const { return _shape; }
         int current_biome() const { return _biome; }
 

@@ -39,7 +39,10 @@
 #include "bn_sprite_items_fireball.h"
 #include "bn_sprite_items_ember.h"
 #include "bn_sprite_items_heart.h"
-#include "bn_sprite_items_doors.h"
+#include "bn_sprite_items_door_forest.h"
+#include "bn_sprite_items_door_sandstone.h"
+#include "bn_sprite_items_door_sanctum.h"
+#include "bn_sprite_items_door_arrow.h"
 #include "bn_sprite_items_props.h"
 #include "bn_sprite_items_prop_tree.h"
 #include "bn_sprite_items_prop_pillar.h"
@@ -159,6 +162,7 @@ namespace
     {
         bn::sprite_ptr sprite;
         bn::optional<bn::sprite_ptr> icon;
+        bn::optional<bn::sprite_ptr> arrow;
         bn::fixed_point pos;
         door_reward reward = door_reward::boon;
         int next_biome = 0;
@@ -337,6 +341,16 @@ namespace
             spawn_doors_for_biome(_biome_idx, boss_room);
         }
 
+        static const bn::sprite_item& door_item_for_biome(int biome_idx)
+        {
+            switch(biome_idx % 3)
+            {
+            case 1:  return bn::sprite_items::door_sandstone;
+            case 2:  return bn::sprite_items::door_sanctum;
+            default: return bn::sprite_items::door_forest;
+            }
+        }
+
         void spawn_doors_for_biome(int biome_idx, bool boss_room)
         {
             _doors.clear();
@@ -346,8 +360,10 @@ namespace
             }
 
             bn::fixed_point dspots[2];
-            _room.fill_door_spots(dspots);
+            bool hflips[2] = { false, false };
+            _room.fill_door_spots(dspots, hflips);
             int b = biome_idx % 3;
+            const bn::sprite_item& door_item = door_item_for_biome(b);
 
             // Hades 2-door choice: Left = Boon power-up, Right = Fountain Heal (when hurt) or Ember Trove
             door_reward rewards[2] = {
@@ -358,18 +374,19 @@ namespace
 
             for(int i = 0; i < 2; ++i)
             {
-                bn::sprite_ptr spr = bn::sprite_items::doors.create_sprite(project(dspots[i], 12), b * 2);
+                bn::sprite_ptr spr = door_item.create_sprite(project(dspots[i], 24), 0);
+                spr.set_horizontal_flip(hflips[i]);
                 spr.set_camera(_camera);
                 spr.set_z_order(depth_z(dspots[i]) + 2);
                 _doors.push_back(exit_door{
-                    bn::move(spr), bn::nullopt, dspots[i], rewards[i], next_biomes[i], false
+                    bn::move(spr), bn::nullopt, bn::nullopt, dspots[i], rewards[i], next_biomes[i], false
                 });
             }
         }
 
         void unlock_doors()
         {
-            int b = _biome_idx % 3;
+            const bn::sprite_item& door_item = door_item_for_biome(_biome_idx);
             for(exit_door& d : _doors)
             {
                 if(d.open)
@@ -377,10 +394,10 @@ namespace
                     continue;
                 }
                 d.open = true;
-                d.sprite.set_tiles(bn::sprite_items::doors.tiles_item(), b * 2 + 1);
+                d.sprite.set_tiles(door_item.tiles_item(), 1);
                 _fx.spawn(fx_kind::burst, d.pos, false, 3);
 
-                bn::fixed_point icon_pos = project(d.pos, 32);
+                bn::fixed_point icon_pos = project(d.pos, 46);
                 if(d.reward == door_reward::boon)
                 {
                     d.icon = bn::sprite_items::boons.create_sprite(icon_pos, 0);
@@ -395,6 +412,12 @@ namespace
                 }
                 d.icon->set_camera(_camera);
                 d.icon->set_z_order(depth_z(d.pos) - 4);
+
+                // Screen-space directional chevron pointing to off-screen unlocked doors
+                d.arrow = bn::sprite_items::door_arrow.create_sprite(0, 0);
+                d.arrow->set_bg_priority(1);
+                d.arrow->set_z_order(-10);
+                d.arrow->set_visible(false);
             }
             bn::sound_items::sfx_select.play(0.7, 1.15, 0);
         }
@@ -704,44 +727,47 @@ namespace
                 {
                     int bob = ((_walk_tick / 10) % 4 == 1) ? 1 : ((_walk_tick / 10) % 4 == 2) ? 2 : ((_walk_tick / 10) % 4 == 3) ? 1 : 0;
                     int near_idx = -1;
+                    bool next_is_boss = (room + 1) == rooms_per_run;
 
                     for(int i = 0; i < _doors.size(); ++i)
                     {
                         exit_door& d = _doors[i];
+                        bn::fixed_point door_scr = project(d.pos, 24);
                         if(d.icon)
                         {
-                            d.icon->set_position(project(d.pos, 32 + bob));
+                            d.icon->set_position(project(d.pos, 46 + bob));
+                        }
+
+                        // Off-screen directional edge arrow pointing toward unlocked doors
+                        if(d.arrow)
+                        {
+                            bn::fixed dx = door_scr.x() - _cam_pos.x();
+                            bn::fixed dy = door_scr.y() - _cam_pos.y();
+                            bool on_screen = (dx > -106 && dx < 106 && dy > -66 && dy < 66);
+                            d.arrow->set_visible(! on_screen);
+                            if(! on_screen)
+                            {
+                                bn::fixed ax = bn::clamp(dx, bn::fixed(-108), bn::fixed(108));
+                                bn::fixed ay = bn::clamp(dy, bn::fixed(-64), bn::fixed(64));
+                                d.arrow->set_position(ax, ay);
+                                // Screen Y is down while Butano rotation_angle is CCW
+                                bn::fixed ang = bn::degrees_atan2(-dy.round_integer(), dx.round_integer());
+                                if(ang < 0)
+                                {
+                                    ang += 360;
+                                }
+                                if(ang >= 360)
+                                {
+                                    ang = 0;
+                                }
+                                d.arrow->set_rotation_angle(ang);
+                            }
                         }
 
                         bn::fixed d2 = dist2(_pos, d.pos);
-                        if(d2 < 38 * 38)
+                        if(d2 < 46 * 46)
                         {
                             near_idx = i;
-                        }
-                        if(d2 < 18 * 18)
-                        {
-                            bn::sound_items::sfx_select.play(0.7);
-                            _banner.clear();
-
-                            if(d.reward == door_reward::boon)
-                            {
-                                choose_boon();
-                            }
-                            else if(d.reward == door_reward::heal)
-                            {
-                                _hp = bn::min(_hp + 1, _max_hp);
-                                _run_embers += 3;
-                                refresh_hud();
-                            }
-                            else
-                            {
-                                _run_embers += 6;
-                                refresh_hud();
-                            }
-
-                            _next_biome = d.next_biome;
-                            fade_to_black();
-                            return true;
                         }
                     }
 
@@ -751,16 +777,50 @@ namespace
                         if(near_idx >= 0)
                         {
                             const exit_door& d = _doors[near_idx];
-                            show_banner(
-                                d.reward == door_reward::boon ? "Boon Gate" :
-                                d.reward == door_reward::heal ? "Fountain +1 HP" :
-                                                                "Ember Trove +6");
+                            bn::string<32> prompt = "A: ";
+                            prompt += (d.reward == door_reward::boon ? "Boon" :
+                                       d.reward == door_reward::heal ? "Heal" : "Embers");
+                            prompt += " - ";
+                            prompt += next_is_boss ? bn::string_view("Warden") : procedural_room::biome_short_name(d.next_biome);
+                            show_banner(prompt);
                             banner_timer = 0;
                         }
                         else if(banner_timer == 0)
                         {
                             _banner.clear();
                         }
+                    }
+
+                    // Press A at an unlocked doorway to claim its reward & enter the chosen biome
+                    if(near_idx >= 0 && bn::keypad::a_pressed())
+                    {
+                        exit_door& d = _doors[near_idx];
+                        bn::sound_items::sfx_select.play(0.7);
+                        _banner.clear();
+                        for(exit_door& ed : _doors)
+                        {
+                            ed.arrow.reset();
+                        }
+
+                        if(d.reward == door_reward::boon)
+                        {
+                            choose_boon();
+                        }
+                        else if(d.reward == door_reward::heal)
+                        {
+                            _hp = bn::min(_hp + 1, _max_hp);
+                            _run_embers += 3;
+                            refresh_hud();
+                        }
+                        else
+                        {
+                            _run_embers += 6;
+                            refresh_hud();
+                        }
+
+                        _next_biome = d.next_biome;
+                        fade_to_black();
+                        return true;
                     }
                 }
 
