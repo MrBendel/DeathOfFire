@@ -55,6 +55,7 @@
 #include "bn_sprite_items_props.h"
 #include "bn_sprite_items_prop_tree.h"
 #include "bn_sprite_items_prop_giant_tree.h"
+#include "bn_sprite_items_canopy_dither.h"
 #include "bn_sprite_items_prop_pillar.h"
 #include "bn_sprite_items_prop_monolith.h"
 #include "bn_sprite_items_destructibles.h"
@@ -481,6 +482,7 @@ namespace
         bn::vector<destructible_prop, 8> _destructibles;
         bn::vector<exit_door, 2> _doors;
         bn::vector<bn::sprite_ptr, 3> _enemy_arrows;
+        bn::vector<bn::sprite_ptr, 4> _dither_masks;
         bn::vector<lightning_bolt, 6> _bolts;
         bn::vector<phantom_knife, 4> _knives;
         bn::vector<ember_pool, 10> _flames;
@@ -1310,10 +1312,26 @@ namespace
             bn::fixed_point hero_scr = project(_pos, 12);
             bool hero_occluded = false;
 
-            for(enemy& e : _enemies)
+            while(_dither_masks.size() < 4)
             {
-                e.sprite.set_blending_enabled(false);
+                bn::sprite_ptr m = bn::sprite_items::canopy_dither.create_sprite(0, 0);
+                m.set_camera(_camera);
+                m.set_visible(false);
+                _dither_masks.push_back(bn::move(m));
             }
+
+            int mask_used = 0;
+            auto place_mask = [&](const bn::fixed_point& world_pos, int lift)
+            {
+                if(mask_used >= _dither_masks.size())
+                {
+                    return;
+                }
+                bn::sprite_ptr& m = _dither_masks[mask_used++];
+                m.set_visible(true);
+                m.set_position(project(world_pos, lift));
+                m.set_z_order(depth_z(world_pos) - 2);
+            };
 
             for(arena_prop& pr : _props)
             {
@@ -1323,10 +1341,10 @@ namespace
                     continue;
                 }
 
-                // Exact silhouette transparency behind solid trees:
-                // Keep the tree canopy 100% rich & solid opaque, push its z-order behind
-                // occluded characters (995), and enable GBA hardware alpha blending on the
-                // occluded hero/enemy sprite itself — zero oval halo, 100% silhouette-exact!
+                // Classic 16-bit screen-door checkered occlusion:
+                // Keep the tree canopy rich & solid opaque, push its z-order behind occluded
+                // characters (995), and stamp a snug character-hugging 1x1 checkered foliage
+                // dither over strictly-behind characters (never triggered in front!).
                 bn::fixed_point base = project(pr.pos, 0);
                 int tree_z = depth_z(pr.pos);
                 bn::fixed half_w = pr.giant_part_offset >= 0 ? bn::fixed(48) : bn::fixed(26);
@@ -1343,14 +1361,18 @@ namespace
                 if(is_behind(_pos, hero_scr))
                 {
                     occluded = true;
-                    hero_occluded = true;
+                    if(! hero_occluded)
+                    {
+                        hero_occluded = true;
+                        place_mask(_pos, hero_lift);
+                    }
                 }
-                for(enemy& e : _enemies)
+                for(const enemy& e : _enemies)
                 {
                     if(e.spawn == 0 && e.hp > 0 && is_behind(e.pos, project(e.pos, 10)))
                     {
                         occluded = true;
-                        e.sprite.set_blending_enabled(true);
+                        place_mask(e.pos, 12);
                     }
                 }
 
@@ -1368,7 +1390,11 @@ namespace
                 }
             }
 
-            _avatar.set_occluded(hero_occluded);
+            for(int i = mask_used; i < _dither_masks.size(); ++i)
+            {
+                _dither_masks[i].set_visible(false);
+            }
+            _avatar.set_occluded(false);
         }
 
         void update_enemy_arrows()
