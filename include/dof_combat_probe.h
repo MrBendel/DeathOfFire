@@ -45,6 +45,9 @@ namespace dof
         int chain_length = 0;
         int chain_bend = 0;
         int chain_peak_length = 0;
+        int aimed = 0;              // launches that locked onto an enemy
+        int aim_facing_error = 0;   // last aimed launch: screen degrees off the hero's facing
+        int aim_target_error = 0;   // last aimed launch: screen degrees off the enemy
     };
     extern throw_probe_t throw_probe;
 }

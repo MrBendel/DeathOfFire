@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {loadRom,saveScreenshot} from '../../harness/node.mjs';
 const emu=loadRom(),addr=emu.symbols.addr('dof::throw_probe'),motor=emu.symbols.addr('dof::motor_probe'),enemy=emu.symbols.addr('dof::enemy_probe');
-const names=['stage','tick','body_pose','launches','catches','outward_hits','return_hits','x','y','face_x','face_y','max_distance','obstacle_returns','cancels','chain_segments','chain_length','chain_bend','chain_peak_length'];
+const names=['stage','tick','body_pose','launches','catches','outward_hits','return_hits','x','y','face_x','face_y','max_distance','obstacle_returns','cancels','chain_segments','chain_length','chain_bend','chain_peak_length','aimed','aim_facing_error','aim_target_error'];
 function ints(addr,n){const b=emu.readBytes(addr,n*4),v=new DataView(b.buffer,b.byteOffset,b.byteLength);return Array.from({length:n},(_,i)=>v.getInt32(i*4,true))}
 function probe(){return Object.fromEntries(ints(addr,names.length).map((v,i)=>[names[i],v]))}
 function step(buttons=0){emu.setButtons(buttons);emu.step();return probe()}
@@ -45,7 +45,9 @@ boot();step(16);step(256);for(let i=0;i<100;i++)step(i===12?34:i<45?32:0);
 assert.equal(probe().launches,1);assert.equal(probe().catches,1);
 assert.equal(probe().chain_segments,0,'Dash recall cleans up the chain');
 // Fight using only the R throw to observe both real outgoing and return hits.
-boot();let hitResult;
+// Aim assist: every locked throw flies straight at its enemy and never more
+// than the cone (40 screen degrees) off the hero's facing.
+boot();let hitResult,aimedSeen=0;
 for(let f=0;f<2800;f++){
  const e=ints(enemy,15),m=ints(motor,2),p=probe();
  const dx=(e[12]-m[0])/4096,dy=(e[13]-m[1])/4096,sx=dx-dy,sy=(dx+dy)/2;
@@ -57,9 +59,15 @@ for(let f=0;f<2800;f++){
   else if(Math.hypot(sx,sy)>130)buttons=direction;
  }
  hitResult=step(buttons);
- if(hitResult.outward_hits>0&&hitResult.return_hits>0)break;
+ if(hitResult.aimed>aimedSeen){
+  aimedSeen=hitResult.aimed;
+  assert.ok(hitResult.aim_facing_error<=40,`Aimed throw stays within the cone (${hitResult.aim_facing_error} degrees off facing)`);
+  assert.ok(hitResult.aim_target_error<=4,`Aimed throw flies at its enemy (${hitResult.aim_target_error} degrees off)`);
+ }
+ if(hitResult.outward_hits>0&&hitResult.return_hits>0&&aimedSeen>0)break;
 }
+assert.ok(aimedSeen>0,'Throws toward a nearby enemy lock onto it');
 assert.ok(hitResult.outward_hits>0,'Outgoing knife damages real enemies');
 assert.ok(hitResult.return_hits>0,'Returning knife damages real enemies');
 fs.writeFileSync('build/throw-art/rom-check/results.json',JSON.stringify({directions:results,combat:hitResult},null,2));
-console.log('ROM throw: eight facings, six poses, release, recall, dash cancel, both damage legs, and extending/curved/retracting chain within sprite budget passed.');
+console.log('ROM throw: eight facings, six poses, release, recall, dash cancel, both damage legs, aim assist, and extending/curved/retracting chain within sprite budget passed.');
