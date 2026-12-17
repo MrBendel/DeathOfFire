@@ -1,0 +1,123 @@
+{
+  "name": "hero_fall_candidate",
+  "display_name": "Thief pit fall",
+  "source": "../../art/source/hero_ash/v009-fall/fall.png",
+  "grid": [
+    6,
+    4
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "source_anchor": [
+    0.5,
+    0.90625
+  ],
+  "target_anchor": [
+    16,
+    29
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302028",
+    "#382838",
+    "#504058",
+    "#287880",
+    "#886848",
+    "#c08858",
+    "#e0a870",
+    "#886040",
+    "#a08030",
+    "#d0b040",
+    "#684830",
+    "#48c8d8",
+    "#909088",
+    "#a8e8e8",
+    "#e0d8b8"
+  ],
+  "clips": [
+    {
+      "name": "fall_se",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "ticks_60hz": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "loop": false
+    },
+    {
+      "name": "fall_s",
+      "cells": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "ticks_60hz": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "loop": false
+    },
+    {
+      "name": "fall_ne",
+      "cells": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "ticks_60hz": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "loop": false
+    },
+    {
+      "name": "fall_n",
+      "cells": [
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "ticks_60hz": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "loop": false
+    }
+  ]
+}

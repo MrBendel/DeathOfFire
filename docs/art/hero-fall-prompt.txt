@@ -1,0 +1,18 @@
+Create an ORIGINAL production animation sprite sheet for the exact cyan-haired female thief in the reference images. The reference images are CHARACTER AND PAINT STYLE REFERENCES ONLY, not edit targets. Keep her youthful adult proportions, short cyan ponytail, dark plum sleeveless tunic and loose trousers, warm ochre shoulder cape with reddish lining, pale wrist wraps, brown boots, and small ivory dagger. Match the reference's soft hand-painted 1990s isometric RPG sprite shading, thin colored edge pixels, NO black outline or white halo. The native in-game character is 32x32 pixels: prioritize clean bold readable silhouette over tiny details.
+
+Deliver ONE sprite sheet of EXACTLY SIX columns and FOUR rows (24 poses), on genuinely transparent background. Landscape image 3:2 aspect ratio, ideally 1536x1024, each equal square cell 256x256. No text, no labels, no grid lines, no shadows, no ground, no particles. Each complete character fits inside its own cell with 10% transparent margins, consistent scale and registration. Cells must not bleed. Character height approximately 210 pixels at rest. Keep the center of the torso consistent across each row; don't automatically center every pose by its silhouette.
+
+This is a PIT FALL animation, not death lying on the ground, not an attack, not a jump or forward roll. Design SIX DISTINCT consecutive acting poses per row:
+1. LOSS OF FOOTING: her leading boot has lost support, weight off balance, one arm extending reflexively, face startled; upright and recognizable.
+2. CATCH BALANCE: shoulders tip slightly backward, both arms spread out as she realizes the floor is gone, cape lifting.
+3. DROP BEGINS: knees bend/tuck under the body, shoulders lift, hands come upward instinctively, head still readable.
+4. FALLING: torso more vertical, boots dangling below, both arms reaching upward toward a ledge, cyan hair and ochre cape lifting from upward air.
+5. REACHING: arms stretched up, chin tilted up, compact hanging legs below, cape and hair visibly raised; maintain 3D view.
+6. LOST REACH: last reach upward, fingers open, shoulders and knees drawn closer, cape raised; silhouette more compact but still the SAME full-sized character, not magically miniaturized.
+
+Draw the FULL BODY in every source cell, including late poses, same overall scale. The game will handle downward travel and occlusion at the pit rim; do NOT bake cropping, shrinking, fade, transparency gradient, smoke, silhouettes or floor holes into these source drawings.
+ROW 1: Front three-quarter view facing screen down-right (SE). Both face and chest visible.
+ROW 2: Front view facing directly down-screen (S), seen slightly from above in isometric game camera.
+ROW 3: Back three-quarter view facing screen up-right (NE). Show back of cyan hair and ochre cape; NO face turned toward the viewer.
+ROW 4: Back view facing directly up-screen (N), seen slightly from above, show back of head and back of cape; NO face.
+Across all 24 poses preserve costume, palette, character identity and body proportions. Natural believable alarm and weight, no exaggerated cartoon star eyes, no spin, no giant hand, no facial close-up. Original painted game sprite art, flat isolated transparent sheet.

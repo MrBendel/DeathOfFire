@@ -2676,13 +2676,25 @@ namespace
             {
                 start_fall();
             }
-            else if(_room.can_stand(next_pos, false))
+            else if(!allow_pit && _room.can_stand(next_pos, false) &&
+                    _room.can_stand(next_pos + bn::fixed_point(6,0), false) &&
+                    _room.can_stand(next_pos - bn::fixed_point(6,0), false) &&
+                    _room.can_stand(next_pos + bn::fixed_point(0,6), false) &&
+                    _room.can_stand(next_pos - bn::fixed_point(0,6), false))
             {
+                // A dash brushing the lip of a pit is not a recovery point.
                 _last_safe_pos = next_pos;
             }
 
             _pos = next_pos;
             _motor.set_pos(_pos);
+
+            if(_fall_tick >= 0)
+            {
+                _avatar.update(_motor, _tuning.dash_charges);
+                combat_probe.body_frame = _avatar.frame_index();
+                return;
+            }
 
             if(_motor.dash_started())
             {
@@ -2780,6 +2792,10 @@ namespace
             _slashes.clear();
             _throw_tick = -1;
             _avatar.set_fall(0);
+            _return_knife.reset();
+            _knife_chain.clear();
+            throw_probe.stage = 0;
+            throw_probe.chain_segments = 0;
             bn::sound_items::sfx_dash.play(0.5, 0.6, 0);
         }
 

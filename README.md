@@ -69,6 +69,9 @@ they become the new defaults in `include/dof_motor.h`.
   is still pending. See [`docs/art/DIRECTIONS.md`](docs/art/DIRECTIONS.md).
 - `npm run art:install` regenerates those runtime assets and clip data from
   the private original sources. `npm run test:combat` checks the built ROM.
+- Pit falls use [dedicated thief poses](docs/art/HERO_FALL.md), with a native-size
+  drop below the pit rim. `npm run art:fall` rebuilds the sprites and preview;
+  `npm run test:fall` checks four real pit falls and stable recovery.
 - Kiln Hound, Censer Wisp, Ember Glob, Bramblebeak, Mossback Mauler, and Cairn Hurler have movement, attack, and death
   animations. `npm run art:enemies` regenerates their assets and previews;
   `npm run test:enemies` checks their live animation and attack events.

@@ -8,7 +8,10 @@
 
 #include "bn_sprite_items_hero_ash.h"
 #include "bn_sprite_items_hero_throw.h"
+#include "bn_sprite_items_hero_fall.h"
 #include "dof_throw_art.h"
+#include "dof_fall_art.h"
+#include "dof_fall_probe.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_pip.h"
 
@@ -18,6 +21,8 @@ namespace dof
 {
 
 palette_probe_t palette_probe;
+fall_anim_probe_t fall_anim_probe;
+static_assert(hero_avatar::fall_frames == fall_art::total_ticks);
 
 namespace
 {
@@ -65,15 +70,19 @@ void hero_avatar::set_fall(int tick)
 {
     if(tick == 0)
     {
-        // The ground gives way: a flare where the hero went in.
+        // Cut the dash cleanly when the ground gives way.
         _squash = 0;
-        _fx.spawn(fx_kind::sparks, _last_pos, false, 2);
+        _ghosts.clear();
+        _fx.clear();
+        _sprite.remove_affine_mat();
     }
     else if(tick < 0 && _fall_tick >= 0)
     {
         _sprite.remove_affine_mat();
         _sprite.set_visible(true);
         _shadow.set_visible(true);
+        _anim = 0;
+        _has_last_pos = false;
     }
 
     _fall_tick = tick;
@@ -180,8 +189,7 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
 
     if(_fall_tick >= 0)
     {
-        // A white flash as the ground gives way, then the flailing dash pose.
-        frame = _fall_tick < 4 ? combat_art::facing_flash_frame(fx, fy) : combat_art::dash_start;
+        frame = fall_art::frame_at(_fall_tick, fx, fy);
     }
 
     // Dash start: squash and stretch, dust kicked out behind, and sparks when
@@ -212,13 +220,15 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
                   motor.face_x() < 0, motor.skidded() ? 3 : 2);
     }
 
-    bool throwing = throw_tick >= 0 && ! motor.dashing() && ! flash && _forced_frame < 0;
+    bool throwing = throw_tick >= 0 && ! motor.dashing() && ! flash && _forced_frame < 0 && _fall_tick < 0;
     if(throwing)
     {
         frame = throw_art::facing_start(fx, fy) + combat_art::pose_at(throw_tick, throw_art::ticks);
     }
     _shown_frame = frame;
-    _sprite.set_tiles(throwing ? bn::sprite_items::hero_throw.tiles_item() : bn::sprite_items::hero_ash.tiles_item(), frame);
+    const bn::sprite_item& body = _fall_tick >= 0 ? bn::sprite_items::hero_fall :
+                                 throwing ? bn::sprite_items::hero_throw : bn::sprite_items::hero_ash;
+    _sprite.set_tiles(body.tiles_item(), frame);
     _sprite.set_horizontal_flip(fx < 0);
     _sprite.set_position(snap(project(pos, hero_lift)));
     _sprite.set_z_order(depth_z(pos));
@@ -250,18 +260,18 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
 
     if(_fall_tick >= 0)
     {
-        // Shrink and sink, speeding up, with a flicker as the hero vanishes.
-        bn::fixed t = bn::fixed(_fall_tick) / fall_frames;
-        _sprite.set_scale(bn::max(1 - t * bn::fixed(0.85), bn::fixed(0.15)));
-        _sprite.set_position(snap(project(pos, hero_lift)) + bn::fixed_point(0, t * t * 14));
-        _sprite.set_visible(_fall_tick < fall_frames - 8 || _fall_tick % 2 == 0);
+        // Native-size poses contain the accelerating drop and rim occlusion.
+        _sprite.remove_affine_mat();
+        _sprite.set_visible(_fall_tick < fall_art::visible_ticks);
         _shadow.set_visible(false);
-
-        if(_fall_tick == fall_frames - 6)
-        {
-            _fx.spawn(fx_kind::burst, pos, false, 2);
-        }
     }
+
+    fall_anim_probe.tick = _fall_tick;
+    fall_anim_probe.view = fall_art::view_at(fx, fy);
+    fall_anim_probe.pose = _fall_tick >= 0 ? bn::min(_fall_tick / 4, 5) : 0;
+    fall_anim_probe.frame = frame;
+    fall_anim_probe.visible = _sprite.visible();
+    fall_anim_probe.shadow = _shadow.visible();
 
     // Afterimages: a silhouette every other dash frame (spaced so each reads
     // as its own pose, not a smear), cooling from white-hot to ember.

@@ -61,7 +61,7 @@ def encode_png(image: Image.Image) -> str:
 def save_motion_preview(frames: list[Image.Image], clips: dict, palette: list, out: Path) -> None:
     """Portable, looping motion review; derived poses, no JavaScript required."""
     selected = [(name, clip) for name, clip in clips.items()
-                if name.split('_')[0] in ('idle', 'run', 'move', 'attack', 'charge', 'sweep', 'stagger', 'death')][:8]
+                if name.split('_')[0] in ('idle', 'run', 'move', 'attack', 'charge', 'sweep', 'stagger', 'death', 'fall')][:8]
     if not selected:
         return
     fw, fh = frames[0].size

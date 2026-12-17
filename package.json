@@ -30,6 +30,8 @@
     "test:boss": "node scripts/tests/test_boss_rom.mjs",
     "test:bestiary": "node scripts/tests/test_bestiary_rom.mjs",
     "test:walk": "node scripts/tests/test_walk_rom.mjs",
+    "art:fall": "python scripts/build_fall_art.py",
+    "test:fall": "node scripts/tests/test_fall_rom.mjs",
     "bundle": "node scripts/bundle.mjs",
     "core": "bash harness/core/build.sh"
   },

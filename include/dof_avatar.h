@@ -38,7 +38,7 @@ namespace dof
 
         void clear_effects();
 
-        // Falling into a pit: the hero shrinks and sinks over fall_frames.
+        // Dedicated stumble/reach poses drop below the pit rim over fall_frames.
         // tick counts up from 0; -1 ends the fall and restores the sprite.
         void set_fall(int tick);
 

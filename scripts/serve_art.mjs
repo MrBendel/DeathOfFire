@@ -9,6 +9,9 @@ const port = portIndex >= 0 ? Number(process.argv[portIndex + 1]) : 8071;
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid port');
 const root = new URL('../build/', import.meta.url);
 const routes = new Map([
+  ['/fall', ['fall-art/index.html', 'text/html; charset=utf-8']],
+  ['/fall.gif', ['fall-art/fall.gif', 'image/gif']],
+  ['/fall/poses', ['fall-art/review.html', 'text/html; charset=utf-8']],
   ['/boss', ['boss-art/thornhide/index.html', 'text/html; charset=utf-8']],
   ['/boss/poses', ['boss-art/thornhide/review.html', 'text/html; charset=utf-8']],
   ['/boss/motion.gif', ['boss-art/thornhide/motion.gif', 'image/gif']],
