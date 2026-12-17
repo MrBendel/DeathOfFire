@@ -9,6 +9,8 @@ import { loadRom, saveScreenshot, BTN } from '../../harness/node.mjs';
 
 const emu = loadRom();
 const address = emu.symbols.addr('dof::room_probe');
+const fallAddress = emu.symbols.addr('dof::fall_probe');
+const falls = () => new DataView(emu.readBytes(fallAddress, 4).buffer).getInt32(0, true);
 const NAMES = ['clearing', 'sandstone', 'sanctum', 'ravine', 'shrine', 'river', 'boss'];
 const out = 'build/room-masks';
 fs.mkdirSync(out, { recursive: true });
@@ -54,7 +56,11 @@ for (let room = 0; room < 7; room++) {
 
   tap(BTN.R | BTN.SELECT);       // clear the enemies so the walk is uninterrupted
   saveScreenshot(emu, `${out}/${NAMES[p.shape]}-spawn.png`, 2);
+  // Walking may dash the hero into a pit; one fall is fine, but stop there
+  // so repeated falls don't end the run.
+  const fallsBefore = falls();
   for (const [i, dir] of DIRS.entries()) {
+    if (falls() > fallsBefore) break;
     run(45, dir);
     run(2, dir | BTN.B);         // dash on
     run(20, dir);
@@ -62,8 +68,13 @@ for (let room = 0; room < 7; room++) {
   }
   assert.equal(probe().insideSolid, 0, `${NAMES[p.shape]}: a move ended inside a wall or low solid`);
 
-  tap(BTN.SELECT);               // next room shape
-  run(160);
+  // Next room shape. SELECT is ignored mid-fall (the walk can dash into a
+  // pit), so wait and press again until the room changes.
+  for (let tries = 0; tries < 6 && probe().shape === p.shape; tries++) {
+    run(60);
+    tap(BTN.SELECT);
+    run(100);
+  }
 }
 
 assert.equal(seen.size, 7, 'all seven room shapes were checked');
