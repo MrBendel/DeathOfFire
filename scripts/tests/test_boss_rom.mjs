@@ -18,13 +18,29 @@ function reward(){
 function boot(upgraded=false){e.reset();for(let i=0;i<300;i++)step(i===210?BTN.START:0);
  if(upgraded)for(let i=0;i<3;i++)reward();
  step(BTN.R|BTN.B|BTN.SELECT);step();for(let i=0;i<170;i++)step();saveScreenshot(e,`${out}/entrance.png`,3);assert.equal(ints('run_probe',2)[0],4);assert.equal(probe()[21],2);assert.equal(probe()[5],30)}
+// The hero starts far across the arena, so Thornhide opens with a charge that
+// stops short of a hero who stands still. While it brakes, the hero walks up
+// and stands next to it, which draws a sweep.
 boot();let p,locked;
 for(let i=0;i<450;i++){
  p=step();
  if(p[1]===1){if(p[2]===30)locked=p[8];assert.equal(p[8],locked,'Wind-up does not home');}
+ if(p[1]===3)break;
+}
+assert.equal(p[1],3,'The opening charge ends in a brake');
+assert.equal(p[14],63,'The charge plays every pose');assert.equal(p[12],-1,'A charge that stops short does no damage');
+for(let i=0;i<450;i++){
+ const m=ints('motor_probe',2),dx=(p[6]-m[0])/4096,dy=(p[7]-m[1])/4096,sx=dx-dy,sy=(dx+dy)/2;
+ let btn=0;
+ if(p[11]===0&&Math.hypot(dx,dy)>26){
+  btn|=Math.abs(sx)>Math.abs(sy)*.414?(sx>0?BTN.RIGHT:BTN.LEFT):0;
+  btn|=Math.abs(sy)>Math.abs(sx)*.414?(sy>0?BTN.DOWN:BTN.UP):0;
+ }
+ p=step(btn);
+ if(p[12]>=0&&p[12]!==4)break;
  if(p[15]===63&&p[12]===4)break;
 }
-assert.equal(p[13],63);assert.equal(p[14],63);assert.equal(p[15],63);assert.equal(p[12],4,'Only the active sweep damages a stationary hero');
+assert.equal(p[13],63);assert.equal(p[15],63,'The sweep plays every pose');assert.equal(p[12],4,'Only the sweep damages a hero standing next to Thornhide');
 const passive=p;
 boot(true);let combat,sawDebris=false;
 for(let i=0;i<5000;i++){
@@ -62,8 +78,20 @@ assert.ok(ints('combat_probe',5)[4]>0,'Normal controls can win without taking fa
 for(let i=0;i<700&&ints('run_probe',2)[0]!==5;i++)step(i%24===0?BTN.A:0);
 assert.equal(ints('run_probe',2)[0],5,'First boss continues into Act II');
 assert.equal(probe()[29],0,'Defeat removes every debris projectile');
-boot(true);let wall;
-for(let i=0;i<1800;i++){p=step(i<120?BTN.RIGHT:0);if(p[10]>0&&p[16]===63){wall=p;break;}}
+// Charges cover about 115 world units and the arena is wider than that, so
+// the hero keeps their back to the east wall: they slide up it away from
+// Thornhide and step aside on a wind-up, and the charge runs on into the wall.
+boot(true);let wall;p=probe();
+for(let i=0;i<1800;i++){
+ const m=ints('motor_probe',2),d=Math.hypot((p[6]-m[0])/4096,(p[7]-m[1])/4096);
+ let btn=BTN.RIGHT;
+ if(i>=120){
+  if((p[1]===1&&p[2]<8)||(p[1]===2&&d<70))btn=BTN.UP|(i%20===0?BTN.B:0);
+  else if([0,3,4,5].includes(p[1])&&d<70)btn=BTN.UP;
+ }
+ p=step(btn);
+ if(p[10]>0&&p[16]===63){wall=p;break;}
+}
 assert.ok(wall,'A charge into the arena boundary plays every wall stagger pose');
 fs.writeFileSync(`${out}/results.json`,JSON.stringify({passive,combat,wall,nextRoom:5},null,2));
 console.log('ROM Thornhide: locked charges, crash-only three/five-stone debris fans, both phases, projectile budget and cleanup, complete poses, wall stagger, normal-control victory, reward and Act II continuation passed.');
