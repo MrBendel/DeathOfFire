@@ -36,6 +36,11 @@ namespace dof
             _forced_frame = frame;
         }
 
+        void set_occluded(bool occluded)
+        {
+            _sprite.set_blending_enabled(occluded);
+        }
+
         void clear_effects();
 
         // Dedicated stumble/reach poses drop below the pit rim over fall_frames.
