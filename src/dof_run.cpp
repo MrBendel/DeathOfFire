@@ -1346,18 +1346,21 @@ namespace
                 // characters (995), and stamp a 1x1 checkered foliage dither over the occluded
                 // character so they peek through the leaves with a crisp checkered silhouette!
                 bn::fixed_point base = project(pr.pos, 0);
-                bn::fixed half_w = pr.giant_part_offset >= 0 ? bn::fixed(52) : bn::fixed(30);
-                bn::fixed tall = pr.giant_part_offset >= 0 ? bn::fixed(112) : bn::fixed(58);
+                int tree_z = depth_z(pr.pos);
+                bn::fixed half_w = pr.giant_part_offset >= 0 ? bn::fixed(48) : bn::fixed(26);
+                bn::fixed tall = pr.giant_part_offset >= 0 ? bn::fixed(108) : bn::fixed(54);
 
-                auto is_behind = [&](const bn::fixed_point& scr) -> bool
+                // Strictly behind: entity's ground depth must be behind the tree's roots
+                // (larger z_order = further back in Butano) so standing in front NEVER dithers!
+                auto is_behind = [&](const bn::fixed_point& world_pos, const bn::fixed_point& scr) -> bool
                 {
-                    return scr.y() < base.y() + 2 &&
+                    return depth_z(world_pos) > tree_z &&
                            scr.y() > base.y() - tall &&
                            bn::abs(scr.x() - base.x()) < half_w;
                 };
 
                 bool occluded = false;
-                if(is_behind(hero_scr))
+                if(is_behind(_pos, hero_scr))
                 {
                     occluded = true;
                     if(! hero_occluded)
@@ -1368,7 +1371,7 @@ namespace
                 }
                 for(const enemy& e : _enemies)
                 {
-                    if(e.spawn == 0 && e.hp > 0 && is_behind(project(e.pos, 10)))
+                    if(e.spawn == 0 && e.hp > 0 && is_behind(e.pos, project(e.pos, 10)))
                     {
                         occluded = true;
                         place_mask(e.pos, 12);
