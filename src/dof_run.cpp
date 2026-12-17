@@ -111,6 +111,26 @@ namespace
     // Wide safety bound for 512x512 procedural rooms (actual walls/pits enforced by procedural_room).
     constexpr int run_arena_r = 320;
     constexpr int hero_radius = 4;   // world units kept between the hero's feet and a wall or ledge
+    // Knife aim assist: the throw locks onto the nearest live enemy within
+    // this many screen degrees of the hero's facing and within its reach.
+    constexpr int throw_aim_cone = 40;
+    constexpr int throw_aim_range = 120;   // world units; the knife flies out 112
+
+    // Screen angle (degrees counter-clockwise from east) of a world-space offset.
+    int screen_angle_of(const bn::fixed_point& w)
+    {
+        int sx = (w.x() - w.y()).round_integer();
+        int sy = ((w.x() + w.y()) / 2).round_integer();
+        int a = bn::degrees_atan2(-sy, sx).round_integer();
+        return a < 0 ? a + 360 : a;
+    }
+
+    int angle_gap(int a, int b)
+    {
+        int d = bn::abs(a - b) % 360;
+        return d > 180 ? 360 - d : d;
+    }
+
     constexpr int prop_radius = 7;   // trunks, pillars, braziers and barrels (see procedural_room::add_solid)
 
     // How far above its ground point each sprite's centre is drawn.
@@ -518,6 +538,7 @@ namespace
         int _throw_x = 0;
         int _throw_y = -1;
         int _throw_id = 0;
+        int _throw_aim_facing = 0;   // screen angle the hero faced when R was pressed
         bool _throw_returning = false;
         int _invuln = 0;
         int _fall_tick = -1;     // frames into a pit fall, -1 when on the ground
@@ -1322,13 +1343,19 @@ namespace
                     }
                 }
 
+                // GBA hardware cannot alpha-blend two OBJ sprites together, so when an
+                // entity is behind a tree we both ghost the canopy over BG3 AND push its
+                // z-order behind characters (995) so the hero/enemies read 100% clearly!
+                int z = occluded ? 995 : depth_z(pr.pos);
                 pr.sprite.set_blending_enabled(occluded);
+                pr.sprite.set_z_order(z);
                 if(pr.giant_part_offset >= 0)
                 {
                     int off = pr.giant_part_offset;
                     for(int q = 0; q < 3 && (off + q) < _giant_tree_parts.size(); ++q)
                     {
                         _giant_tree_parts[off + q].set_blending_enabled(occluded);
+                        _giant_tree_parts[off + q].set_z_order(z);
                     }
                 }
             }
@@ -2644,6 +2671,27 @@ namespace
                 _throw_x = _motor.face_x();
                 _throw_y = _motor.face_y();
                 ++_throw_id;
+                _throw_aim_facing = dpad(_throw_x, _throw_y).screen_angle;
+
+                // Turn the throw pose toward an aim-assist target, if there is one.
+                if(const enemy* target = throw_target(_throw_aim_facing))
+                {
+                    int want = screen_angle_of(target->pos - _pos);
+                    int best_gap = 360;
+                    for(int fy = -1; fy <= 1; ++fy)
+                    {
+                        for(int fx = -1; fx <= 1; ++fx)
+                        {
+                            int gap = angle_gap(dpad(fx, fy).screen_angle, want);
+                            if((fx || fy) && gap < best_gap)
+                            {
+                                best_gap = gap;
+                                _throw_x = fx;
+                                _throw_y = fy;
+                            }
+                        }
+                    }
+                }
             }
 
             if(_hp > 0 && ! _motor.dashing() && bn::keypad::a_pressed() && _attack_cd == 0 && _throw_tick < 0)
@@ -2725,14 +2773,43 @@ namespace
             combat_probe.body_frame = _avatar.frame_index();
         }
 
+        // The nearest live enemy the hero is facing (see throw_aim_cone), or null.
+        [[nodiscard]] const enemy* throw_target(int facing) const
+        {
+            const enemy* best = nullptr;
+            bn::fixed best_d2 = throw_aim_range * throw_aim_range;
+            for(const enemy& e : _enemies)
+            {
+                if(e.spawn != 0 || e.hp <= 0) continue;
+                bn::fixed_point w = e.pos - _pos;
+                if(bn::abs(w.x()) > throw_aim_range || bn::abs(w.y()) > throw_aim_range) continue;
+                bn::fixed d2 = w.x() * w.x() + w.y() * w.y();
+                if(d2 >= best_d2 || d2 < 4) continue;
+                if(angle_gap(screen_angle_of(w), facing) > throw_aim_cone) continue;
+                best = &e;
+                best_d2 = d2;
+            }
+            return best;
+        }
+
         void update_return_knife()
         {
             if(_throw_tick == throw_art::release_tick)
             {
                 const dpad_dir& d = dpad(_throw_x, _throw_y);
+                bn::fixed_point dir(d.wx, d.wy);
+                // Aim assist: straight at the nearest enemy in front, else along the facing.
+                if(const enemy* target = throw_target(_throw_aim_facing))
+                {
+                    dir = from_angle(angle_between(_pos, target->pos), 1);
+                    ++throw_probe.aimed;
+                    int flight = screen_angle_of(dir * 16);
+                    throw_probe.aim_facing_error = angle_gap(flight, _throw_aim_facing);
+                    throw_probe.aim_target_error = angle_gap(flight, screen_angle_of(target->pos - _pos));
+                }
                 _throw_origin = _pos;
-                _throw_pos = _pos + bn::fixed_point(d.wx * 8, d.wy * 8);
-                _throw_velocity = bn::fixed_point(d.wx * 4, d.wy * 4);
+                _throw_pos = _pos + dir * 8;
+                _throw_velocity = dir * 4;
                 _throw_age = 0;
                 _throw_returning = false;
                 _return_knife = bn::sprite_items::thief_knife.create_sprite(project(_throw_pos, 14), 1);
