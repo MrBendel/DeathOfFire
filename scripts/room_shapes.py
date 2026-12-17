@@ -139,10 +139,10 @@ FOREST_RIVER = {
     "solids": [],
 }
 
-# Forest Boss Zone (Grove Ring): huge open octagonal stone-walled boss arena
-# filling ~82% of 512x512 with a centralized starting ring and zero internal obstacles.
+# Forest Boss Zone (Grove Ring): huge wide-open 2:1 isometric forest clearing
+# framed by staggered diagonal mossy limestone ruin walls with an elliptical center ring.
 FOREST_BOSS = {
-    "bounds": [(164, 82), (348, 82), (468, 174), (468, 324), (348, 432), (164, 432), (44, 324), (44, 174)],
+    "bounds": [(174, 48), (338, 48), (484, 152), (484, 360), (324, 466), (188, 466), (28, 360), (28, 152)],
     "floors": None,
     "cuts": [],
     "solids": [],
