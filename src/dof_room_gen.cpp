@@ -333,8 +333,8 @@ namespace dof
         }
         if(_shape == room_shape::forest_boss)
         {
-            // South side of the open rectangular boss arena facing the central stone ring
-            return screen_to_world(0, 118);
+            // South side of the 4-corner stone boss courtyard facing the central ring
+            return screen_to_world(0, 76);
         }
         return screen_to_world(0, 8);
     }
@@ -353,8 +353,8 @@ namespace dof
     {
         if(_shape == room_shape::forest_boss)
         {
-            // North side of the stone ring in the boss arena
-            return screen_to_world(0, -96);
+            // North side of the stone ring inside the 4-corner courtyard
+            return screen_to_world(0, -68);
         }
         if(_shape == room_shape::sandstone_bridges)
         {
@@ -413,9 +413,9 @@ namespace dof
 
         else if(_shape == room_shape::forest_boss)
         {
-            // Grove Ring (Act I Boss Zone): NW & NE mossy stone walls flanking the north corner
-            gx0 = 11; gy0 = 7; hf0 = false;
-            gx1 = 20; gy1 = 7; hf1 = true;
+            // Grove Ring (Act I Boss Zone): NW & NE mossy stone walls flanking the north corner pillar
+            gx0 = 12; gy0 = 10; hf0 = false;
+            gx1 = 19; gy1 = 10; hf1 = true;
         }
 
         auto cell_to_world = [](int gx, int gy) -> bn::fixed_point
@@ -622,8 +622,8 @@ namespace dof
         };
 
         static constexpr int forest_boss_dest[][2] = {
-            // Four corner barrels tucked out of the central ring & main charge lanes
-            { 8, 16 }, { 23, 16 }, { 16, 10 }, { 16, 24 },
+            // Four corner barrels tucked neatly inside the 4-corner stone courtyard
+            { 9, 16 }, { 22, 16 }, { 16, 12 }, { 16, 20 },
         };
 
         const int (*candidates)[2] = forest_dest;
@@ -825,7 +825,7 @@ namespace dof
             break;
         case room_shape::forest_boss:
             _bg = bn::regular_bg_items::arena_forest_boss.create_bg(0, 0);
-            _fg_bg = bn::regular_bg_items::arena_forest_boss_fg.create_bg_optional(0, 128);
+            _fg_bg = bn::regular_bg_items::arena_forest_boss_fg.create_bg_optional(0, 96);
             if(_fg_bg)
             {
                 _fg_bg->set_priority(2);
@@ -904,7 +904,7 @@ namespace dof
         if(_fg_bg)
         {
             // Keep 512x256 southern-wall foreground BG from wrapping into the north half
-            _fg_bg->set_visible(cam_pos.y() > 16);
+            _fg_bg->set_visible(cam_pos.y() > -12);
         }
 
         if(! _weather_bg)

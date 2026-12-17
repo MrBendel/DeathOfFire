@@ -139,10 +139,10 @@ FOREST_RIVER = {
     "solids": [],
 }
 
-# Forest Boss Zone (Grove Ring): wide open 2:1 isometric rectangular stone-walled
+# Forest Boss Zone (Grove Ring): wide open 4-corner 2:1 isometric stone-walled
 # boss arena with a centralized starting ring and zero internal obstacles.
 FOREST_BOSS = {
-    "bounds": [(256, 88), (502, 212), (502, 326), (256, 452), (10, 326), (10, 212)],
+    "bounds": [(256, 148), (452, 250), (256, 356), (58, 250)],
     "floors": None,
     "cuts": [],
     "solids": [],
