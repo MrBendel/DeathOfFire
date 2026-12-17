@@ -211,6 +211,7 @@ scene title_scene(save_data& save)
         sub += "  Embers ";
         sub += bn::to_string<6>(save.embers);
         text.generate(0, -54, sub, header);
+        text.generate(0, 70, "SELECT: Bestiary", header);
     };
     refresh_header();
 
@@ -240,6 +241,13 @@ scene title_scene(save_data& save)
             rebuild_camp_tier(tier);
             refresh_header();
             bn::sound_items::sfx_ember.play(0.45);
+        }
+
+        if(bn::keypad::select_pressed())
+        {
+            bn::sound_items::sfx_select.play(0.6);
+            fade_to_black();
+            return scene::bestiary;
         }
 
         // Press START anywhere in camp for quick-depart on an expedition
@@ -319,23 +327,23 @@ scene title_scene(save_data& save)
             prompt.clear();
             if(station == 0)
             {
-                text.generate(0, 62, "A: Depart Expedition", prompt);
+                text.generate(0, 54, "A: Depart Expedition", prompt);
             }
             else if(station == 1)
             {
-                text.generate(0, 62, "A: Hearth Upgrades", prompt);
+                text.generate(0, 54, "A: Hearth Upgrades", prompt);
             }
             else if(station == 2)
             {
-                text.generate(0, 62, "A: Movement Lab", prompt);
+                text.generate(0, 54, "A: Movement Lab", prompt);
             }
             else if(station == 3)
             {
-                text.generate(0, 62, "A: Camp Ledger", prompt);
+                text.generate(0, 54, "A: Camp Ledger", prompt);
             }
             else
             {
-                text.generate(0, 62, "START: Depart  R: Preview Camp", prompt);
+                text.generate(0, 54, "START: Depart  R: Preview Camp", prompt);
             }
         }
 
@@ -369,7 +377,7 @@ scene title_scene(save_data& save)
                 msg += bn::to_string<4>(save.wins);
                 msg += "  Camp Lv";
                 msg += bn::to_string<4>(tier + 1);
-                text.generate(0, 62, msg, prompt);
+                text.generate(0, 54, msg, prompt);
                 ledger_timer = 110;
             }
         }

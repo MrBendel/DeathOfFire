@@ -15,6 +15,16 @@ Warden. Die and you keep your embers to spend at the Hearth. Win and the
 | A | Slash |
 | B | Dash (invulnerable while dashing). Press again mid-dash to chain a second one |
 | Start / A | Choose on the title menu: Descend, Movement Lab, The Hearth |
+| Select in camp | Open the Bestiary |
+
+## Bestiary
+
+Press **SELECT** in camp to browse all eight current enemies. Left/right changes
+the enemy, **A** cycles its animation, up/down turns the preview, and **B** returns
+to camp. Entries show base HP and short combat tips. Thornhide includes separate
+charge, sweep, stagger and death previews. Back views appear where the art exists;
+the Warden currently has move and attack previews. The guide is available from the
+start and does not change save data. `npm run test:bestiary` checks the live ROM.
 
 ## Movement Lab
 

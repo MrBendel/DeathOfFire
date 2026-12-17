@@ -31,7 +31,10 @@ export function loadRom(romPath = DEFAULT_ROM, opts = {}) {
   const rom = new Uint8Array(fs.readFileSync(romPath));
   const bios = new Uint8Array(fs.readFileSync(BIOS_PATH));
   const emu = new Emu(core, rom, bios, opts);
-  const sym = [romPath.replace(/\.gba$/i, '.sym'), DEFAULT_SYMBOLS].find((p) => fs.existsSync(p));
+  const candidates = path.resolve(romPath) === DEFAULT_ROM
+    ? [DEFAULT_SYMBOLS, romPath.replace(/\.gba$/i, '.sym')]
+    : [romPath.replace(/\.gba$/i, '.sym'), DEFAULT_SYMBOLS];
+  const sym = candidates.find((p) => fs.existsSync(p));
   emu.symbols = new Symbols(sym ? fs.readFileSync(sym, 'utf8') : '');
   emu.romPath = romPath;
   return emu;

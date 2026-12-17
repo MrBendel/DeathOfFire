@@ -12,6 +12,7 @@ namespace dof
         hearth,
         run,
         lab,
+        bestiary,
     };
 
     struct run_result
@@ -28,6 +29,7 @@ namespace dof
     scene title_scene(save_data& save);
     scene hearth_scene(save_data& save);
     scene lab_scene();
+    scene bestiary_scene();
     run_result run_scene(const save_data& save);
     void result_scene(save_data& save, const run_result& result);
 

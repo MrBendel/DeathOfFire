@@ -61,7 +61,7 @@ def encode_png(image: Image.Image) -> str:
 def save_motion_preview(frames: list[Image.Image], clips: dict, palette: list, out: Path) -> None:
     """Portable, looping motion review; derived poses, no JavaScript required."""
     selected = [(name, clip) for name, clip in clips.items()
-                if name.split('_')[0] in ('idle', 'run', 'move', 'attack', 'death')][:6]
+                if name.split('_')[0] in ('idle', 'run', 'move', 'attack', 'charge', 'sweep', 'stagger', 'death')][:8]
     if not selected:
         return
     fw, fh = frames[0].size
@@ -98,7 +98,9 @@ def save_motion_preview(frames: list[Image.Image], clips: dict, palette: list, o
 def build(manifest_path: Path, out: Path, strict: bool = False, spec_override: dict | None = None) -> dict:
     spec = spec_override if spec_override is not None else json.loads(manifest_path.read_text(encoding="utf-8"))
     fw, fh = spec["frame_size"]
-    if (fw, fh) not in SIZES:
+    composite = spec.get('composite_tile')
+    logical_composite = composite == [64,64] and (fw,fh) == (128,64)
+    if (fw, fh) not in SIZES and not logical_composite:
         raise ValueError("Invalid GBA sprite frame size")
     palette = palette_colors(spec)
     source_path = (manifest_path.parent / spec["source"]).resolve()

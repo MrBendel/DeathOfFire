@@ -86,6 +86,7 @@ void hero_avatar::clear_effects()
     _squash = 0;
     _forced_frame = -1;
     _anim = 0;
+    _has_last_pos = false;
     _sprite.remove_affine_mat();
 }
 
@@ -141,9 +142,26 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
     }
     else if(motor.speed() > bn::fixed(0.15))
     {
-        // Step the walk cycle by distance travelled, so feet match the ground.
-        _anim += motor.speed();
-        frame = combat_art::run_start + (_anim / 4).integer() % combat_art::run_count;
+        // Screen-even movement boosts vertical floor speed by 40% at default
+        // tuning. That compensation must not accelerate the footfall cadence.
+        // Use resolved travel so walls and camp obstacles stop the feet too.
+        bn::fixed stride = 0;
+        if(_has_last_pos)
+        {
+            bn::fixed_point delta = pos - _last_pos;
+            if(bn::abs(delta.x()) < 8 && bn::abs(delta.y()) < 8)
+            {
+                bn::fixed len2 = delta.x()*delta.x() + delta.y()*delta.y();
+                stride = bn::fixed(bn::sqrt(len2 * 256)) / 16;
+                stride /= direction_scale(motor.face_x(), motor.face_y(), tuning().screen_even_pct);
+            }
+        }
+        if(stride > bn::fixed(0.15))
+        {
+            _anim += stride;
+            frame = combat_art::run_start + (_anim / 4).integer() % combat_art::run_count;
+        }
+        else _anim = 0;
     }
     else
     {
@@ -207,6 +225,7 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
     _sprite.set_visible(! blink);
     _shadow.set_position(snap(project(pos)));
     _last_pos = pos;
+    _has_last_pos = true;
 
     if(_squash > 0)
     {

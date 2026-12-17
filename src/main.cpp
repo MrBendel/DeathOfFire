@@ -30,6 +30,10 @@ int main()
             next = dof::lab_scene();
             break;
 
+        case dof::scene::bestiary:
+            next = dof::bestiary_scene();
+            break;
+
         default:
             dof::result_scene(save, dof::run_scene(save));
             next = dof::scene::title;

@@ -68,6 +68,7 @@ namespace dof
         int _forced_frame = -1;
         int _fall_tick = -1;
         bn::fixed_point _last_pos;
+        bool _has_last_pos = false;
         int _shown_frame = 0;
         int _tick = 0;
         int _dash_tick = 0;
