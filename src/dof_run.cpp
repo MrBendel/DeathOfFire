@@ -55,6 +55,7 @@
 #include "bn_sprite_items_props.h"
 #include "bn_sprite_items_prop_tree.h"
 #include "bn_sprite_items_prop_giant_tree.h"
+#include "bn_sprite_items_canopy_dither.h"
 #include "bn_sprite_items_prop_pillar.h"
 #include "bn_sprite_items_prop_monolith.h"
 #include "bn_sprite_items_destructibles.h"
@@ -481,6 +482,7 @@ namespace
         bn::vector<destructible_prop, 8> _destructibles;
         bn::vector<exit_door, 2> _doors;
         bn::vector<bn::sprite_ptr, 3> _enemy_arrows;
+        bn::vector<bn::sprite_ptr, 4> _dither_masks;
         bn::vector<lightning_bolt, 6> _bolts;
         bn::vector<phantom_knife, 4> _knives;
         bn::vector<ember_pool, 10> _flames;
@@ -1308,6 +1310,28 @@ namespace
         {
             int flame_frame = (_walk_tick / 10) % 2;
             bn::fixed_point hero_scr = project(_pos, 12);
+            bool hero_occluded = false;
+
+            while(_dither_masks.size() < 4)
+            {
+                bn::sprite_ptr m = bn::sprite_items::canopy_dither.create_sprite(0, 0);
+                m.set_camera(_camera);
+                m.set_visible(false);
+                _dither_masks.push_back(bn::move(m));
+            }
+
+            int mask_used = 0;
+            auto place_mask = [&](const bn::fixed_point& world_pos, int lift)
+            {
+                if(mask_used >= _dither_masks.size())
+                {
+                    return;
+                }
+                bn::sprite_ptr& m = _dither_masks[mask_used++];
+                m.set_visible(true);
+                m.set_position(project(world_pos, lift));
+                m.set_z_order(depth_z(world_pos) - 2);
+            };
 
             for(arena_prop& pr : _props)
             {
@@ -1317,8 +1341,10 @@ namespace
                     continue;
                 }
 
-                // Fade trees, pillars, and monoliths translucent via GBA hardware alpha blending
-                // whenever the hero or any living enemy is tucked behind their canopy/body.
+                // Classic 32-bit screen-door checkered occlusion:
+                // Keep the tree canopy rich & solid opaque, push its z-order behind occluded
+                // characters (995), and stamp a 1x1 checkered foliage dither over the occluded
+                // character so they peek through the leaves with a crisp checkered silhouette!
                 bn::fixed_point base = project(pr.pos, 0);
                 bn::fixed half_w = pr.giant_part_offset >= 0 ? bn::fixed(52) : bn::fixed(30);
                 bn::fixed tall = pr.giant_part_offset >= 0 ? bn::fixed(112) : bn::fixed(58);
@@ -1330,34 +1356,42 @@ namespace
                            bn::abs(scr.x() - base.x()) < half_w;
                 };
 
-                bool occluded = is_behind(hero_scr);
-                if(! occluded)
+                bool occluded = false;
+                if(is_behind(hero_scr))
                 {
-                    for(const enemy& e : _enemies)
+                    occluded = true;
+                    if(! hero_occluded)
                     {
-                        if(e.spawn == 0 && e.hp > 0 && is_behind(project(e.pos, 10)))
-                        {
-                            occluded = true;
-                            break;
-                        }
+                        hero_occluded = true;
+                        place_mask(_pos, hero_lift);
+                    }
+                }
+                for(const enemy& e : _enemies)
+                {
+                    if(e.spawn == 0 && e.hp > 0 && is_behind(project(e.pos, 10)))
+                    {
+                        occluded = true;
+                        place_mask(e.pos, 12);
                     }
                 }
 
-                // GBA hardware cannot alpha-blend two OBJ sprites together, so when an
-                // entity is behind a tree we both ghost the canopy over BG3 AND push its
-                // z-order behind characters (995) so the hero/enemies read 100% clearly!
                 int z = occluded ? 995 : depth_z(pr.pos);
-                pr.sprite.set_blending_enabled(occluded);
+                pr.sprite.set_blending_enabled(false);
                 pr.sprite.set_z_order(z);
                 if(pr.giant_part_offset >= 0)
                 {
                     int off = pr.giant_part_offset;
                     for(int q = 0; q < 3 && (off + q) < _giant_tree_parts.size(); ++q)
                     {
-                        _giant_tree_parts[off + q].set_blending_enabled(occluded);
+                        _giant_tree_parts[off + q].set_blending_enabled(false);
                         _giant_tree_parts[off + q].set_z_order(z);
                     }
                 }
+            }
+
+            for(int i = mask_used; i < _dither_masks.size(); ++i)
+            {
+                _dither_masks[i].set_visible(false);
             }
         }
 
