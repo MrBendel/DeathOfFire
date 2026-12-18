@@ -36,7 +36,11 @@ for(const [key,mask,first,last] of [['bramble',63,18,30],['mauler',255,39,45]]){
    else assert.deepEqual(target,locked,key+' keeps attack heading/target locked');
   }
   lastAttack=tick;
-  step((i%24===0?BTN.A:0)|(Math.hypot(sx,sy)>30||i%24===23?direction:0));
+  // Back off while the Mauler winds up a slam: with impact pauses the swing
+  // rhythm no longer lines up, and standing in the slam costs the fight.
+  const away=(ax>0?BTN.LEFT:ax<0?BTN.RIGHT:0)|(ay>0?BTN.UP:ay<0?BTN.DOWN:0);
+  if(key==='mauler'&&tick>=0&&tick<45)step(away);
+  else step((i%24===0?BTN.A:0)|(Math.hypot(sx,sy)>30||i%24===23?direction:0));
   p=probe();
   assert.ok(p.deaths_finished<=p.deaths_started&&p.deaths_started<=p.spawned);
   if(p[key+'_death']===mask&&p.deaths_finished===1)break;

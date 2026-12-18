@@ -5,6 +5,7 @@
 
 #include "bn_math.h"
 #include "bn_sprite_items_collision_dot.h"
+#include "bn_sprites.h"
 
 #include "dof_sprite_guard.h"
 
@@ -261,6 +262,9 @@ namespace dof
         const bn::sprite_item& item = bn::sprite_items::collision_dot;
         int used = 0;
         bool full = false;
+        // A debug view must never starve the game: keep 32 sprite slots free,
+        // dropping dots when the game needs more.
+        int cap = bn::max(0, bn::min(int(_overlay.max_size()), _overlay.size() + bn::sprites::available_items_count() - 32));
 
         for(int e = 0; e < shapes.edge_count && ! full; ++e)
         {
@@ -278,6 +282,12 @@ namespace dof
                 }
 
                 int frame = edge.ledge ? 1 : 0;
+
+                if(used >= cap)
+                {
+                    full = true;
+                    break;
+                }
 
                 if(used < _overlay.size())
                 {

@@ -24,7 +24,7 @@ function boot(upgraded=false){e.reset();for(let i=0;i<300;i++)step(i===210?BTN.S
 boot();let p,locked;
 for(let i=0;i<450;i++){
  p=step();
- if(p[1]===1){if(p[2]===30)locked=p[8];assert.equal(p[8],locked,'Wind-up does not home');}
+ if(p[1]===1){if(locked===undefined)locked=p[8];assert.equal(p[8],locked,'Wind-up does not home');}else if(p[1]!==1&&locked!==undefined&&p[1]!==2)locked=undefined;
  if(p[1]===3)break;
 }
 assert.equal(p[1],3,'The opening charge ends in a brake');

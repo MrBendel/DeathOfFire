@@ -40,6 +40,7 @@ for (let i = 0; i < 330; i++) {
   emu.setButtons(i === 210 ? BTN.START : 0);
   emu.step();
 }
+tap(BTN.R | BTN.SELECT);         // clear room 1's enemies before they reach the hero
 run(60);
 tap(BTN.B | BTN.SELECT);         // collision overlay on
 

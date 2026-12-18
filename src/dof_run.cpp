@@ -73,6 +73,7 @@
 #include "dof_font.h"
 #include "dof_gear.h"
 #include "dof_run_probe.h"
+#include "dof_pressure_probe.h"
 
 #include "dof_iso.h"
 #include "dof_motor.h"
@@ -91,6 +92,7 @@ namespace dof
 {
 // Pit falls this run, read by the test harness.
 int fall_probe = 0;
+pressure_probe_t pressure_probe;
 
 
 combat_probe_t combat_probe;
@@ -222,6 +224,8 @@ namespace
         int boss_phase = 1;
         int boss_combo = 0;
         int boss_windup = 30;
+        bool elite = false;                     // tougher, faster, wears an ember crest
+        bn::optional<bn::sprite_ptr> crest {};
     };
 
     struct projectile
@@ -514,6 +518,9 @@ namespace
         int _max_hp = 3;
         int _hp = 3;
         int _damage = 1;
+        int _hitstop = 0;        // impact pause frames left: the world holds still
+        int _press_buffer = 0;   // A/B/R pressed during a pause (1/2/4), used after it
+        int _depth = 1;          // room number, for enemy health
 
         // Gear (docs/GEAR.md). Its own random stream, so gear never changes
         // how enemies roll.
@@ -693,6 +700,7 @@ namespace
             {
                 damage *= 2;
                 ++gear_probe.crits;
+                hit_pause(4);
                 _shake = bn::max(_shake, 3);
             }
 
@@ -1450,9 +1458,52 @@ namespace
             return _save.heat;
         }
 
-        int scaled_hp(int base) const
+        int scaled_hp(int base, bool deep = true) const
         {
-            return (base * (4 + heat()) + 3) / 4;
+            int hp = (base * (4 + heat()) + 3) / 4;
+            return deep ? hp + (hp * (_depth - 1) + 4) / 8 : hp;
+        }
+
+        int alive_enemies() const
+        {
+            int alive = 0;
+            for(const enemy& e : _enemies)
+            {
+                if(e.hp > 0) ++alive;
+            }
+            return alive;
+        }
+
+        // A short freeze on impact. Presses made during it are kept for after.
+        void hit_pause(int frames)
+        {
+            if(frames > _hitstop)
+            {
+                if(_hitstop == 0) ++pressure_probe.pauses;
+                _hitstop = frames;
+            }
+        }
+
+        bool pressed(int bit)
+        {
+            bool now = bit == 1 ? bn::keypad::a_pressed() : bit == 2 ? bn::keypad::b_pressed() : bn::keypad::r_pressed();
+            if(now) return true;
+            if(_press_buffer & bit)
+            {
+                _press_buffer &= ~bit;
+                return true;
+            }
+            return false;
+        }
+
+        void make_elite(enemy& e)
+        {
+            e.elite = true;
+            e.hp = e.max_hp = (e.hp * 5 + 1) / 2;
+            e.crest = bn::sprite_items::ember.create_sprite(project(e.pos, 30));
+            e.crest->set_camera(_camera);
+            e.crest->set_visible(false);
+            ++pressure_probe.elites;
         }
 
         bn::fixed enemy_speed(bn::fixed base) const
@@ -1521,7 +1572,16 @@ namespace
             refresh_hud();
             _avatar.update(_motor, _tuning.dash_charges);
 
-            int waves = boss_room ? 1 : room < 3 ? 2 : 3;
+            int waves = boss_room ? 1 : room < 5 ? 3 : 4;
+            _depth = room;
+            pressure_probe.room = room;
+            pressure_probe.waves = waves;
+            pressure_probe.waves_spawned = 0;
+            pressure_probe.overlapped = 0;
+            pressure_probe.peak_alive = 0;
+            pressure_probe.room_enemies = 0;
+            _hitstop = 0;
+            _press_buffer = 0;
             int wave = 0;
             int wave_delay = 50;
             bool cleared = false;
@@ -1631,18 +1691,32 @@ namespace
                     _banner.clear();
                 }
 
-                if(! cleared && _enemies.empty())
+                pressure_probe.alive = alive_enemies();
+                pressure_probe.peak_alive = bn::max(pressure_probe.peak_alive, pressure_probe.alive);
+                pressure_probe.pickups = _pickups.size();
+                if(! _pickups.empty())
                 {
-                    if(wave < waves)
+                    const pickup* near = &_pickups[0];
+                    for(const pickup& pk : _pickups)
                     {
-                        if(--wave_delay <= 0)
-                        {
-                            spawn_wave(room, wave, boss_room);
-                            ++wave;
-                            wave_delay = 40;
-                        }
+                        if(dist2(pk.pos, _pos) < dist2(near->pos, _pos)) near = &pk;
                     }
-                    else
+                    pressure_probe.pickup_x = near->pos.x().data();
+                    pressure_probe.pickup_y = near->pos.y().data();
+                }
+                if(! cleared && wave < waves && (wave == 0 ? _enemies.empty() : pressure_probe.alive <= 2))
+                {
+                    if(--wave_delay <= 0)
+                    {
+                        if(pressure_probe.alive > 0) ++pressure_probe.overlapped;
+                        spawn_wave(room, wave, boss_room);
+                        ++wave;
+                        ++pressure_probe.waves_spawned;
+                        wave_delay = 40;
+                    }
+                }
+                if(! cleared && wave >= waves && _enemies.empty())
+                {
                     {
                         cleared = true;
                         _projectiles.clear();
@@ -1672,19 +1746,32 @@ namespace
                     run_probe.chest_y = _chest->pos.y().data();
                 }
 
-                update_hero();
-                update_enemies();
-                _fx.update();
-                update_projectiles();
-                update_stones();
-                update_pickups();
-                update_props();
-                update_enemy_arrows();
-                update_destructibles();
-                update_powerups();
-                update_loot_and_chest();
-                update_flames();
-                update_camera();
+                if(_hitstop > 0)
+                {
+                    --_hitstop;
+                    ++pressure_probe.paused_frames;
+                    if(bn::keypad::a_pressed()) _press_buffer |= 1;
+                    if(bn::keypad::b_pressed()) _press_buffer |= 2;
+                    if(bn::keypad::r_pressed()) _press_buffer |= 4;
+                    update_camera();
+                }
+                else
+                {
+                    update_hero();
+                    _press_buffer = 0;
+                    update_enemies();
+                    _fx.update();
+                    update_projectiles();
+                    update_stones();
+                    update_pickups();
+                    update_props();
+                    update_enemy_arrows();
+                    update_destructibles();
+                    update_powerups();
+                    update_loot_and_chest();
+                    update_flames();
+                    update_camera();
+                }
 
                 if(_hp <= 0)
                 {
@@ -1852,10 +1939,12 @@ namespace
             }
 
             const bn::sprite_item& item = enemy_item(kind);
-            int base_hp = kind == enemy_kind::imp || kind == enemy_kind::glob || kind == enemy_kind::bramble ? 2 :
+            int base_hp = kind == enemy_kind::imp || kind == enemy_kind::glob || kind == enemy_kind::bramble ? 3 :
                           kind == enemy_kind::mauler ? 8 : kind == enemy_kind::hurler ? 6 : kind == enemy_kind::wraith ? 4 :
                           kind == enemy_kind::thornhide ? 30 : 40;
-            int hp = scaled_hp(base_hp);
+            int hp = scaled_hp(base_hp, ! is_boss(kind));
+            if(! is_boss(kind)) ++pressure_probe.room_enemies;
+            if(base_hp == 3) pressure_probe.fodder_hp = hp;
             _enemies.push_back(enemy{ kind, item.create_sprite(project(p)), bn::sprite_items::shadow.create_sprite(project(p)),
                                       p, bn::fixed_point(), hp, hp });
             enemy& e = _enemies.back();
@@ -1915,8 +2004,8 @@ namespace
                 return;
             }
 
-            int imps = bn::min(2 + room + heat() / 2 - (wave == 0 ? 1 : 0), 8);
-            int wraiths = wave == 0 ? 0 : bn::min((room + 1) / 2 + heat() / 3, 3);
+            int imps = bn::min(3 + (room - 1) / 2 + wave / 2 + heat() / 2, 8);
+            int wraiths = wave == 0 ? 0 : bn::min(room / 3 + heat() / 3, 2);
 
             for(int i = 0; i < imps; ++i)
             {
@@ -1924,7 +2013,12 @@ namespace
                 if(i == 1 && (wave > 0 || room > 1)) kind = enemy_kind::bramble;
                 if(i == imps - 1 && room >= 2) kind = enemy_kind::mauler;
                 if(i == imps - 1 && room >= 3 && wave % 2 == 0) kind = enemy_kind::hurler;
+                int before = _enemies.size();
                 add_enemy(kind, random_spawn());
+                if(room >= 2 && wave == 1 && i == (imps > 3 ? 2 : 0) && _enemies.size() > before)   // a small one, not the Mauler
+                {
+                    make_elite(_enemies.back());
+                }
             }
 
             for(int i = 0; i < wraiths; ++i)
@@ -2659,7 +2753,7 @@ namespace
             {
                 input.dx = int(bn::keypad::right_held()) - int(bn::keypad::left_held());
                 input.dy = int(bn::keypad::down_held()) - int(bn::keypad::up_held());
-                input.dash_pressed = bn::keypad::b_pressed();
+                input.dash_pressed = pressed(2);
             }
 
             bn::fixed_point prev_pos = _pos;
@@ -2712,7 +2806,7 @@ namespace
             }
 
             if(_throw_cd > 0) --_throw_cd;
-            if(_hp > 0 && ! _motor.dashing() && bn::keypad::r_pressed() &&
+            if(_hp > 0 && ! _motor.dashing() && pressed(4) &&
                     _throw_tick < 0 && ! _return_knife && _throw_cd == 0 && _swing_tick < 0)
             {
                 _throw_tick = 0;
@@ -2742,7 +2836,7 @@ namespace
                 }
             }
 
-            if(_hp > 0 && ! _motor.dashing() && bn::keypad::a_pressed() && _attack_cd == 0 && _throw_tick < 0)
+            if(_hp > 0 && ! _motor.dashing() && pressed(1) && _attack_cd == 0 && _throw_tick < 0)
             {
                 _swing_tick = 0;
                 _attack_cd = combat_art::attack_duration + 4;
@@ -2908,6 +3002,7 @@ namespace
                         {
                             last = _throw_id;
                             e.hp -= hero_hit(_damage, _gear[gear_stat::damage] + _gear[gear_stat::knife]);
+                            hit_pause(e.hp <= 0 ? 3 : 1);
                             e.flash = 6;
                             if(_throw_returning) ++throw_probe.return_hits;
                             else ++throw_probe.outward_hits;
@@ -3079,6 +3174,7 @@ namespace
                     e.last_swing = _swing_id;
                     e.hp -= hero_hit(_damage, _gear[gear_stat::damage]);
                     ++combat_probe.hits;
+                    hit_pause(e.hp <= 0 ? 4 : 2);
                     e.flash = 6;
 
                     if(e.kind != enemy_kind::warden)
@@ -3345,6 +3441,15 @@ namespace
                             {
                                 drop_embers(e.pos, e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? 3 : e.kind == enemy_kind::wraith ? 2 : 1);
                                 ++enemy_probe.deaths_started;
+                                if(e.elite)
+                                {
+                                    e.crest.reset();
+                                    drop_embers(e.pos, 4);
+                                    drop_gear(e.pos, roll_gear(_gear_rng, roll_gear_rarity(_gear_rng, true)), bn::fixed(_gear_rng.get_int(360)));
+                                    ++pressure_probe.elite_kills;
+                                    hit_pause(8);
+                                    _shake = bn::max(_shake, 6);
+                                }
                                 on_kill(e.pos);
                             }
                         }
@@ -3550,6 +3655,7 @@ namespace
                     break;
                 }
 
+                if(e.elite && e.attack_tick < 0) e.pos += (e.pos - prev_epos) / 3;
                 if(e.kind != enemy_kind::thornhide) e.pos += e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? e.knock / 4 : e.knock;
                 e.knock = bn::fixed_point(e.knock.x() * bn::fixed(0.75), e.knock.y() * bn::fixed(0.75));
                 bool can_float = (e.kind == enemy_kind::wraith);
@@ -3636,6 +3742,7 @@ namespace
                                 e.kind == enemy_kind::mauler ? bn::max(36, 60 - heat() * 2) :
                                 e.kind == enemy_kind::hurler ? bn::max(60, 85 - heat() * 2) :
                                 bn::max(45, 130 - heat() * 8) + _rng.get_int(40);
+                        if(e.elite) e.timer = e.timer * 3 / 5;
                         if(e.kind == enemy_kind::glob) e.anim = 0;
                     }
                 }
@@ -3842,6 +3949,13 @@ namespace
             e.sprite.set_position(project(e.pos, lift));
             e.sprite.set_z_order(depth_z(e.pos));
             e.shadow.set_position(project(e.pos));
+            if(e.crest)
+            {
+                int top = e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? 44 : 30;
+                e.crest->set_position(project(e.pos, top + (e.anim / 10) % 2));
+                e.crest->set_z_order(depth_z(e.pos) - 1);
+                e.crest->set_visible(e.sprite.visible() && e.hp > 0);
+            }
         }
 
         void update_enemy_sprite(enemy& e)
