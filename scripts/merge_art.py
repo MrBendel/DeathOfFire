@@ -64,5 +64,11 @@ if __name__ == "__main__":
     except room_masks.MaskError as e:
         room_shapes.write_error(str(e))
     replaced = sync("graphics", share_palettes.plan) + sync("audio")
+    # What can burn: from the final room art, so after the sync.
+    import room_fuel
+    try:
+        room_fuel.write_header()
+    except room_masks.MaskError as e:
+        room_shapes.write_error(str(e))
     if replaced:
         print("art overrides: " + ", ".join(sorted(set(replaced))))

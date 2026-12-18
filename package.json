@@ -27,6 +27,7 @@
     "test:hurler": "node scripts/tests/test_hurler_rom.mjs",
     "test:room-masks": "node scripts/tests/test_room_masks_rom.mjs",
     "test:pressure": "node scripts/tests/test_pressure_rom.mjs",
+    "test:fire": "node scripts/tests/test_fire_rom.mjs",
     "art:boss": "python scripts/build_boss_art.py",
     "test:boss": "node scripts/tests/test_boss_rom.mjs",
     "test:bestiary": "node scripts/tests/test_bestiary_rom.mjs",

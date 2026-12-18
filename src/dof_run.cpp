@@ -11,6 +11,7 @@
 #include "bn_keypad.h"
 #include "bn_colors.h"
 #include "bn_random.h"
+#include "bn_sprites.h"
 #include "bn_string.h"
 #include "bn_vector.h"
 #include "bn_optional.h"
@@ -74,6 +75,8 @@
 #include "dof_gear.h"
 #include "dof_run_probe.h"
 #include "dof_pressure_probe.h"
+#include "dof_fire_probe.h"
+#include "dof_room_fuel.h"
 
 #include "dof_iso.h"
 #include "dof_motor.h"
@@ -93,6 +96,8 @@ namespace dof
 // Pit falls this run, read by the test harness.
 int fall_probe = 0;
 pressure_probe_t pressure_probe;
+fire_probe_t fire_probe;
+namespace { BN_DATA_EWRAM_BSS uint8_t fire_state[room_fuel::cells * room_fuel::cells]; }
 
 
 combat_probe_t combat_probe;
@@ -225,6 +230,7 @@ namespace
         int boss_combo = 0;
         int boss_windup = 30;
         bool elite = false;                     // tougher, faster, wears an ember crest
+        uint8_t fire_cd = 0;                    // frames until standing in fire burns again
         bn::optional<bn::sprite_ptr> crest {};
     };
 
@@ -522,6 +528,15 @@ namespace
         int _press_buffer = 0;   // A/B/R pressed during a pause (1/2/4), used after it
         int _depth = 1;          // room number, for enemy health
 
+        // Spreading fire (docs/DESIGN.md, "The world burns"). The cell states
+        // live in fire_state (EWRAM); these are the burning cells and the
+        // flame sprites drawn on them.
+        static constexpr int fire_max = 160;      // cells burning at once
+        static constexpr int fire_sprites = 20;   // flames drawn at once
+        bn::vector<int16_t, fire_max> _burning;
+        bn::vector<bn::sprite_ptr, fire_sprites> _fire_sprites;
+        int _fire_tick = 0;
+
         // Gear (docs/GEAR.md). Its own random stream, so gear never changes
         // how enemies roll.
         gear_item _worn[gear_slot_count];
@@ -563,6 +578,7 @@ namespace
             _shape_idx = int(shape) % int(room_shape::count);
             _biome_idx = procedural_room::biome_for_shape(shape);
             _room.generate(shape, _biome_idx, seed, _camera);
+            reset_fire();
             spawn_props_for_biome(_biome_idx);
             spawn_doors_for_biome(_biome_idx, boss_room);
             spawn_chest_for_room(boss_room);
@@ -748,6 +764,7 @@ namespace
         void gear_popup(const gear_item& item)
         {
             ++gear_probe.popups;
+            _fire_sprites.clear();   // the popup needs the sprites; flames come back after
             dim_bg(0.5);
             const gear_item& worn = _worn[int(item.slot)];
             bn::sprite_ptr icon = bn::sprite_items::relics.create_sprite(0, -58, gear_icon_frame(item.slot));
@@ -804,6 +821,7 @@ namespace
         // START: the four slots. UP/DOWN shows a slot's stats; START or B closes.
         void show_inventory()
         {
+            _fire_sprites.clear();   // menus need the sprites; flames come back after
             dim_bg(0.6);
             bn::vector<bn::sprite_ptr, 4> icons;
             bn::vector<bn::sprite_ptr, 40> names;
@@ -1237,6 +1255,7 @@ namespace
             _room.remove_solid(d.pos);
             d.timer = 4;  // 4-frame impact flash & crack
             d.sprite.set_tiles(bn::sprite_items::destructibles.tiles_item(), d.biome * 4 + 1);
+            fire_probe.by_prop += ignite_around(d.pos);
             bn::sound_items::sfx_hit.play(0.55, 1.35, 0);
             _shake = bn::max(_shake, 3);
         }
@@ -1770,6 +1789,7 @@ namespace
                     update_powerups();
                     update_loot_and_chest();
                     update_flames();
+                    update_fire();
                     update_camera();
                 }
 
@@ -2101,6 +2121,7 @@ namespace
         // Up to 3 choices from a reward door. Stoke levels up a boon already held.
         void choose_boon(reward_kind kind)
         {
+            _fire_sprites.clear();   // menus need the sprites; flames come back after
             boon_offer options[3];
             bool stoke = kind == reward_kind::stoke;
             int count = stoke ? _book.roll_stoke(_rng, options) : _book.roll_offers(_rng, kind, heat(), options);
@@ -2272,6 +2293,196 @@ namespace
         }
 
         // --------------------------------------------------------------- flames
+
+        // ------------------------------------------------------- spreading fire
+
+        static constexpr int fire_cells = room_fuel::cells * room_fuel::cells;
+        static constexpr uint8_t fire_life = 75;     // 2-frame steps a cell burns (2.5 s)
+        static constexpr uint8_t fire_burnt = 255;   // burned out: never catches again this room
+
+        void reset_fire()
+        {
+            for(uint8_t& c : fire_state) c = 0;
+            _burning.clear();
+            _fire_sprites.clear();
+            fire_probe = fire_probe_t();
+            fire_probe.shape = _shape_idx;
+            fire_probe.fuel = room_fuel::fuel_cells[_shape_idx];
+        }
+
+        [[nodiscard]] static int fire_index(const bn::fixed_point& world)
+        {
+            int cx = (world.x().floor_integer() + room_fuel::origin) / room_fuel::cell;
+            int cy = (world.y().floor_integer() + room_fuel::origin) / room_fuel::cell;
+            if(world.x() < -room_fuel::origin || world.y() < -room_fuel::origin ||
+                    cx >= room_fuel::cells || cy >= room_fuel::cells)
+            {
+                return -1;
+            }
+            return cy * room_fuel::cells + cx;
+        }
+
+        [[nodiscard]] static bn::fixed_point fire_centre(int index)
+        {
+            int half = room_fuel::cell / 2;
+            return bn::fixed_point(index % room_fuel::cells * room_fuel::cell - room_fuel::origin + half,
+                                   index / room_fuel::cells * room_fuel::cell - room_fuel::origin + half);
+        }
+
+        bool ignite(int index)
+        {
+            if(index < 0 || fire_state[index] != 0 || ! room_fuel::burns(_shape_idx, index))
+            {
+                return false;
+            }
+            if(_burning.full())
+            {
+                ++fire_probe.refused;
+                return false;
+            }
+            fire_state[index] = fire_life;
+            _burning.push_back(int16_t(index));
+            ++fire_probe.ignited;
+            return true;
+        }
+
+        bool ignite_at(const bn::fixed_point& world)
+        {
+            return ignite(fire_index(world));
+        }
+
+        // The cell under a point and its four neighbours: a burst of fire.
+        int ignite_around(const bn::fixed_point& world)
+        {
+            int n = ignite_at(world);
+            constexpr int c = room_fuel::cell;
+            n += ignite_at(world + bn::fixed_point(c, 0));
+            n += ignite_at(world + bn::fixed_point(-c, 0));
+            n += ignite_at(world + bn::fixed_point(0, c));
+            n += ignite_at(world + bn::fixed_point(0, -c));
+            return n;
+        }
+
+        void update_fire()
+        {
+            ++_fire_tick;
+            constexpr int cells = room_fuel::cells;
+
+            // Burn down, and spread: every 8 frames a burning cell has a 1 in 4
+            // chance to try one of its four neighbours, so each grass neighbour
+            // catches about 2 times in 3 before the cell burns out. Burnt and
+            // bare ground stop it, so a fire takes a patch, not the meadow.
+            for(int i = 0; i < _burning.size();)
+            {
+                int index = _burning[i];
+                if((index + _fire_tick) & 1)
+                {
+                    ++i;
+                    continue;
+                }
+                uint8_t& life = fire_state[index];
+                if(--life == 0)
+                {
+                    life = fire_burnt;
+                    _burning[i] = _burning.back();
+                    _burning.pop_back();
+                    ++fire_probe.burnt;
+                    continue;
+                }
+                if(((index + _fire_tick / 2) & 3) == 0)
+                {
+                    int r = _rng.get_int(16);
+                    int cx = index % cells, cy = index / cells;
+                    int to = r == 0 ? (cx > 0 ? index - 1 : -1) :
+                             r == 1 ? (cx < cells - 1 ? index + 1 : -1) :
+                             r == 2 ? (cy > 0 ? index - cells : -1) :
+                             r == 3 ? (cy < cells - 1 ? index + cells : -1) : -1;
+                    if(ignite(to)) ++fire_probe.by_spread;
+                }
+                ++i;
+            }
+
+            // Enemies: standing in fire adds Burn; burning enemies light the
+            // grass they walk over. The hero is not hurt by her own fire (yet).
+            for(int i = 0; i < _enemies.size(); ++i)
+            {
+                enemy& e = _enemies[i];
+                if(e.spawn > 0 || e.hp <= 0 || e.death_tick >= 0)
+                {
+                    continue;
+                }
+                int index = fire_index(e.pos);
+                if(e.fire_cd > 0)
+                {
+                    --e.fire_cd;
+                }
+                else if(index >= 0 && fire_state[index] != 0 && fire_state[index] != fire_burnt)
+                {
+                    add_burn(e, 1);
+                    e.fire_cd = 24;
+                    ++fire_probe.enemy_burns;
+                }
+                if(e.status.burn && ((_fire_tick + i * 5) % 20) == 0 && ignite(index))
+                {
+                    ++fire_probe.by_walker;
+                }
+            }
+
+            // Draw flames on the burning cells on screen, up to the pool size,
+            // and only while the game keeps plenty of sprites for itself: the
+            // fire takes slots only with 32 free, and hands flames back as soon
+            // as fewer than 16 are free (a wave spawning, a boss arriving).
+            while(! _fire_sprites.empty() && bn::sprites::available_items_count() < 16)
+            {
+                _fire_sprites.pop_back();
+            }
+            int used = 0;
+            bn::fixed_point cam = _camera.position();
+            for(int index : _burning)
+            {
+                if(used == fire_sprites)
+                {
+                    break;
+                }
+                // A little jitter inside the cell so the flames don't sit on a grid.
+                int jx = ((index * 7) % 9) - 4, jy = ((index * 13) % 9) - 4;
+                bn::fixed_point w = fire_centre(index) + bn::fixed_point(jx, jy);
+                bn::fixed_point sp = project(w, 6);
+                if(bn::abs(sp.x() - cam.x()) > 128 || bn::abs(sp.y() - cam.y()) > 92)
+                {
+                    continue;
+                }
+                if(used == _fire_sprites.size())
+                {
+                    if(bn::sprites::available_items_count() < 32)
+                    {
+                        break;
+                    }
+                    bn::sprite_ptr spr = bn::sprite_items::vfx_flame.create_sprite(sp, 0);
+                    spr.set_camera(_camera);
+                    _fire_sprites.push_back(bn::move(spr));
+                }
+                bn::sprite_ptr& spr = _fire_sprites[used];
+                spr.set_position(sp);
+                spr.set_tiles(bn::sprite_items::vfx_flame.tiles_item(), ((_fire_tick / 6) + index) & 1);
+                spr.set_horizontal_flip(index & 1);
+                spr.set_z_order(depth_z(w));
+                spr.set_visible(true);
+                ++used;
+            }
+            while(_fire_sprites.size() > used)
+            {
+                _fire_sprites.pop_back();   // never hold a sprite that isn't drawn
+            }
+
+            if(! _burning.empty())
+            {
+                fire_probe.missed_frames += bn::core::last_missed_frames();
+            }
+            fire_probe.burning = _burning.size();
+            fire_probe.peak_burning = bn::max(fire_probe.peak_burning, fire_probe.burning);
+            fire_probe.sprites = used;
+        }
 
         void add_burn(enemy& e, int stacks)
         {
@@ -2585,6 +2796,7 @@ namespace
                     spr.set_camera(_camera);
                     spr.set_z_order(992);
                     _flames.push_back(ember_pool{ bn::move(spr), _pos, 105 + _flame_lvl * 30, 0 });
+                    if(ignite_at(_pos)) ++fire_probe.by_dash;
                 }
             }
 
@@ -2989,6 +3201,7 @@ namespace
                     {
                         _throw_returning = true;
                         ++throw_probe.obstacle_returns;
+                        fire_probe.by_knife += ignite_around(_throw_pos);
                     }
                     else _throw_pos = next;
                 }
@@ -3009,6 +3222,7 @@ namespace
                             bn::sound_items::sfx_hit.play(0.5, 1.4, 0);
                             _shake = bn::max(_shake, 2);
                             trigger_stormcall(e.pos, nullptr);
+                            if(ignite_at(e.pos)) ++fire_probe.by_knife;
                         }
                     }
                     for(destructible_prop& prop : _destructibles)
@@ -3028,7 +3242,11 @@ namespace
                     _return_knife->set_z_order(depth_z(_throw_pos) - 2);
                     _return_knife->set_rotation_angle((_throw_age * 30) % 360);
                     // 28 outward ticks: 112 world units, then a faster homing recall.
-                    if(_throw_age >= 28) _throw_returning = true;
+                    if(_throw_age >= 28 && ! _throw_returning)
+                    {
+                        _throw_returning = true;
+                        fire_probe.by_knife += ignite_around(_throw_pos);
+                    }
                     throw_probe.x = _throw_pos.x().data();
                     throw_probe.y = _throw_pos.y().data();
                 }
@@ -3441,6 +3659,7 @@ namespace
                             {
                                 drop_embers(e.pos, e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? 3 : e.kind == enemy_kind::wraith ? 2 : 1);
                                 ++enemy_probe.deaths_started;
+                                if(e.status.burn) fire_probe.by_death += ignite_around(e.pos);
                                 if(e.elite)
                                 {
                                     e.crest.reset();
