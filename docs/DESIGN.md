@@ -5,7 +5,8 @@ is built so far. Sections marked **(built)** are in the game. Everything else
 is a plan that can change after playtesting.
 
 The full list of planned power-ups is in [ARSENAL.md](ARSENAL.md), and
-Diablo-style equipment is in [GEAR.md](GEAR.md).
+Diablo-style equipment is in [GEAR.md](GEAR.md). What makes the game its own
+is below in "The hook: the fire is everything".
 
 ## The core idea
 
@@ -27,6 +28,112 @@ Five rules follow from that:
    together?" moments.
 5. **You steer the build.** Exit doors show their reward before you choose, so
    picking a door is picking what your build goes for next.
+
+## The hook: the fire is everything (planned)
+
+Diablo is about going out for loot and coming home rich. Death Must Die is
+about hunting gear. Hades is about combining gifts from the gods. **Death of
+Fire is about spending yourself.** You are the last flame in a dying world:
+your fire is your health, your money and your weapon. You burn it to fight,
+the world burns with you, and the embers you carry home relight the world.
+
+Three layers, each feeding the next:
+
+| Layer | In one line | Role |
+|---|---|---|
+| **1. Your flame** | One resource is your health, your money and your power | The core decision, every room |
+| **2. The world burns** | Fire you start spreads through the room | The signature mechanic, what you see |
+| **3. Relight the world** | Embers carried home relight places for good | The reason to go home |
+
+The loop: fight → kills feed your flame → burn flame for power → the fire
+spreads through the room → more kills, more embers → carry them home →
+relight a place → new fuel and powers on the next run.
+
+The name already says it: embers are the currency, Heat is New Game Plus,
+home is the Hearth, and death is "You burned out". The hook makes all of that
+mean something.
+
+### Layer 1: your flame
+
+- **Health is your flame.** The hearts become flame pips: same numbers, new
+  meaning. Losing them all is burning out.
+- **Embers feed it.** Embers dropped by enemies refill a little flame as well
+  as being money, so aggressive play keeps you alive.
+- **Burn it for power.** Some moves and upgrades cost flame: a **Flare** (a
+  big burst around you for 1 pip), upgrades that hit harder while you are low,
+  Kindle traps that cost a pip to plant. Burning bright is how you clear a bad
+  room fast.
+- **Or bank it.** At the exit door you can turn spare flame into embers
+  carried home. Every room asks one question: **burn bright now, or burn long
+  and bank it?**
+- **Guard rails:** a Flare can't spend your last pip; Heal doors stay; the
+  costs are tuned so playing safe is fine but playing hot is faster and pays
+  more.
+
+### Layer 2: the world burns
+
+- **Ground can burn.** Grass, brush, dry leaves, wooden bridges, barrels and
+  trees catch fire; stone, sand and water don't. Fire spreads from cell to
+  cell, burns out, and leaves scorched ground behind.
+- **Fire is a weapon you aim with the room.** Pull enemies into a burning
+  patch, light a line of grass with the knife, set off a barrel next to a pack.
+  Burning ground adds Burn to enemies, so the Cinder upgrades feed it.
+- **Each biome burns differently.** The forest burns fast and big, which makes
+  it dangerous and powerful; sandstone barely burns, so you bring your own
+  fire; the sanctum's lava is already burning.
+- **Rooms change as they burn.** Burnt brush opens new paths; a burnt wooden
+  bridge drops into the river. A room at the end of a fight looks like a
+  fight happened.
+- **Your own fire:** at first it doesn't hurt you. A Heat vow (Embers' Spite)
+  can change that.
+- **On the GBA:** a third channel in each room's collision mask marks what
+  can burn. Fire spreads on a coarse grid (16 px cells), is drawn with pooled
+  flame sprites (capped, about 24) and scorch marks, and uses palette tints
+  for the burnt ground. It reuses the Ember Wake burning ground that is
+  already built.
+
+### Layer 3: relight the world
+
+- **The world is going out.** Each biome has dead places: shrines, a
+  village, a forge. At the Hearth a map shows what is lit and what is dark.
+- **Embers you carry home relight them, for good.** Relighting a place
+  changes every run after it: a shrine adds a new Flame's upgrades to the
+  pool, the forge lets you improve gear, a returning traveller opens a
+  Merchant door, a lit waystation is a shortcut.
+- **You can see the world come back.** Dark places use cold, desaturated
+  palettes, and relit ones turn warm (a cheap palette swap on the GBA). The
+  rooms you fight in get brighter as you progress.
+- **The campsite ranks stay** (Strength, Vitality and the rest), but relit
+  places are the headline. They are the reason to go home, not just a shop.
+
+### What it changes in what we have
+
+| Today | With the hook |
+|---|---|
+| Hearts | Flame pips (same numbers) |
+| Embers: money banked for the campsite | Also refill your flame; spare flame can be banked as embers at the door |
+| Embers kept even when you die | Embers banked at doors are safe; embers still carried when you burn out are halved |
+| Cinder upgrades, Ember Wake | Feed the burning ground; Kindle (L) becomes the fire-starter move |
+| Heat: enemies get tougher | Heat is how hot the world burns: more fuel, faster spread, fire that bites back |
+| Campsite buys stats | Relighting places is the main goal; stats stay as side ranks |
+
+### Build order
+
+1. **Fire spread in one forest room** (layer 2): burnable cells in the mask,
+   spreading flames, scorch, Burn on enemies. It's the most visible part and
+   tests the sprite and CPU budget first.
+2. **Flare and flame pips** (layer 1): a Flare that costs a pip; embers refill
+   flame.
+3. **Banking at the door** (layer 1): turn spare flame into safe embers.
+4. **The Hearth map and three places to relight** (layer 3), one per biome.
+
+### Open questions
+
+- Should the hero be hurt by their own fire from the start, or only at Heat?
+- How much should a Flare cost and do, so burning bright is tempting but not
+  always right?
+- Do burnt rooms stay burnt between waves only, or for the whole room?
+- Does gold survive, or do embers become the only currency?
 
 ## Moves and slots
 
@@ -151,7 +258,7 @@ Each source of reward has one job:
 
 ### The campsite: spend Embers on permanent upgrades
 
-Each upgrade has ranks. Every rank costs more than the last (base cost �
+Each upgrade has ranks. Every rank costs more than the last (base cost ×
 rank), so the first ranks come quickly and the last ones are a long-term goal.
 
 | Upgrade | Each rank | Ranks | Base cost |
