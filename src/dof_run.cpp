@@ -427,7 +427,7 @@ namespace
             card_probe.found_run = 0;
             card_probe.dropped_run = 0;
             for(int& n : card_probe.tier_counts) n = 0;
-            _hand = best_hand();
+            _hand = chosen_hand();
             _cards = hand_totals(_hand);
             for(int i = 0; i < save.runs * 3 + save.heat; ++i)
             {

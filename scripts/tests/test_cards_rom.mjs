@@ -1,8 +1,9 @@
 // Cards, first slice (docs/CARDS.md): a fresh save has no cards and no hand;
 // cards dropped with the playtest chord (R+START) are picked up, flip over,
 // count by tier and are saved at once; luck protection turns up a Rare or
-// better; the Start screen shows the hand; and after a restart the saved
-// cards become the hand, whose stats change the hero (Long Dash, Thick Hide).
+// better; the Start screen shows the hand; and after a restart, leaving camp
+// opens the hand screen (best cards first), where a chosen hand is used by
+// the run, changes the hero's stats and is saved for the next one.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadRom, saveScreenshot, BTN } from '../../harness/node.mjs';
@@ -65,30 +66,64 @@ saveScreenshot(emu, `${out}/hand-screen.png`);
 step(BTN.B); step();
 for (let f = 0; f < 10; f++) step();
 
-// 4. Restart with the same battery save: the cards are still there and the
-//    best of them are the hand.
+// 4. Restart with the same battery save: the cards are still there. Leaving
+//    camp now opens the hand screen, which starts with the best cards.
+function press(buttons, wait = 4) { step(buttons); step(); for (let f = 0; f < wait; f++) step(); }
+function restart(sram) { emu.reset(); emu.setSram(sram); boot(); }   // boot ends on the hand screen
+function ownedOrder(sram) {
+  // The camp list: each owned kind at its best tier, best first, ties by kind.
+  const owned = [];
+  for (let k = 0; k < 10; k++) {
+    let best = -1;
+    for (let tier = 0; tier < 5; tier++) if (sram[512 + 8 + k * 5 + tier]) best = tier;
+    if (best >= 0) owned.push({ k, best });
+  }
+  return owned.sort((a, b) => b.best - a.best || a.k - b.k).map(o => o.k);
+}
 const sram = emu.sram().slice();
-emu.reset();
-emu.setSram(sram);
-boot();
+restart(sram);
+saveScreenshot(emu, `${out}/hand-choose.png`);
 p = probe();
 assert.equal(p.found_total, drops, 'Cards survived the restart');
-assert.equal(p.found_run, 0, 'A new run has found nothing yet');
 assert.equal(p.hand_size, 3, 'Three slots, three cards');
 const tiers = p.hand_tiers.slice(0, 3);
 assert.deepEqual([...tiers].sort((a, b) => b - a), tiers, 'Best cards first');
 assert.equal(new Set(p.hand_kinds.slice(0, 3)).size, 3, 'One card of each kind');
 assert.ok(tiers[0] >= 2, 'The Rare (or better) card leads the hand');
+const order = ownedOrder(sram);
+assert.ok(order.length >= 5, 'Forty drops found at least five kinds');
+assert.deepEqual(p.hand_kinds.slice(0, 3), order.slice(0, 3), 'The best hand is the top of the list');
 
-// 5. The hand's stats: a hand with Thick Hide has more health.
+// 5. Choose a hand: take the top card out, put the fourth in, try a fifth
+//    (the hand is full), then set out.
+press(BTN.A);                                   // row 0: take out
+assert.equal(probe().hand_size, 3, 'Nothing is saved until you leave');
+press(BTN.DOWN); press(BTN.DOWN); press(BTN.DOWN);
+press(BTN.A);                                   // row 3: put in
+press(BTN.DOWN);
+press(BTN.A);                                   // row 4: hand full
+saveScreenshot(emu, `${out}/hand-full.png`);
+press(BTN.START, 60);
+p = probe();
+const chosen = [order[1], order[2], order[3]];
+assert.equal(p.found_run, 0, 'A new run has found nothing yet');
+assert.deepEqual(p.hand_kinds.slice(0, 3), chosen, 'The run uses the chosen hand');
+assert.equal(p.hand_size, 3, 'The full hand turned the fifth card away');
+
+// 6. The hand's stats: a hand with Thick Hide has more health.
 const THICK_HIDE = 6;
-const thick = p.hand_kinds.slice(0, 3).indexOf(THICK_HIDE);
-if (thick >= 0) assert.ok(hp() > baseHp, 'Thick Hide raises max health');
-
+if (chosen.includes(THICK_HIDE)) assert.ok(hp() > baseHp, 'Thick Hide raises max health');
 step(BTN.START); step();
 for (let f = 0; f < 10; f++) step();
 saveScreenshot(emu, `${out}/hand-screen-2.png`);
 step(BTN.B); step();
+
+// 7. The choice is saved: after another restart the hand screen opens with it.
+restart(emu.sram().slice());
+p = probe();
+assert.deepEqual(p.hand_kinds.slice(0, 3), chosen, 'The chosen hand was saved');
+press(BTN.START, 60);
+assert.deepEqual(probe().hand_kinds.slice(0, 3), chosen, 'And the next run uses it');
 
 const result = { first_run: probe(), hand_tiers: tiers, hp: hp(), base_hp: baseHp };
 fs.writeFileSync(`${out}/results.json`, JSON.stringify(result, null, 1));

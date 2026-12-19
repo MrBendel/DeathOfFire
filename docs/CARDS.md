@@ -9,7 +9,7 @@ tier to make the next tier up. The loop is **collect, upgrade, play**.
 Cards replace gear entirely ([GEAR.md](GEAR.md) is kept only as a record of
 what was built). Numbers below are placeholders until playtesting.
 
-## Built so far (step 1)
+## Built so far (steps 1 and 2)
 
 - **The ten basic cards** (Swift Feet to Ember Sense), Common to Epic, with
   the per-tier numbers below. Epic twists (Blink, Cleave) aren't in yet.
@@ -22,16 +22,23 @@ what was built). Numbers below are placeholders until playtesting.
   pause, a shake and a bigger sound.
 - **Saved at once** to SRAM (after the old save, so nobody lost Embers or
   Heat). Cards are kept when you die.
-- **The hand:** until the camp screen exists, your hand is your best three
-  cards, fixed for the run. START shows it and the cards found this run.
+- **Choosing the hand (step 2):** leaving camp (the gate, or START) opens
+  the hand screen: your slots on top, then every card you own at its best
+  tier, best first. A puts a card in or takes it out; a full hand says so.
+  START sets out, B goes back to camp; either way the choice is saved and
+  the next run starts with it. Until you've chosen, the hand is your best
+  three. With no cards yet, the screen is skipped.
+  Code: `src/dof_hand_scene.cpp`.
+- **On a run** the hand is fixed. START shows it and the cards found.
 - **Run end:** "Cards found" and the best three.
 - **Stand-in art:** a ground card and a card face in the five tier colours
   (`scripts/build_card_art.py`), with boon and relic icons in the middle.
 - **Playtest chord:** R+START drops a card at your feet.
 - **Test:** `npm run test:cards` (drops, pickup, tiers, luck protection,
-  saving, the hand after a restart).
-- **Not yet:** choosing the hand at camp, combining, Ultra-rare fusions,
-  power-up cards, the collection book.
+  saving, the hand screen: taking out, putting in, a full hand, the run
+  using the chosen hand, and the choice surviving a restart).
+- **Not yet:** combining, Ultra-rare fusions, power-up cards, the
+  collection book, more slots.
 
 ## Decisions
 

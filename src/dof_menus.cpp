@@ -252,11 +252,12 @@ scene title_scene(save_data& save)
         }
 
         // Press START anywhere in camp for quick-depart on an expedition
+        // (by way of the hand of cards).
         if(bn::keypad::start_pressed())
         {
             bn::sound_items::sfx_select.play(0.6);
             fade_to_black();
-            return scene::run;
+            return scene::hand;
         }
 
         motor_input input;
@@ -354,7 +355,7 @@ scene title_scene(save_data& save)
             {
                 bn::sound_items::sfx_select.play(0.6);
                 fade_to_black();
-                return scene::run;
+                return scene::hand;
             }
             if(station == 1)
             {

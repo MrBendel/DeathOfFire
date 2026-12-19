@@ -36,6 +36,10 @@ int main()
             next = dof::bestiary_scene();
             break;
 
+        case dof::scene::hand:
+            next = dof::hand_scene();
+            break;
+
         default:
             dof::result_scene(save, dof::run_scene(save));
             next = dof::scene::title;

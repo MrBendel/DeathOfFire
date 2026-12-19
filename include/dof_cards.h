@@ -7,8 +7,8 @@
 // the moment they're picked up.
 //
 // First slice: the ten basic stat cards, drops with depth odds, luck
-// protection and smart drops, the saved collection, and an automatic hand
-// (your best cards) until the camp screen lets you choose one.
+// protection and smart drops, the saved collection, and the hand: chosen at
+// camp before each run (your best cards until you choose).
 
 #include "bn_random.h"
 #include "bn_string.h"
@@ -72,6 +72,11 @@ namespace dof
         uint8_t slots;          // hand slots owned
         uint8_t unlocked;       // kinds in the drop pool
         int32_t found_total;
+        // Added after the first release: an older save reads whatever SRAM
+        // held here, so a hand is only trusted when hand_chosen is 1 and
+        // every kind in it is owned.
+        uint8_t hand_kinds[max_hand_slots];     // the hand chosen at camp, 255 = empty
+        uint8_t hand_chosen;                    // 1 once a hand has been chosen
     };
 
     void load_cards();
@@ -91,6 +96,17 @@ namespace dof
     };
 
     [[nodiscard]] card_hand best_hand();
+
+    // Every owned kind at its best tier, best first (ties in card-list
+    // order): the camp screen's list. Returns how many.
+    int owned_cards(card_id (&out)[max_card_kinds]);
+
+    // The hand for the next run: the one chosen at camp, each card at its
+    // best owned tier, or the best hand until one has been chosen.
+    [[nodiscard]] card_hand chosen_hand();
+
+    // Saves the hand chosen at camp.
+    void choose_hand(const card_hand& hand);
 
     // Adds a card's stats to totals; dash speed and length go to the extras.
     struct card_totals

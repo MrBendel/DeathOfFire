@@ -13,6 +13,7 @@ namespace dof
         run,
         lab,
         bestiary,
+        hand,       // choose the hand of cards, then set out
     };
 
     struct run_result
@@ -34,6 +35,7 @@ namespace dof
     scene hearth_scene(save_data& save);
     scene lab_scene();
     scene bestiary_scene();
+    scene hand_scene();
     run_result run_scene(const save_data& save);
     void result_scene(save_data& save, const run_result& result);
 

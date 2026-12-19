@@ -89,6 +89,11 @@ namespace
         }
         collection.luck = luck_start;
         collection.slots = start_hand_slots;
+        for(int i = 0; i < max_hand_slots; ++i)
+        {
+            collection.hand_kinds[i] = 255;
+        }
+        collection.hand_chosen = 0;
         collection.unlocked = uint8_t(kinds_count);
     }
 
@@ -156,31 +161,97 @@ int card_count(card_id card)
     return card.valid() ? collection.counts[card.kind][card.tier] : 0;
 }
 
-card_hand best_hand()
+namespace
 {
-    card_hand hand;
-    int slots = bn::min(int(collection.slots), max_hand_slots);
+    void probe_hand(const card_hand& hand)
+    {
+        card_probe.hand_size = hand.size;
+        for(int i = 0; i < max_hand_slots; ++i)
+        {
+            card_probe.hand_kinds[i] = i < hand.size ? hand.cards[i].kind : -1;
+            card_probe.hand_tiers[i] = i < hand.size ? hand.cards[i].tier : -1;
+        }
+    }
+}
+
+int owned_cards(card_id (&out)[max_card_kinds])
+{
+    int count = 0;
 
     // Best tier first; ties keep the card list's order.
-    for(int tier = card_tier_count - 1; tier >= 0 && hand.size < slots; --tier)
+    for(int tier = card_tier_count - 1; tier >= 0; --tier)
     {
-        for(int kind = 0; kind < kinds_count && hand.size < slots; ++kind)
+        for(int kind = 0; kind < kinds_count; ++kind)
         {
             if(card_best_tier(kind) == tier)
             {
-                hand.cards[hand.size++] = card_id{ uint8_t(kind), uint8_t(tier) };
+                out[count++] = card_id{ uint8_t(kind), uint8_t(tier) };
             }
         }
     }
 
-    card_probe.hand_size = hand.size;
-    for(int i = 0; i < max_hand_slots; ++i)
+    return count;
+}
+
+card_hand best_hand()
+{
+    card_hand hand;
+    int slots = bn::min(int(collection.slots), max_hand_slots);
+    card_id owned[max_card_kinds];
+    int count = owned_cards(owned);
+
+    for(int i = 0; i < count && hand.size < slots; ++i)
     {
-        card_probe.hand_kinds[i] = i < hand.size ? hand.cards[i].kind : -1;
-        card_probe.hand_tiers[i] = i < hand.size ? hand.cards[i].tier : -1;
+        hand.cards[hand.size++] = owned[i];
     }
 
+    probe_hand(hand);
     return hand;
+}
+
+card_hand chosen_hand()
+{
+    if(collection.hand_chosen != 1)
+    {
+        return best_hand();
+    }
+
+    card_hand hand;
+    int slots = bn::min(int(collection.slots), max_hand_slots);
+
+    for(int i = 0; i < max_hand_slots && hand.size < slots; ++i)
+    {
+        int kind = collection.hand_kinds[i];
+        if(kind >= kinds_count)
+        {
+            continue;
+        }
+
+        int tier = card_best_tier(kind);
+        bool repeat = false;
+        for(int j = 0; j < hand.size; ++j)
+        {
+            repeat = repeat || hand.cards[j].kind == kind;
+        }
+        if(tier >= 0 && ! repeat)
+        {
+            hand.cards[hand.size++] = card_id{ uint8_t(kind), uint8_t(tier) };
+        }
+    }
+
+    probe_hand(hand);
+    return hand;
+}
+
+void choose_hand(const card_hand& hand)
+{
+    for(int i = 0; i < max_hand_slots; ++i)
+    {
+        collection.hand_kinds[i] = i < hand.size ? hand.cards[i].kind : 255;
+    }
+    collection.hand_chosen = 1;
+    store_cards();
+    probe_hand(hand);
 }
 
 card_totals hand_totals(const card_hand& hand)
