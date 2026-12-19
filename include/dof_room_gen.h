@@ -32,7 +32,8 @@ namespace dof
         forest_boss = 6,
         forest_brook = 7,
         forest_causeway = 8,
-        count = 9,
+        sandstone_chasm = 9,
+        count = 10,
     };
 
     // Self-check of a room's spots against its collision mask, read by

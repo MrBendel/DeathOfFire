@@ -1074,9 +1074,9 @@ namespace
             }
             else if(_current_room_num >= 4 && _current_room_num < rooms_per_run - 1)
             {
-                // Act I finale -> transition into Act II (Sun-Bleached Ruins)
+                // Act I finale -> transition into Act II (Sun-Bleached Ruins: Twin Bridges or Sunspire Chasm!)
                 next_shapes[0] = room_shape::sandstone_bridges;
-                next_shapes[1] = room_shape::sandstone_bridges;
+                next_shapes[1] = room_shape::sandstone_chasm;
             }
             else if(_current_room_num >= rooms_per_run - 1)
             {
@@ -1145,7 +1145,8 @@ namespace
             _props.clear();
             _room.clear_solids();
             _giant_tree_parts.clear();
-            const bool is_causeway = (_room.current_shape() == room_shape::forest_causeway);
+            const bool is_causeway = (_room.current_shape() == room_shape::forest_causeway ||
+                                      _room.current_shape() == room_shape::sandstone_chasm);
             const bn::sprite_item& obs_item =
                 is_causeway          ? bn::sprite_items::prop_pillar :
                 (biome_idx % 3) == 1 ? bn::sprite_items::prop_pillar :
@@ -1761,9 +1762,9 @@ namespace
                 }
                 else if(bn::keypad::select_pressed())
                 {
-                    // Cycle through all 9 themed arenas in World order:
-                    // Act I Woods (Glade -> River -> Ravine -> Shrine -> Brook -> Causeway -> Grove Ring Boss) -> Act II Bridges -> Act III Sanctum
-                    static constexpr room_shape order[9] = {
+                    // Cycle through all 10 themed arenas in World order:
+                    // Act I Woods (Glade -> River -> Ravine -> Shrine -> Brook -> Causeway -> Grove Ring Boss) -> Act II (Bridges -> Chasm) -> Act III Sanctum
+                    static constexpr room_shape order[10] = {
                         room_shape::forest_clearing,
                         room_shape::forest_river,
                         room_shape::forest_ravine,
@@ -1772,10 +1773,11 @@ namespace
                         room_shape::forest_causeway,
                         room_shape::forest_boss,
                         room_shape::sandstone_bridges,
+                        room_shape::sandstone_chasm,
                         room_shape::sanctum_ring,
                     };
                     int cur = 0;
-                    for(int i = 0; i < 9; ++i)
+                    for(int i = 0; i < 10; ++i)
                     {
                         if(order[i] == _room.current_shape())
                         {
@@ -1783,7 +1785,7 @@ namespace
                             break;
                         }
                     }
-                    room_shape next_s = order[(cur + 1) % 9];
+                    room_shape next_s = order[(cur + 1) % 10];
                     load_room_layout(next_s, unsigned(_rng.get_int(0, 65535)));
                     _pos = _room.hero_spawn();
                     _last_safe_pos = _pos;
