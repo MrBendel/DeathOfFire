@@ -174,7 +174,18 @@ on enemies standing in it.
 | A | **Strike**: the sword slash | one Strike upgrade | (built) |
 | B | **Dash**: two charges | one Dash upgrade | (built) |
 | R | **Throw**: the returning knife on its chain | one Throw upgrade | move built, upgrades planned |
-| L | **Kindle**: place a fire trap | one Kindle upgrade | planned |
+| L | **Special**: a move paid for with magic points (the first is the Flare) | from cards | planned |
+
+### Health and magic: two bars (planned)
+
+- **Health is a bar, your stamina.** It replaces the hearts. Inside the game
+  it counts in tenths of today's hearts (3 hearts become 30), so a hit costs
+  about what a heart does now, but enemies can hit for different amounts and
+  gear-style bonuses (+15% health) work smoothly. The bar flashes where
+  damage came off and turns red when you're nearly out.
+- **Magic points (MP) run specials.** A second bar under the health bar.
+  Specials on L spend MP; fighting (hits, kills, picking up Embers) fills it.
+  Which specials you have comes from your cards.
 
 Passive upgrades have no slot and can stack: "burning enemies take more
 damage", "chains jump further".
@@ -264,7 +275,7 @@ Each source of reward has one job:
 | **Cards** | from elites, chests, the Warden and rarely enemies | **kept forever**, equipped in slots, levelled up at camp ([CARDS.md](CARDS.md)) |
 | **The campsite** | permanent upgrades, paid for with Embers | **getting stronger between runs** |
 
-### Gold: spent during the run
+### Gold: spent during the run, and some of it comes home
 
 - **Drops:** hounds and globs have a 1 in 4 chance of 1 gold; wisps drop 1;
   barrels and urns drop 1 to 3; clearing a room gives 5.
@@ -277,8 +288,13 @@ Each source of reward has one job:
   | Heal 2 | ~25 gold |
   | Reroll the stock | 10 gold |
 
-- **Gold is lost when the run ends,** so there is always a reason to spend it.
+- **Getting home costs gold.** When the run ends, alive or dead, you pay a
+  share of the gold you carry to get home (placeholder: 30%) and keep the
+  rest. Spending gold during the run is never wasted, and saving it costs a
+  toll.
 - **About 80 to 100 gold a run,** enough for one or two good purchases.
+- Open: what carried gold buys at camp that Embers don't, and whether dying
+  costs a bigger toll than walking out.
 
 ### Embers: experience banked for the campsite
 

@@ -15,6 +15,9 @@ what was built). Numbers below are placeholders until playtesting.
   in the first room.
 - **One slot per card,** whatever its rarity. A Common and an Ultra-rare cost
   the same slot, so the choice is about what you want, not a budget.
+- **Cards are equipped only at the start of a run.** Your hand is fixed
+  until the run ends; a card you find joins the collection and can be
+  equipped next run.
 - **Boons stay as the in-run layer.** Cinder, Spark and Hearth upgrades are
   still offered at room doors and still change each run. Cards are what you
   keep and build over many runs; boons are what you improvise in one.
@@ -58,8 +61,8 @@ for a moment.
 - **Slots:** 3 at the start, up to 6 bought at camp with Embers.
 - **One copy of a card at a time.** Two Dash Distance cards don't stack in two
   slots; combine them instead.
-- **The hand is set at camp.** Cards found on a run join the collection; open
-  question below about slotting one mid-run.
+- **The hand is set before the run and fixed until it ends.** Cards found
+  on a run join the collection and can be equipped on the next one.
 
 ## Combining: levelling cards up
 
@@ -116,7 +119,7 @@ starts at its maximum).
 
 | Card | What it does |
 |---|---|
-| **Flare** | unlocks the L special: build it up by fighting, release a burst of fire around you |
+| **Flare** | an L special: a burst of fire around you, paid for with magic points |
 | **Phoenix** | once a run, burning out brings you back with half health |
 | **Firestorm Seed** | start each run with Firestorm |
 
@@ -151,8 +154,6 @@ starts at its maximum).
 
 ## Open questions
 
-- Can you slot a card you found mid-run into an empty slot, or is the hand
-  fixed until camp?
 - Are 64 cards a good first target, or start smaller (around 20)?
-- Does gold stay as the in-run currency, or do Embers do everything?
-- How do the Flare and the health bar work (see DESIGN.md "Moves and slots")?
+- Gold now comes home (minus a toll, see DESIGN.md "Gold"). What does it buy
+  at camp that Embers don't?
