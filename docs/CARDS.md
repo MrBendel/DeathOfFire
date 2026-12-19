@@ -9,6 +9,30 @@ tier to make the next tier up. The loop is **collect, upgrade, play**.
 Cards replace gear entirely ([GEAR.md](GEAR.md) is kept only as a record of
 what was built). Numbers below are placeholders until playtesting.
 
+## Built so far (step 1)
+
+- **The ten basic cards** (Swift Feet to Ember Sense), Common to Epic, with
+  the per-tier numbers below. Epic twists (Blink, Cleave) aren't in yet.
+  Code: `include/dof_cards.h`, `src/dof_cards.cpp`.
+- **Drops replace gear:** about one chest in four, 1 in 5 elites, 0.8% of
+  kills, and 2 cards from each boss (the first at least Rare). Odds by
+  depth, luck protection and smart drops as described below.
+- **Picking one up:** the card flips over above the hero with its name,
+  effect and progress ("1/3 to Uncommon"); Rare and better add a short
+  pause, a shake and a bigger sound.
+- **Saved at once** to SRAM (after the old save, so nobody lost Embers or
+  Heat). Cards are kept when you die.
+- **The hand:** until the camp screen exists, your hand is your best three
+  cards, fixed for the run. START shows it and the cards found this run.
+- **Run end:** "Cards found" and the best three.
+- **Stand-in art:** a ground card and a card face in the five tier colours
+  (`scripts/build_card_art.py`), with boon and relic icons in the middle.
+- **Playtest chord:** R+START drops a card at your feet.
+- **Test:** `npm run test:cards` (drops, pickup, tiers, luck protection,
+  saving, the hand after a restart).
+- **Not yet:** choosing the hand at camp, combining, Ultra-rare fusions,
+  power-up cards, the collection book.
+
 ## Decisions
 
 - **Cards replace gear.** No weapons, armour, charms or rings.

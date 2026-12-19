@@ -29,6 +29,7 @@
 #include "bn_sound_items.h"
 
 #include "dof_font.h"
+#include "dof_cards.h"
 #include "dof_iso.h"
 #include "dof_motor.h"
 #include "dof_avatar.h"
@@ -527,7 +528,12 @@ void result_scene(save_data& save, const run_result& result)
     }
 
     text.generate(0, 4, number_line("Embers carried home  ", result.embers), lines);
-    text.generate(0, 44, "A  return to the Hearth", lines);
+    text.generate(0, 18, number_line("Cards found  ", result.cards_found), lines);
+    for(int i = 0; i < result.best_count; ++i)
+    {
+        text.generate(0, 30 + i * 11, card_title(card_id{ result.best_kind[i], result.best_tier[i] }), lines);
+    }
+    text.generate(0, 66, "A  return to the Hearth", lines);
 
     for(int frame = 0; frame < 20 || ! bn::keypad::a_pressed(); ++frame)
     {
@@ -536,6 +542,11 @@ void result_scene(save_data& save, const run_result& result)
 
     bn::sound_items::sfx_select.play(0.6);
     fade_to_black();
+
+    // Free this screen's text before the next scene draws: sprite memory
+    // is handed back on the next frame, and the screen is black anyway.
+    lines.clear();
+    bn::core::update();
 }
 
 }

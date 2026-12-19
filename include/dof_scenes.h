@@ -20,6 +20,10 @@ namespace dof
         bool won = false;
         int room = 1;
         int embers = 0;
+        int cards_found = 0;        // cards picked up on the run (already saved)
+        int best_count = 0;         // the best few, for the run-end screen
+        unsigned char best_kind[3] = {};
+        unsigned char best_tier[3] = {};
     };
 
     // Two four-room acts: Thornhide at the forest gate, then the Warden.

@@ -5,6 +5,7 @@
 #include "bn_bg_palettes.h"
 
 #include "dof_scenes.h"
+#include "dof_cards.h"
 
 int main()
 {
@@ -12,6 +13,7 @@ int main()
     bn::bg_palettes::set_transparent_color(bn::color(1, 0, 1));
 
     dof::save_data save = dof::load_save();
+    dof::load_cards();
     dof::scene next = dof::scene::title;
 
     while(true)

@@ -66,12 +66,17 @@
 #include "bn_sprite_items_vfx_flame.h"
 #include "bn_sprite_items_chest.h"
 #include "bn_sprite_items_relics.h"
+#include "bn_sprite_items_card.h"
+#include "bn_sprite_items_card_face.h"
+#include "bn_sprite_tiles.h"
+#include "bn_sprites.h"
 #include "bn_sprite_items_boons.h"
 #include "bn_sprite_items_flame_icons.h"
 #include "bn_sound_items.h"
 
 #include "dof_font.h"
 #include "dof_gear.h"
+#include "dof_cards.h"
 #include "dof_run_probe.h"
 #include "dof_pressure_probe.h"
 
@@ -321,6 +326,7 @@ namespace
         heart = 1,
         relic = 2,
         gear = 3,       // relic_id indexes _ground_gear
+        card = 4,       // relic_id indexes _ground_cards
     };
 
     struct loot_drop
@@ -418,6 +424,11 @@ namespace
             flame_probe = flame_probe_t();
             fall_probe = 0;
             gear_probe = gear_probe_t();
+            card_probe.found_run = 0;
+            card_probe.dropped_run = 0;
+            for(int& n : card_probe.tier_counts) n = 0;
+            _hand = best_hand();
+            _cards = hand_totals(_hand);
             for(int i = 0; i < save.runs * 3 + save.heat; ++i)
             {
                 _rng.update();
@@ -430,6 +441,12 @@ namespace
             _damage = 1 + save.up_damage;
             _tuning = tuning();  // whatever the Movement Lab is set to
             _tuning.recharge_frames = bn::max(_tuning.recharge_frames - save.up_dash * 5, 6);
+
+            // The hand's stats, through the same totals gear used.
+            _gear = _cards.gear;
+            _gear_hp = _gear[gear_stat::max_hp];
+            _max_hp += _gear_hp;
+            _hp = _max_hp;
 
             _canopy.set_camera(_camera);
             _canopy.set_priority(2);
@@ -452,16 +469,37 @@ namespace
                 if(! play_room(room))
                 {
                     result.embers = _run_embers;
+                    fill_card_result(result);
                     return result;
                 }
             }
 
             result.won = true;
             result.embers = _run_embers;
+            fill_card_result(result);
             return result;
         }
 
     private:
+        // The run-end screen lists the cards found, best first.
+        void fill_card_result(run_result& result) const
+        {
+            result.cards_found = _found_cards.size();
+            result.best_count = 0;
+            for(int tier = card_tier_count - 1; tier >= 0; --tier)
+            {
+                for(const card_id& card : _found_cards)
+                {
+                    if(card.tier == tier && result.best_count < 3)
+                    {
+                        result.best_kind[result.best_count] = card.kind;
+                        result.best_tier[result.best_count] = card.tier;
+                        ++result.best_count;
+                    }
+                }
+            }
+        }
+
         const save_data& _save;
         bn::random _rng;
         bn::camera_ptr _camera;
@@ -533,6 +571,17 @@ namespace
         gear_item _ground_gear[6];
         bn::random _gear_rng;
         int _gear_hp = 0;
+
+        // Cards (docs/CARDS.md): the hand is the best cards owned, fixed for
+        // the whole run. Cards picked up are saved at once.
+        card_hand _hand;
+        card_totals _cards;
+        card_id _ground_cards[6];
+        bn::vector<card_id, 32> _found_cards;
+        bn::optional<bn::sprite_ptr> _card_face;
+        bn::optional<bn::sprite_ptr> _card_icon;
+        bn::vector<bn::sprite_ptr, 24> _card_text;
+        int _card_show = 0;
         int _kills = 0;
         int _walk_tick = 0;
         int _attack_cd = 0;
@@ -577,6 +626,7 @@ namespace
             _chest.reset();
             _loot.clear();
             for(gear_item& g : _ground_gear) g = gear_item();
+            for(card_id& c : _ground_cards) c = card_id();
             if(boss_room)
             {
                 return;
@@ -615,6 +665,7 @@ namespace
                 kind == loot_kind::relic ? bn::sprite_items::relics.create_sprite(project(origin, 14), relic_id) :
                 kind == loot_kind::gear ? bn::sprite_items::relics.create_sprite(project(origin, 14),
                                                                              gear_icon_frame(_ground_gear[relic_id].slot)) :
+                kind == loot_kind::card ? bn::sprite_items::card.create_sprite(project(origin, 14), _ground_cards[relic_id].tier) :
                 kind == loot_kind::heart ? bn::sprite_items::heart.create_sprite(project(origin, 14), 0) :
                                            bn::sprite_items::ember.create_sprite(project(origin, 14), 0);
             bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(origin));
@@ -651,7 +702,11 @@ namespace
             spawn_loot_arc(_chest->pos, loot_kind::heart, 0, base_ang + 34, bn::fixed(1.15), bn::fixed(2.7));
             // Arc the gear high and toward the player so it never hides behind props
             bn::fixed to_hero = angle_between(_chest->pos, _pos);
-            drop_gear(_chest->pos, roll_gear(_gear_rng, roll_gear_rarity(_gear_rng, true)), to_hero);
+            // About one chest in four holds a card (docs/CARDS.md).
+            if(_gear_rng.get_int(100) < 25)
+            {
+                drop_card(_chest->pos, to_hero);
+            }
         }
 
         // ----------------------------------------------------------------- gear
@@ -679,6 +734,126 @@ namespace
                     ++gear_probe.drops;
                     return;
                 }
+            }
+        }
+
+        // ---------------------------------------------------------------- cards
+
+        // Rolls a card for this room and arcs it out of `at`.
+        bool drop_card(const bn::fixed_point& at, bn::fixed angle, int at_least = 0)
+        {
+            if(_loot.full())
+            {
+                return false;
+            }
+            for(int i = 0; i < 6; ++i)
+            {
+                if(! _ground_cards[i].valid())
+                {
+                    card_id card = roll_card(_gear_rng, _current_room_num, _hand, at_least);
+                    if(! card.valid())
+                    {
+                        return false;
+                    }
+                    if(! bn::sprite_palette_ptr::find(bn::sprite_items::card.palette_item()) &&
+                       bn::sprite_palettes::available_colors_count() < 32)
+                    {
+                        // No palette to spare for a card on the ground: it
+                        // goes straight into the collection instead.
+                        keep_card(card);
+                        return true;
+                    }
+                    _ground_cards[i] = card;
+                    spawn_loot_arc(at, loot_kind::card, uint8_t(i), angle, bn::fixed(0.75), bn::fixed(3.3));
+                    ++card_probe.dropped_run;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Into the collection (saved now, kept even if the run ends badly).
+        void keep_card(card_id card)
+        {
+            add_card(card);
+            if(! _found_cards.full())
+            {
+                _found_cards.push_back(card);
+            }
+        }
+
+        // Picked up: the card flips over above the hero, with its tier's
+        // flash. Rarer tiers get a short pause and a bigger sound.
+        void collect_card(card_id card)
+        {
+            keep_card(card);
+            _card_face.reset();
+            _card_icon.reset();
+            _card_text.clear();
+            _card_show = 0;
+            _banner.clear();     // the card's own lines take the banner's place
+            _toast_timer = 0;
+
+            // Only with room to spare: the card is kept either way.
+            if(bn::sprites::available_items_count() >= 24 &&
+               bn::sprite_tiles::available_tiles_count() >= 160 &&
+               bn::sprite_palettes::available_colors_count() >= 32)
+            {
+                _card_face = bn::sprite_items::card_face.create_sprite(0, -44, card.tier);
+                const card_kind_def& def = card_kind(card.kind);
+                _card_icon = def.icon_sheet == 1 ?
+                    bn::sprite_items::relics.create_sprite(0, -45, def.icon_frame) :
+                    bn::sprite_items::boons.create_sprite(0, -45, def.icon_frame);
+                for(bn::sprite_ptr* s : { &*_card_face, &*_card_icon })
+                {
+                    s->set_bg_priority(0);
+                    s->set_horizontal_scale(bn::fixed(0.1));
+                }
+                _card_face->set_z_order(-1001);
+                _card_icon->set_z_order(-1002);
+                _text.set_center_alignment();
+                _text.generate(0, -16, card_title(card), _card_text);
+                bn::string<48> line = card_effect(card);
+                line += "  ";
+                line += card_progress(card);
+                _text.generate(0, -2, line, _card_text);
+                for(bn::sprite_ptr& s : _card_text)
+                {
+                    s.set_bg_priority(0);
+                }
+                _card_show = 110;
+            }
+
+            bn::sound_items::sfx_select.play(bn::fixed(0.55) + bn::fixed(card.tier) / 10, bn::fixed(1) + bn::fixed(card.tier) / 8, 0);
+            if(card.tier >= 2)
+            {
+                hit_pause(6 + card.tier * 2);
+                _shake = bn::max(_shake, 3 + card.tier);
+                bn::sound_items::sfx_ember.play(0.8, 0.8, 0);
+            }
+        }
+
+        void update_card_show()
+        {
+            if(_card_show <= 0)
+            {
+                return;
+            }
+            --_card_show;
+            int age = 110 - _card_show;
+            bn::fixed scale = age < 9 ? bn::fixed(0.1) + bn::fixed(age) / 10 : bn::fixed(1);
+            for(bn::optional<bn::sprite_ptr>* s : { &_card_face, &_card_icon })
+            {
+                if(*s)
+                {
+                    (*s)->set_horizontal_scale(scale);
+                }
+            }
+            if(_card_show == 0)
+            {
+                _card_face.reset();
+                _card_icon.reset();
+                _card_text.clear();
             }
         }
 
@@ -727,6 +902,10 @@ namespace
         void apply_gear()
         {
             _gear = gear_totals(_worn, gear_slot_count);
+            for(int i = 0; i < int(gear_stat::count); ++i)
+            {
+                _gear.values[i] += _cards.gear.values[i];
+            }
             int hp = _gear[gear_stat::max_hp];
             int delta = hp - _gear_hp;
             _gear_hp = hp;
@@ -805,79 +984,71 @@ namespace
             refresh_hud();
         }
 
-        // START: the four slots. UP/DOWN shows a slot's stats; START or B closes.
+        // START: your hand (fixed for this run) and the cards found so far.
+        // Text goes out line by line only while sprite memory lasts, so a
+        // crowded screen shows less instead of running out.
         void show_inventory()
         {
             dim_bg(0.6);
-            bn::vector<bn::sprite_ptr, 4> icons;
-            bn::vector<bn::sprite_ptr, 40> names;
-            bn::vector<bn::sprite_ptr, 32> details;
-            _text.set_left_alignment();
-
-            for(int i = 0; i < gear_slot_count; ++i)
+            _banner.clear();
+            _toast_timer = 0;
+            _card_face.reset();
+            _card_icon.reset();
+            _card_text.clear();
+            _card_show = 0;
+            bn::core::update();     // hand back what was just freed
+            bn::vector<bn::sprite_ptr, 80> lines;
+            auto line = [&](int x, int y, const bn::string_view& text)
             {
-                int y = -44 + i * 18;
-                bn::sprite_ptr s = bn::sprite_items::relics.create_sprite(-96, y, gear_icon_frame(gear_slot(i)));
-                s.set_bg_priority(1);
-                s.set_z_order(-1000);
-                icons.push_back(bn::move(s));
-                bn::string<48> line = _worn[i].valid() ? gear_name(_worn[i]) : bn::string<40>(gear_slot_name(gear_slot(i)));
-                if(! _worn[i].valid())
+                if(bn::sprites::available_items_count() >= 12 &&
+                   bn::sprite_tiles::available_tiles_count() >= 64 && lines.size() < lines.max_size() - 8)
                 {
-                    line += ": empty";
+                    _text.generate(x, y, text, lines);
                 }
-                _text.generate(-82, y, line, names);
+            };
+            bool full = bn::sprites::available_items_count() >= 70 &&
+                        bn::sprite_tiles::available_tiles_count() >= 400;
+            _text.set_left_alignment();
+            line(-108, -54, "Your hand");
+            for(int i = 0; i < _hand.size; ++i)
+            {
+                line(-100, -40 + i * (full ? 22 : 12), card_title(_hand.cards[i]));
+                if(full)
+                {
+                    line(-92, -29 + i * 22, card_effect(_hand.cards[i]));
+                }
             }
-
-            int selected = 0;
-            bool dirty = true;
+            if(_hand.size == 0)
+            {
+                line(-100, -40, "No cards yet: find them!");
+            }
+            bn::string<32> found = "Found this run: ";
+            found += bn::to_string<4>(_found_cards.size());
+            line(-108, 32, found);
+            if(full)
+            {
+                int shown = 0;
+                for(int i = _found_cards.size() - 1; i >= 0 && shown < 2; --i, ++shown)
+                {
+                    line(-100, 44 + shown * 12, card_title(_found_cards[i]));
+                }
+            }
+            _text.set_center_alignment();
+            line(0, 66, "B: back");
+            for(bn::sprite_ptr& s : lines)
+            {
+                s.set_bg_priority(0);
+            }
 
             for(int frame = 0;; ++frame)
             {
-                if(dirty)
-                {
-                    dirty = false;
-                    details.clear();
-                    _text.set_center_alignment();
-                    const gear_item& item = _worn[selected];
-                    if(item.valid())
-                    {
-                        for(int a = 0; a < item.affix_count; ++a)
-                        {
-                            _text.generate(0, 34 + a * 13, gear_affix_line(item.affixes[a]), details);
-                        }
-                    }
-                    else
-                    {
-                        _text.generate(0, 34, "Find gear in chests", details);
-                    }
-                    _text.set_left_alignment();
-                }
-
-                for(int i = 0; i < gear_slot_count; ++i)
-                {
-                    icons[i].set_x(i == selected ? -98 + (frame / 8) % 2 : -96);
-                }
-
-                if(bn::keypad::up_pressed())
-                {
-                    selected = (selected + gear_slot_count - 1) % gear_slot_count;
-                    dirty = true;
-                }
-                else if(bn::keypad::down_pressed())
-                {
-                    selected = (selected + 1) % gear_slot_count;
-                    dirty = true;
-                }
-                else if(frame > 4 && (bn::keypad::start_pressed() || bn::keypad::b_pressed()))
+                if(frame > 4 && (bn::keypad::start_pressed() || bn::keypad::b_pressed()))
                 {
                     break;
                 }
-
                 bn::core::update();
             }
 
-            _text.set_center_alignment();
             dim_bg(0);
         }
 
@@ -905,6 +1076,8 @@ namespace
 
         void update_loot_and_chest()
         {
+            update_card_show();
+
             if(_toast_timer > 0 && --_toast_timer == 0)
             {
                 _banner.clear();
@@ -995,6 +1168,14 @@ namespace
                         }
                         bn::sound_items::sfx_ember.play(0.65, 1.25, 0);
                         refresh_hud();
+                    }
+                    else if(it->kind == loot_kind::card)
+                    {
+                        card_id card = _ground_cards[it->relic_id];
+                        _ground_cards[it->relic_id] = card_id();
+                        it = _loot.erase(it);
+                        collect_card(card);
+                        continue;
                     }
                     else if(it->kind == loot_kind::gear)
                     {
@@ -1741,8 +1922,8 @@ namespace
 
                 if(bn::keypad::start_pressed() && bn::keypad::r_held())
                 {
-                    // Playtest chord (R+START): drop a random piece of gear at the hero's feet
-                    drop_gear(_pos, roll_gear(_gear_rng, roll_gear_rarity(_gear_rng, true)), 0, 0);
+                    // Playtest chord (R+START): drop a card at the hero's feet
+                    drop_card(_pos, 0);
                 }
                 else if(bn::keypad::start_pressed() && _hp > 0)
                 {
@@ -2145,10 +2326,18 @@ namespace
             _boss_bar.clear();
             _boss_name.clear();
             show_banner(forest_boss ? "Thornhide falls" : "The Warden falls");
+            if(! forest_boss)
+            {
+                // The run ends here, so the Warden's cards go straight home.
+                keep_card(roll_card(_gear_rng, _current_room_num, _hand, 2));
+                keep_card(roll_card(_gear_rng, _current_room_num, _hand));
+            }
             _run_embers += (forest_boss ? 15 : 10) + heat() * 3;
             if(forest_boss)
             {
-                drop_gear(_pos, roll_gear(_gear_rng, gear_rarity::rare), 0, 0);
+                // Bosses give 2 cards, the first at least Rare.
+                drop_card(_pos, 0, 2);
+                drop_card(_pos, 180);
                 ++boss_probe.reward_drops;
             }
             refresh_hud();
@@ -2169,6 +2358,11 @@ namespace
 
         void burn_out()
         {
+            // A card still showing hands its sprites back for the burn-out screen.
+            _card_face.reset();
+            _card_icon.reset();
+            _card_text.clear();
+            _card_show = 0;
             clear_stones();
             _return_knife.reset();
             _knife_chain.clear();
@@ -2214,6 +2408,11 @@ namespace
         // Up to 3 choices from a reward door. Stoke levels up a boon already held.
         void choose_boon(reward_kind kind)
         {
+            // A card still flipping gives its sprites back to the menu.
+            _card_face.reset();
+            _card_icon.reset();
+            _card_text.clear();
+            _card_show = 0;
             boon_offer options[3];
             bool stoke = kind == reward_kind::stoke;
             int count = stoke ? _book.roll_stoke(_rng, options) : _book.roll_offers(_rng, kind, heat(), options);
@@ -2873,6 +3072,8 @@ namespace
             motor_tuning tuned = _tuning;
             tuned.run_speed_x100 = tuned.run_speed_x100 * (100 + _gear[gear_stat::move]) / 100;
             tuned.recharge_frames = bn::max(tuned.recharge_frames * (100 - _gear[gear_stat::dash_recharge]) / 100, 6);
+            tuned.dash_distance = tuned.dash_distance * (100 + _cards.dash_length) / 100;
+            tuned.dash_frames = bn::max(tuned.dash_frames * (100 - _cards.dash_speed) / 100, 4);
             _motor.update(input, tuned, 4, run_arena_r);
             bn::fixed_point next_pos = _motor.pos();
             bool allow_pit = _motor.dashing();
@@ -3350,9 +3551,9 @@ namespace
                 bn::sound_items::sfx_ember.play(0.6, 1.4, 0);
                 refresh_hud();
             }
-            if(_gear_rng.get_int(100) < 3)
+            if(_gear_rng.get_int(1000) < 8)   // 0.8%: a card
             {
-                drop_gear(at, roll_gear(_gear_rng, roll_gear_rarity(_gear_rng, false)), bn::fixed(_gear_rng.get_int(360)));
+                drop_card(at, bn::fixed(_gear_rng.get_int(360)));
             }
         }
 
@@ -3574,7 +3775,10 @@ namespace
                                 {
                                     e.crest.reset();
                                     drop_embers(e.pos, 4);
-                                    drop_gear(e.pos, roll_gear(_gear_rng, roll_gear_rarity(_gear_rng, true)), bn::fixed(_gear_rng.get_int(360)));
+                                    if(_gear_rng.get_int(100) < 20)   // elites: 1 in 5 drops a card
+                                    {
+                                        drop_card(e.pos, bn::fixed(_gear_rng.get_int(360)));
+                                    }
                                     ++pressure_probe.elite_kills;
                                     hit_pause(8);
                                     _shake = bn::max(_shake, 6);
