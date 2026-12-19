@@ -42,14 +42,27 @@ kind can drop at any tier it has, and a higher tier is the same card made
 stronger. Sharp Edge at Common is +5% damage; at Epic it's +25% damage and it
 gains Cleave.
 
-| Tier | Frame | Chance a drop is this tier (Heat 0) |
-|---|---|---|
-| Common | grey | 60% |
-| Uncommon | green | 25% |
-| Rare | blue | 10% |
-| Epic | purple | 4% |
-| Ultra-rare | gold | 1% |
+The chance of each tier depends on how deep you are (Teamfight Tactics
+style), so going deeper is how you find better cards:
 
+| Rooms | Common | Uncommon | Rare | Epic | Ultra-rare |
+|---|---|---|---|---|---|
+| 1-4 | 80% | 18% | 2% | - | - |
+| 5-8 | 70% | 24% | 5% | 1% | - |
+| 9-12 | 62% | 28% | 8% | 1.8% | 0.2% |
+| 13-16 | 56% | 30% | 11% | 2.7% | 0.3% |
+| 17+ | 50% | 32% | 13% | 4.5% | 0.5% |
+
+Frames: Common grey, Uncommon green, Rare blue, Epic purple, Ultra-rare gold.
+
+- **Luck protection (Slay the Spire style).** A hidden bonus to Rare and
+  better starts at -3 points and grows 1 point with every Common or Uncommon
+  drop, up to +25; it resets when a Rare or better lands. Long dry streaks
+  can't happen, and the player never sees it.
+- **Smart drops (Hearthstone style).** Which *kind* drops is weighted: kinds
+  in your hand are 2.5 times as likely, and kinds you've already taken to
+  their top tier almost never drop. Drops go where they help, even as the
+  card list grows.
 - **Each kind has a tier range.** Basic stat cards run Common to Epic.
   Power-up cards start higher (Rare to Epic).
 - **Ultra-rare cards combine stats.** An Ultra-rare carries two cards in one:
@@ -59,21 +72,21 @@ gains Cleave.
 - **The top tier adds a twist,** not just a bigger number: Long Dash at Epic
   is **Blink** (dash through enemies). Reaching the top of a card is the
   "change in power" and has its own name and art.
-- Deeper rooms and higher Heat shift the odds toward rarer tiers. Tier never
-  changes slot cost.
+- Higher Heat shifts the odds further toward rarer tiers. Tier never changes
+  slot cost.
 
 ## Where cards come from
 
 | Source | Cards |
 |---|---|
-| Ordinary enemies | 2% chance of a Common or Uncommon |
-| Elites (one a room from room 2) | 1 card |
-| Cache door (chest) | 2 cards, at least one Uncommon |
-| Boss | 2 cards, at least one Rare |
+| Ordinary enemies | 0.8% chance each (about 1 card every 6 rooms) |
+| Elites (one a room from room 2) | 20% chance of a card |
+| Cache door (about every 5th room) | 1 card |
+| Boss | 2 cards, the first at least Rare |
 
-That's about 6 to 10 cards a run, so even a short run brings something home.
-A card drops as a spinning card on the ground; picking it up shows its face
-for a moment.
+A first run finds about 2 cards; a strong player deep in the climb finds 10
+to 12. A card drops as a spinning card on the ground; picking it up flips it
+over with a flash in its tier's colour.
 
 ## Your hand: equipping cards
 
@@ -85,20 +98,21 @@ for a moment.
 
 ## Combining: raising a card's tier
 
-At camp, **3 copies of the same card at the same tier combine into 1 copy at
-the next tier**, plus some Embers:
+At camp, copies of the same card at the same tier combine into 1 copy at the
+next tier, plus some Embers. The copies needed climb each tier (Clash Royale
+style):
 
 | Combine | Gives | Embers |
 |---|---|---|
-| 3 Common | 1 Uncommon | 10 |
-| 3 Uncommon | 1 Rare | 30 |
-| 3 Rare | 1 Epic | 80 |
+| 3 Common | 1 Uncommon | 15 |
+| 4 Uncommon | 1 Rare | 60 |
+| 5 Rare | 1 Epic | 200 |
 
-So an Epic Sharp Edge is one lucky drop, or 27 Commons ground up over many
+So an Epic Sharp Edge is one lucky drop, or 60 Commons ground up over many
 runs. Duplicates are never wasted, and a rare drop is a shortcut.
 
 **Fusing two Epics makes an Ultra-rare.** Any two *different* Epic cards fuse
-into one Ultra-rare that has both cards' stats and twists, for 200 Embers.
+into one Ultra-rare that has both cards' stats and twists, for 500 Embers.
 It frees a slot, which is the reason to do it:
 
 | Fuse | Ultra-rare | Does |
@@ -186,6 +200,72 @@ from what you find on the way:
   Each one unlocks something too: a card slot, a card kind, a hero's
   alternate look.
 - **Best depth** is the long-term score, shown at camp.
+
+## Proven models we borrow
+
+| Idea | From | Here |
+|---|---|---|
+| Odds that shift with progress | Teamfight Tactics shop odds by level | tier odds by room depth |
+| 3 copies make the next star | Teamfight Tactics | 3 / 4 / 5 copies make the next tier |
+| Duplicates plus currency to level, steeper each level | Clash Royale | copies plus Embers to combine |
+| Hidden luck bonus that grows until a rare lands | Slay the Spire's rare-card offset | luck protection on Rare and better |
+| No unwanted duplicates | Hearthstone duplicate protection | smart drops toward your hand, away from maxed kinds |
+| Small starting pool, unlocks grow it | Vampire Survivors, Marvel Snap | 10 kinds at first; rescues and achievements add more |
+
+## What makes collecting and deck building fun
+
+The numbers only matter if the moments feel good. Rules for every card
+screen and drop:
+
+1. **Every pickup is a moment.** The card flips over with a flash and a
+   sound in its tier's colour; rarer tiers get a bigger flash and a short
+   pause, like opening a pack. A Rare or better is announced on the banner.
+2. **You're always close to something.** Every card in the collection shows
+   its progress to the next tier ("2 / 3 to Uncommon"). The run-end screen
+   lists what moved: "Sharp Edge: 3 / 3, ready to combine!". Near-misses are
+   what bring you back.
+3. **The collection book has a place for every card.** Cards you haven't
+   found show as dark silhouettes with their tier range. Rescues and
+   achievements add new pages, so the book visibly grows.
+4. **Combining is a ceremony.** Three cards slide together, flash, and the
+   new one flips over. Fusing two Epics into a named Ultra-rare gets its own
+   bigger moment and a name you'll remember.
+5. **The hand is a build, not a stat sheet.** If the best hand is always
+   "the highest numbers", there's no deck building. So cards need:
+   - **synergies** with each other and with boons: Long Dash plus Ember Wake
+     leaves a longer trail; Keen Eye plus Ricochet crits on every bounce;
+   - **trade-offs**: cards with a downside that unlock a style, like
+     *Glass Edge* (+40% damage, -25% max health) or *Featherweight* (dash
+     far more often, take more damage);
+   - **sets**: three cards of one Flame in your hand (say three Cinder cards)
+     give a set bonus, so a themed hand can beat a hand of bigger numbers.
+6. **Trying a new card is easy.** Saved hands (presets) let you swap between
+   builds in a press, and a newly found card is marked "new" until you take
+   it on a run.
+
+## Pacing targets and the simulator
+
+`python scripts/card_sim.py` plays out hundreds of players' careers with
+these numbers (drops, odds, luck protection, smart drops, combining, fusing,
+slots, a growing pool) and prints when each tier first arrives and how the
+hand and depth grow. Change `TUNING` in the script to try other numbers.
+
+| Target | Aim | Simulated (median, 200 players) |
+|---|---|---|
+| First Uncommon | run 1 to 2 | run 2 |
+| First Rare | run 2 to 4 | run 3 |
+| First Epic | run 8 to 15 | run 10 |
+| First Ultra-rare | run 15 to 40 | run 20 |
+| Cards found a run | 2 at first, about 10 deep | 2 on run 1, 10 by run 40 |
+| Hand power keeps growing | past run 60 | grows to run 80, then levels off |
+
+The first card set (20 kinds) is fully maxed by about run 100 to 200 in the
+simulation. That's expected: the open-ended card list (new kinds through
+rescues and achievements) is what keeps the collection going after that.
+
+The player model is deliberately simple: the hand is always the strongest
+cards owned, so it doesn't capture synergies, trade-offs or sets. Those are
+for playtesting.
 
 ## On the GBA
 
