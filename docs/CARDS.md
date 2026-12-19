@@ -18,6 +18,10 @@ what was built). Numbers below are placeholders until playtesting.
 - **Cards are equipped only at the start of a run.** Your hand is fixed
   until the run ends; a card you find joins the collection and can be
   equipped next run.
+- **As many cards as the game needs.** There is no fixed number: the first
+  set is the ~20 drafted below, and new cards are added over time for depth
+  and longevity. The code and save format are built to hold up to 256 kinds
+  of card, so adding one is data and art, not new systems.
 - **Boons stay as the in-run layer.** Cinder, Spark and Hearth upgrades are
   still offered at room doors and still change each run. Cards are what you
   keep and build over many runs; boons are what you improvise in one.
@@ -125,8 +129,8 @@ starts at its maximum).
 
 ## On the GBA
 
-- **Save data is tiny:** each card is a count and a level, 2 bytes. 64 cards
-  plus transformed forms fit in about 200 bytes of SRAM.
+- **Save data is tiny:** each card is a count and a level, 2 bytes. Room for
+  256 kinds of card (transformed forms included) is 512 bytes of SRAM.
 - **Card art:** a 32×32 sprite per card face (frame tinted by rarity through
   the palette, a 16×16 icon in the middle), so one frame image and one icon
   per card.
@@ -154,6 +158,5 @@ starts at its maximum).
 
 ## Open questions
 
-- Are 64 cards a good first target, or start smaller (around 20)?
 - Gold now comes home (minus a toll, see DESIGN.md "Gold"). What does it buy
   at camp that Embers don't?
