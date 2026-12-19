@@ -1,9 +1,10 @@
 # Death of Fire: Cards
 
 **Cards are the game's hook.** On a run you don't collect equipment, you
-collect cards, from Common to Ultra-rare. You equip cards, and back at camp
-you combine the copies you found to level them up. Enough copies and a card
-changes into something stronger. The loop is **collect, upgrade, play**.
+collect cards. Each card, such as Attack, comes in rarity tiers from Common
+up to Epic (a few reach Ultra-rare), and a rarer copy is a stronger version.
+You equip cards, and back at camp you combine copies of the same card and
+tier to make the next tier up. The loop is **collect, upgrade, play**.
 
 Cards replace gear entirely ([GEAR.md](GEAR.md) is kept only as a record of
 what was built). Numbers below are placeholders until playtesting.
@@ -28,24 +29,38 @@ what was built). Numbers below are placeholders until playtesting.
 
 ## The loop
 
-1. **Camp:** choose your hand (the cards you equip), combine copies to level
-   cards up.
+1. **Camp:** choose your hand (the cards you equip), combine copies to raise
+   cards to a rarer tier.
 2. **Run:** fight through rooms; elites, chests and bosses drop cards.
 3. **Home:** every card found goes into your collection, alive or dead.
 4. Back to 1 with a stronger collection.
 
-## Rarity
+## Rarity: every card has tiers
 
-| Rarity | Frame | How often (Heat 0) | What they are |
-|---|---|---|---|
-| Common | grey | 60% | basic stats: speed, attack, health |
-| Uncommon | green | 25% | stronger stats, simple twists |
-| Rare | blue | 10% | power-ups: start with a boon, new move effects |
-| Epic | purple | 4% | build-shaping effects |
-| Ultra-rare | gold | 1% | rule-breakers: a new move, a second life |
+A card is a **kind** (Sharp Edge, Long Dash, Phoenix) at a **tier**. The same
+kind can drop at any tier it has, and a higher tier is the same card made
+stronger. Sharp Edge at Common is +5% damage; at Epic it's +25% damage and it
+gains Cleave.
 
-Deeper rooms and higher Heat shift the odds toward rarer cards. Rarity sets
-how often a card drops and how strong it is, never its slot cost.
+| Tier | Frame | Chance a drop is this tier (Heat 0) |
+|---|---|---|
+| Common | grey | 60% |
+| Uncommon | green | 25% |
+| Rare | blue | 10% |
+| Epic | purple | 4% |
+| Ultra-rare | gold | 1% |
+
+- **Each kind has a tier range.** Basic stat cards run Common to Epic.
+  Power-up cards start higher (Rare to Epic).
+- **Ultra-rare cards combine stats.** An Ultra-rare carries two cards in one:
+  both stats and both Epic twists, in a single slot. They're made by fusing
+  two different Epics, or (rarely) found that way. A few Ultra-rares are
+  unique cards that exist only at that tier (Phoenix).
+- **The top tier adds a twist,** not just a bigger number: Long Dash at Epic
+  is **Blink** (dash through enemies). Reaching the top of a card is the
+  "change in power" and has its own name and art.
+- Deeper rooms and higher Heat shift the odds toward rarer tiers. Tier never
+  changes slot cost.
 
 ## Where cards come from
 
@@ -63,77 +78,103 @@ for a moment.
 ## Your hand: equipping cards
 
 - **Slots:** 3 at the start, up to 6 bought at camp with Embers.
-- **One copy of a card at a time.** Two Dash Distance cards don't stack in two
-  slots; combine them instead.
+- **One of each kind.** You can't equip Sharp Edge twice, even at two tiers;
+  you equip your best copy.
 - **The hand is set before the run and fixed until it ends.** Cards found
   on a run join the collection and can be equipped on the next one.
 
-## Combining: levelling cards up
+## Combining: raising a card's tier
 
-Copies of the same card are combined at camp. Each level needs more copies
-and some Embers:
+At camp, **3 copies of the same card at the same tier combine into 1 copy at
+the next tier**, plus some Embers:
 
-| Level | Copies to reach it | Embers |
+| Combine | Gives | Embers |
 |---|---|---|
-| 1 | the first copy | - |
-| 2 | 2 more | 20 |
-| 3 | 3 more | 50 |
-| 4 | 4 more | 100 |
-| 5 | 5 more | 200 |
+| 3 Common | 1 Uncommon | 10 |
+| 3 Uncommon | 1 Rare | 30 |
+| 3 Rare | 1 Epic | 80 |
 
-A level makes the card's number bigger (Attack: +10% damage a level).
+So an Epic Sharp Edge is one lucky drop, or 27 Commons ground up over many
+runs. Duplicates are never wasted, and a rare drop is a shortcut.
 
-**At level 5 a card transforms.** It becomes a new card with a new effect, the
-"change in power". The transformed card is a new collection entry with its
-own art, so maxing a card is something to show off.
+**Fusing two Epics makes an Ultra-rare.** Any two *different* Epic cards fuse
+into one Ultra-rare that has both cards' stats and twists, for 200 Embers.
+It frees a slot, which is the reason to do it:
+
+| Fuse | Ultra-rare | Does |
+|---|---|---|
+| Epic Sharp Edge + Epic Keen Eye | **Bladesong** | +25% damage, +15% crit, Cleave and Executioner |
+| Epic Long Dash + Epic Quick Breath | **Stormstride** | further, faster-recharging dashes; Blink and a third charge |
+| Epic Thick Hide + Epic Iron Skin | **Old Oak** | +40% max health, 16% block, Heartwood and Bulwark |
+
+Pairs that aren't named fuse too, with a generic name made from the two
+cards. Named pairs get their own art.
 
 ## Card list (first draft)
 
-### Basic cards (Common, Uncommon)
+Numbers are per tier: Common / Uncommon / Rare / Epic.
 
-| Card | Each level | Transforms into | Which does |
+### Basic cards (Common to Epic)
+
+| Card | Per tier | At Epic it becomes | Which also does |
 |---|---|---|---|
-| **Swift Feet** | +4% run speed | **Windrunner** | run speed, and a short burst of speed after each kill |
-| **Quick Dash** | dash moves faster | **Flash Step** | the dash is near-instant and leaves an afterimage that draws attacks |
-| **Long Dash** | dash goes further | **Blink** | dash through enemies, and the first enemy you pass takes a hit |
-| **Quick Breath** | dash recharges faster | **Third Charge** | a third dash charge |
-| **Sharp Edge** | +10% damage | **Cleave** | strikes hit everything in the arc for full damage, and the arc grows |
-| **Keen Eye** | +5% critical chance | **Executioner** | crits on enemies under a third of their health always land |
-| **Thick Hide** | +1 max health | **Heartwood** | +max health, and heal 1 when you clear a room |
-| **Iron Skin** | 8% chance to shrug off a hit | **Bulwark** | the first hit in each room is always blocked |
-| **Sure Throw** | +1 knife damage | **Twin Knives** | the knife throws a second blade |
-| **Ember Sense** | +10% Embers | **Ember Magnet** | Embers fly to you from across the room |
+| **Swift Feet** | +3 / 6 / 10 / 15% run speed | **Windrunner** | a short burst of speed after each kill |
+| **Quick Dash** | dash 5 / 10 / 15 / 20% faster | **Flash Step** | the dash leaves an afterimage that draws attacks |
+| **Long Dash** | dash 8 / 15 / 22 / 30% further | **Blink** | dash through enemies; the first one you pass takes a hit |
+| **Quick Breath** | dash recharges 8 / 15 / 22 / 30% faster | **Third Charge** | a third dash charge |
+| **Sharp Edge** | +5 / 10 / 15 / 25% damage | **Cleave** | strikes hit everything in the arc, and the arc grows |
+| **Keen Eye** | +3 / 6 / 10 / 15% critical chance | **Executioner** | crits always land on enemies under a third of their health |
+| **Thick Hide** | +10 / 20 / 30 / 40% max health | **Heartwood** | heal a little when you clear a room |
+| **Iron Skin** | 4 / 8 / 12 / 16% chance to shrug off a hit | **Bulwark** | the first hit in each room is always blocked |
+| **Sure Throw** | +1 / 1 / 2 / 2 knife damage | **Twin Knives** | the knife throws a second blade |
+| **Ember Sense** | +5 / 10 / 15 / 25% Embers | **Ember Magnet** | Embers fly to you from across the room |
 
-### Power-up cards (Rare, Epic)
+### Power-up cards (Rare to Epic)
 
-| Card | Rarity | What it does |
+| Card | What it does | Rare / Epic |
 |---|---|---|
-| **Cinder Seed** | Rare | start each run with Searing Strike |
-| **Spark Seed** | Rare | start each run with Static Strike |
-| **Ember Wake** | Rare | start each run with Ember Wake |
-| **Phantom Knives** | Rare | start each run with orbiting blades |
-| **Ricochet** | Epic | the knife bounces to a second enemy before returning |
-| **Kindling Heart** | Epic | Burn ticks faster on every enemy you touch |
-| **Lucky Door** | Epic | door upgrades roll one rarity higher |
-
-Levels on a Seed card start the boon at a higher level (level 5: the boon
-starts at its maximum).
+| **Cinder Seed** | start each run with Searing Strike | boon starts at level 1 / 3 |
+| **Spark Seed** | start each run with Static Strike | level 1 / 3 |
+| **Ember Wake** | start each run with Ember Wake | level 1 / 3 |
+| **Phantom Knives** | start each run with orbiting blades | 1 / 2 blades |
+| **Ricochet** | the knife bounces to more enemies before returning | 1 / 2 bounces |
+| **Kindling Heart** | Burn ticks faster on every enemy you touch | faster / fastest |
+| **Lucky Door** | door upgrades roll rarer | small / big boost |
 
 ### Ultra-rare cards
 
 | Card | What it does |
 |---|---|
-| **Flare** | an L special: a burst of fire around you, paid for with magic points |
-| **Phoenix** | once a run, burning out brings you back with half health |
-| **Firestorm Seed** | start each run with Firestorm |
+| **Flare** | an L special: a burst of fire around you, paid for with magic points. Exists from Rare (a small burst) to Ultra-rare (a big one that also knocks enemies back) |
+| **Phoenix** | Ultra-rare only: once a run, burning out brings you back with half health |
+| **Firestorm Seed** | Ultra-rare only: start each run with Firestorm |
+
+## Scaling to your strength
+
+The game scales to what you bring, so a strong collection never turns runs
+into a walkover:
+
+- **Your hand has a power score.** Each equipped card adds by tier: Common 1,
+  Uncommon 2, Rare 4, Epic 8, Ultra-rare 14. The run shows it on the start
+  screen.
+- **Enemies scale with that score:** more health, harder hits, earlier
+  elites, more of them a wave. They grow at about two-thirds of your pace, so
+  a better hand always feels better but never trivial.
+- **Card drops scale too:** a stronger hand finds rarer tiers, so the
+  collection keeps moving.
+- **Heat stays on top** as the challenge you choose; scaling is the floor
+  that keeps every run honest.
+- Open: whether to also adapt to *skill* (ease off after repeated deaths in
+  the same room, push harder when you clear rooms without a hit).
 
 ## On the GBA
 
-- **Save data is tiny:** each card is a count and a level, 2 bytes. Room for
-  256 kinds of card (transformed forms included) is 512 bytes of SRAM.
-- **Card art:** a 32×32 sprite per card face (frame tinted by rarity through
-  the palette, a 16×16 icon in the middle), so one frame image and one icon
-  per card.
+- **Save data is small:** for each kind, a count at each of the 5 tiers.
+  Room for 256 kinds is 1.25 KB of the cartridge's 32 KB save; fused
+  Ultra-rares are stored as a pair of kinds, 2 bytes each.
+- **Card art:** a 32×32 card face: a frame tinted by tier through the
+  palette and a 16×16 icon in the middle. One icon per kind, plus one for its
+  top-tier form; the five tiers reuse the same frame.
 - **Card effects reuse what's built:** stat cards map onto the gear stats that
   already work (damage, crit, max health, block, move speed, dash recharge,
   knife damage, Embers found), and Seed cards hand out existing boons.
@@ -153,8 +194,8 @@ starts at its maximum).
 1. **Cards and the collection:** card data, save format, drops from elites,
    chests and the boss, the pickup flash. Stat cards replace the gear stats.
 2. **The hand:** equip cards at camp, effects apply in the run.
-3. **Combining:** the camp screen to merge copies and level up.
-4. **Transforms** and the Rare to Ultra-rare power-ups.
+3. **Combining:** the camp screen to turn 3 copies into the next tier.
+4. **Top-tier twists, fusing, and scaling** to your hand's power score.
 
 ## Open questions
 

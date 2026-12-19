@@ -34,7 +34,8 @@ Five rules follow from that:
 
 **On a run you collect cards, not equipment.** Cards run from Common to
 Ultra-rare. You equip them in slots, and at camp you combine the copies you
-found to level them up; at level 5 a card transforms into a stronger one.
+found: three copies of one tier make the next tier up (Common to Epic), and
+two different Epics fuse into an Ultra-rare that has both.
 Basic cards are stats (run speed, dash speed, dash distance, attack, crit);
 rarer cards are power-ups (start with a boon, a new knife effect, the Flare).
 The full design is in [CARDS.md](CARDS.md).
@@ -42,6 +43,9 @@ The full design is in [CARDS.md](CARDS.md).
 - **Cards replace gear entirely.**
 - **You never lose cards,** even when you die.
 - **Every card takes one slot,** whatever its rarity.
+- **The game scales to your strength:** enemies grow with the power of the
+  hand you bring, at about two-thirds of your pace, so better cards always
+  feel better but runs never become a walkover.
 - **Boons stay as the in-run layer:** door upgrades still change each run;
   cards are what you build across runs.
 
@@ -272,7 +276,7 @@ Each source of reward has one job:
 |---|---|---|
 | **Clearing a room** | the reward on the door you pick | **upgrades for this run** (Hades style) |
 | **Killing enemies** | **Gold** and **Embers** (experience) | Gold: spent **during** the run. Embers: banked for the **campsite** |
-| **Cards** | from elites, chests, the Warden and rarely enemies | **kept forever**, equipped in slots, levelled up at camp ([CARDS.md](CARDS.md)) |
+| **Cards** | from elites, chests, the Warden and rarely enemies | **kept forever**, equipped in slots, combined into rarer tiers at camp ([CARDS.md](CARDS.md)) |
 | **The campsite** | permanent upgrades, paid for with Embers | **getting stronger between runs** |
 
 ### Gold: spent during the run, and some of it comes home
