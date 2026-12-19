@@ -80,13 +80,53 @@ The game is **2:1 isometric** (pixel-art isometric: lines step 2 across, 1 down)
 | `lab` | 256×256, 16 colours | The Movement Lab floor: same shape as `arena`, plain checkerboard so speed and distance are easy to read. |
 | `arena` | 256×256, 16 colours | **2:1 isometric** room. Butano centres the map, so screen pixel (x, y) is map pixel (x+8, y+48). The floor is a diamond: world square with wx and wy each in −56…56 drawn at screen (wx − wy, (wx + wy)/2 + 8) from screen centre, i.e. 224×112 px, with 32×16 px floor tiles. Back walls rise 24 px from the two top edges; the front edges drop to a cliff and lava. Repeated 8×8 tiles are free, unique ones cost VRAM. |
 
-Every painted 512×512 room also needs a collision mask,
+Every painted 512×512 or scrolling 1024×512 room also needs a collision mask,
 `rooms/<room>.collision.png` (or `art/rooms/` for private art): flat green
 floor, red pit, black wall, blue low solid, painted where things meet the
 ground. Railings the hero walks behind are painted low for their whole drawn
 height so the hero never appears to stand on them; ones the hero walks in
 front of get a thin foot strip. Bridges without railings are simply floor.
 The full rules are at the top of `scripts/room_masks.py`.
+
+### Isometric Tilesets & Soft-Edge Transition Standard
+
+All custom-tile isometric levels (`64×32` painterly diamonds assembled into
+`512×512` or `1024×512` scrolling BGs) **must** follow these soft-edge rules:
+
+1. **Always use custom hand-painted transition pieces between terrains.**
+   Never butt raw flagstone, brick, water, or lava straight against meadow,
+   sand, or dirt, and never fake transitions with procedural pixel-math curbs
+   or etched outlines. Every terrain boundary needs dedicated 4-side transition
+   tiles (NW, NE, SE, SW — mirrored via horizontal flip where symmetric) plus
+   corner tiles where materials turn (e.g. stone-to-grass tufts, windblown
+   sand-over-flagstone drifts, 4-side riverbanks, cooled magma crusts).
+2. **Eliminate sawtooth outer perimeters with rim & V-notch bridge tiles.**
+   Screen-aligned edges cut diagonally across the 2:1 isometric `(u, v)` grid,
+   which creates jagged diamond teeth if left raw. Always pair outer rim tiles
+   with **screen-aligned V-notch bridge tiles** on the recessed border step
+   (`u + v = min - 1 / max + 1` for North/South rims, `u - v = ±(max + 1)` for
+   West/East rims) so canyon cliffs, forest borders, and sanctum walls form
+   continuous, organic silhouettes with zero comb artifacts.
+3. **Break up repetition with hand-painted variants and soft feathering.**
+   Paint at least 3+ variants (plus horizontal flips) for base ground and
+   hazard tiles. Feather secondary overlays (dirt trails, dappled shade,
+   stepping stones, ash/sand drifts) softly into the base floor so individual
+   diamond seams never read as a grid.
+4. **Bake soft edge shadows into 4-bank GBA multi-palettes.**
+   Export tiled arenas as 8-bit indexed BMPs with **4 × 16-color palette
+   banks** (`100% sunlit`, `90% penumbra`, `78% shade`, `62% deep border`) and
+   `"bpp_mode": "bpp_4"` in the companion `.json`. Because each `8×8` tile
+   selects its bank via the upper nibble, smooth border shading costs **zero**
+   extra VRAM tiles and avoids harsh single-step shadow bands.
+5. **Keep Z-sorted depth & moving terrain as shared-palette OBJ sprites.**
+   Bridge railings, foreground arch rims, and rising/moving causeway slabs
+   should be rendered as Z-sorted sprites sharing an existing OBJ palette
+   (e.g. `destructibles.bmp`) so characters naturally pass behind or in front
+   of them at zero extra palette cost.
+6. **Stay within GBA tile budget and visually verify.**
+   Keep unique `8×8` hardware tiles `<= 880` (ideally `< 600` so no lossy tile
+   merging occurs), and visually inspect both the full assembled room BMP and a
+   live GBA harness screenshot before committing.
 
 ## Sound effects
 
