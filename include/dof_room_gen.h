@@ -30,7 +30,8 @@ namespace dof
         forest_shrine = 4,
         forest_river = 5,
         forest_boss = 6,
-        count = 7,
+        forest_brook = 7,
+        count = 8,
     };
 
     // Self-check of a room's spots against its collision mask, read by
@@ -63,6 +64,9 @@ namespace dof
         void generate(room_shape shape, int biome_idx, unsigned seed, const bn::camera_ptr& camera);
         void update_weather(const bn::fixed_point& cam_pos, int tick);
         void reset();
+        // Release background VRAM for a full-screen menu; collision stays intact.
+        void suspend_visuals();
+        void resume_visuals(const bn::camera_ptr& camera);
 
         room_tile tile_at_screen(bn::fixed sx, bn::fixed sy) const;
         room_tile tile_at_world(bn::fixed_point world) const;
@@ -106,6 +110,10 @@ namespace dof
         static int biome_for_shape(room_shape shape);
         room_shape current_shape() const { return _shape; }
         int current_biome() const { return _biome; }
+        int map_w() const;
+        int map_h() const;
+        int cam_max_x() const { return map_w() / 2 - 120; }
+        int cam_max_y() const { return map_h() / 2 - 80; }
 
         static bn::fixed_point screen_to_world(bn::fixed sx, bn::fixed sy);
 
@@ -125,6 +133,7 @@ namespace dof
         bn::vector<solid, max_solids> _solids;
         bn::optional<bn::camera_ptr> _camera;
         bn::vector<bn::sprite_ptr, 64> _overlay;
+        bn::vector<bn::sprite_ptr, 8> _fg_rails;
         bool _overlay_on = false;
         bn::optional<bn::regular_bg_ptr> _bg;
         bn::optional<bn::regular_bg_ptr> _fg_bg;

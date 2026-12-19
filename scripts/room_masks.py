@@ -72,20 +72,21 @@ def has_mask(room: str) -> bool:
     return mask_path(room, "collision") is not None
 
 
-def load(room: str) -> list[int]:
-    """The mask as a flat list of classes, row by row."""
+def load_sized(room: str) -> tuple[list[int], int, int]:
+    """The mask as (flat class list, width, height). Supports 512x512 and larger big-BG sizes (e.g. 1024x512)."""
     path = mask_path(room, "collision")
     if path is None:
         raise MaskError(f"{room}: no collision mask (rooms/{room}.collision.png)")
     im = Image.open(path).convert("RGB")
-    if im.size != (SIZE, SIZE):
-        raise MaskError(f"{path.name}: is {im.size[0]}x{im.size[1]}, must be {SIZE}x{SIZE} like the room art")
+    w, h = im.size
+    if w < 256 or h < 256 or (w % 256) != 0 or (h % 256) != 0:
+        raise MaskError(f"{path.name}: is {w}x{h}, dimensions must be multiples of 256 (e.g. 512x512 or 1024x512)")
     lookup = {rgb: cls for cls, rgb in COLOURS.items()}
     grid, bad = [], {}
     for i, rgb in enumerate(im.getdata()):
         cls = lookup.get(rgb)
         if cls is None:
-            bad.setdefault(rgb, (i % SIZE, i // SIZE))
+            bad.setdefault(rgb, (i % w, i // w))
             cls = WALL
         grid.append(cls)
     if bad:
@@ -94,6 +95,12 @@ def load(room: str) -> list[int]:
                         f"(paint with flat colours, no smoothing): {sample}")
     if not any(c == FLOOR for c in grid):
         raise MaskError(f"{path.name}: has no floor")
+    return grid, w, h
+
+
+def load(room: str) -> list[int]:
+    """The mask as a flat list of classes, row by row."""
+    grid, _w, _h = load_sized(room)
     return grid
 
 
@@ -111,23 +118,23 @@ def _side(a: int, b: int):
     return ("wall", a_open)
 
 
-def trace(grid: list[int]) -> list[tuple[float, float, float, float, str]]:
+def trace(grid: list[int], w: int = SIZE, h: int = SIZE) -> list[tuple[float, float, float, float, str]]:
     """Edges (ax, ay, bx, by, kind) in art pixels, open side on the left,
     simplified to within SIMPLIFY pixels of the painted boundary."""
     def at(x, y):
-        if 0 <= x < SIZE and 0 <= y < SIZE:
-            return grid[y * SIZE + x]
+        if 0 <= x < w and 0 <= y < h:
+            return grid[y * w + x]
         return WALL
 
     # Unit segments along pixel borders, oriented so the open side is on the
     # left (left normal of direction (dx, dy) is (-dy, dx), y down).
     nxt: dict[tuple, list] = {}
     count = 0
-    for y in range(SIZE + 1):
-        for x in range(SIZE + 1):
+    for y in range(h + 1):
+        for x in range(w + 1):
             here = at(x, y)
             # vertical border between (x-1, y) and (x, y)
-            if y < SIZE:
+            if y < h:
                 s = _side(at(x - 1, y), here)
                 if s:
                     kind, left_open = s
@@ -135,7 +142,7 @@ def trace(grid: list[int]) -> list[tuple[float, float, float, float, str]]:
                     nxt.setdefault((seg[0], kind), []).append(seg[1])
                     count += 1
             # horizontal border between (x, y-1) and (x, y)
-            if x < SIZE:
+            if x < w:
                 s = _side(at(x, y - 1), here)
                 if s:
                     kind, up_open = s
@@ -223,11 +230,12 @@ def _simplify(pts, tol):
     return [p for p, k in zip(pts, keep) if k]
 
 
-def tiles(grid: list[int], cell: int) -> list[int]:
+def tiles(grid: list[int], cell: int, w: int = SIZE, h: int = SIZE) -> list[int]:
     """Class at the middle of each cell x cell block."""
-    n = SIZE // cell
+    nx = w // cell
+    ny = h // cell
     half = cell // 2
-    return [grid[(gy * cell + half) * SIZE + gx * cell + half] for gy in range(n) for gx in range(n)]
+    return [grid[(gy * cell + half) * w + gx * cell + half] for gy in range(ny) for gx in range(nx)]
 
 
 # ------------------------------------------------------------------- tools

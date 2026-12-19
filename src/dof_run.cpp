@@ -1064,15 +1064,16 @@ namespace
             if(_current_room_num == 1)
             {
                 // Stay in Act I (Whispering Woods): offer two distinct OTHER forest room layouts!
-                static constexpr room_shape forest_pool[4] = {
+                static constexpr room_shape forest_pool[5] = {
                     room_shape::forest_clearing, room_shape::forest_river,
-                    room_shape::forest_ravine, room_shape::forest_shrine
+                    room_shape::forest_ravine, room_shape::forest_shrine,
+                    room_shape::forest_brook
                 };
-                int start = _rng.get_int(4);
+                int start = _rng.get_int(5);
                 int out_i = 0;
-                for(int step = 0; step < 4 && out_i < 2; ++step)
+                for(int step = 0; step < 5 && out_i < 2; ++step)
                 {
-                    room_shape cand = forest_pool[(start + step) % 4];
+                    room_shape cand = forest_pool[(start + step) % 5];
                     if(cand != _room.current_shape())
                     {
                         next_shapes[out_i++] = cand;
@@ -1561,8 +1562,8 @@ namespace
             _pos = _room.hero_spawn();
             _last_safe_pos = _pos;
             _cam_pos = project(_pos, hero_lift);
-            _cam_pos.set_x(bn::clamp(_cam_pos.x(), bn::fixed(-136), bn::fixed(136)));
-            _cam_pos.set_y(bn::clamp(_cam_pos.y(), bn::fixed(-176), bn::fixed(176)));
+            _cam_pos.set_x(bn::clamp(_cam_pos.x(), bn::fixed(-_room.cam_max_x()), bn::fixed(_room.cam_max_x())));
+            _cam_pos.set_y(bn::clamp(_cam_pos.y(), bn::fixed(-_room.cam_max_y()), bn::fixed(_room.cam_max_y())));
             _camera.set_position(_cam_pos);
             _motor.reset(_pos, 0, -1);
             _fall_tick = -1;
@@ -1671,19 +1672,20 @@ namespace
                 }
                 else if(bn::keypad::select_pressed())
                 {
-                    // Cycle through all 7 themed arenas in World order:
-                    // Act I Woods (Glade -> River -> Ravine -> Shrine -> Grove Ring Boss) -> Act II Bridges -> Act III Sanctum
-                    static constexpr room_shape order[7] = {
+                    // Cycle through all 8 themed arenas in World order:
+                    // Act I Woods (Glade -> River -> Ravine -> Shrine -> Brook -> Grove Ring Boss) -> Act II Bridges -> Act III Sanctum
+                    static constexpr room_shape order[8] = {
                         room_shape::forest_clearing,
                         room_shape::forest_river,
                         room_shape::forest_ravine,
                         room_shape::forest_shrine,
+                        room_shape::forest_brook,
                         room_shape::forest_boss,
                         room_shape::sandstone_bridges,
                         room_shape::sanctum_ring,
                     };
                     int cur = 0;
-                    for(int i = 0; i < 7; ++i)
+                    for(int i = 0; i < 8; ++i)
                     {
                         if(order[i] == _room.current_shape())
                         {
@@ -1691,13 +1693,13 @@ namespace
                             break;
                         }
                     }
-                    room_shape next_s = order[(cur + 1) % 7];
+                    room_shape next_s = order[(cur + 1) % 8];
                     load_room_layout(next_s, unsigned(_rng.get_int(0, 65535)));
                     _pos = _room.hero_spawn();
                     _last_safe_pos = _pos;
                     _cam_pos = project(_pos, hero_lift);
-                    _cam_pos.set_x(bn::clamp(_cam_pos.x(), bn::fixed(-136), bn::fixed(136)));
-                    _cam_pos.set_y(bn::clamp(_cam_pos.y(), bn::fixed(-176), bn::fixed(176)));
+                    _cam_pos.set_x(bn::clamp(_cam_pos.x(), bn::fixed(-_room.cam_max_x()), bn::fixed(_room.cam_max_x())));
+                    _cam_pos.set_y(bn::clamp(_cam_pos.y(), bn::fixed(-_room.cam_max_y()), bn::fixed(_room.cam_max_y())));
                     _camera.set_position(_cam_pos);
                     _room.update_weather(_cam_pos, _walk_tick);
                     _motor.reset(_pos, 0, -1);
@@ -4503,9 +4505,9 @@ namespace
                     break;
                 }
             }
-            // Clamp camera inside the 512x512 procedural Hades room (240x160 viewport -> +/-136, +/-176)
-            target.set_x(bn::clamp(target.x(), bn::fixed(-136), bn::fixed(136)));
-            target.set_y(bn::clamp(target.y(), bn::fixed(-176), bn::fixed(176)));
+            // Clamp camera inside the active room dimensions (512x512 -> +/-136, 1024x512 -> +/-392!)
+            target.set_x(bn::clamp(target.x(), bn::fixed(-_room.cam_max_x()), bn::fixed(_room.cam_max_x())));
+            target.set_y(bn::clamp(target.y(), bn::fixed(-_room.cam_max_y()), bn::fixed(_room.cam_max_y())));
             _cam_pos.set_x(_cam_pos.x() + (target.x() - _cam_pos.x()) / 6);
             _cam_pos.set_y(_cam_pos.y() + (target.y() - _cam_pos.y()) / 6);
 

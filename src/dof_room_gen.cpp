@@ -4,6 +4,7 @@
 #include "dof_room_shapes.h"
 
 #include "bn_math.h"
+#include "bn_sprite_items_bridge_rail.h"
 #include "bn_sprite_items_collision_dot.h"
 #include "bn_sprites.h"
 
@@ -12,6 +13,7 @@
 #include "bn_regular_bg_items_arena.h"
 #include "bn_regular_bg_items_arena_forest_boss.h"
 #include "bn_regular_bg_items_arena_forest_boss_fg.h"
+#include "bn_regular_bg_items_arena_forest_brook.h"
 #include "bn_regular_bg_items_arena_forest_ravine.h"
 #include "bn_regular_bg_items_arena_forest_river.h"
 #include "bn_regular_bg_items_arena_forest_shrine.h"
@@ -45,34 +47,49 @@ namespace dof
         // The painted mask's class at a cell of the 2-bit packed tile grid.
         room_tile shape_tile(const room_shapes::room& shapes, int cx, int cy)
         {
-            int i = cy * room_shapes::grid + cx;
+            int gw = shapes.map_w / room_shapes::cell_px;
+            int i = cy * gw + cx;
             return room_tile((shapes.tiles[i >> 2] >> ((i & 3) * 2)) & 3);
         }
     }
 
+    int procedural_room::map_w() const
+    {
+        return room_shapes::rooms[int(_shape)].map_w;
+    }
+
+    int procedural_room::map_h() const
+    {
+        return room_shapes::rooms[int(_shape)].map_h;
+    }
+
     room_tile procedural_room::grid_at(int gx, int gy) const
     {
-        if(gx < 0 || gx >= grid_w || gy < 0 || gy >= grid_h)
+        const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
+        int max_gx = shapes.map_w / tile_px;
+        int max_gy = shapes.map_h / tile_px;
+        if(gx < 0 || gx >= max_gx || gy < 0 || gy >= max_gy)
         {
             return room_tile::wall;
         }
         // Sample the middle of the 8 px cell on the finer tile grid.
         constexpr int scale = tile_px / room_shapes::cell_px;
-        return shape_tile(room_shapes::rooms[int(_shape)], gx * scale + scale / 2, gy * scale + scale / 2);
+        return shape_tile(shapes, gx * scale + scale / 2, gy * scale + scale / 2);
     }
 
     room_tile procedural_room::tile_at_screen(bn::fixed sx, bn::fixed sy) const
     {
-        int px = (sx + map_px / 2).floor_integer();
-        int py = (sy + map_px / 2).floor_integer();
+        const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
+        int px = (sx + shapes.map_w / 2).floor_integer();
+        int py = (sy + shapes.map_h / 2).floor_integer();
 
-        if(px < 0 || px >= map_px || py < 0 || py >= map_px)
+        if(px < 0 || px >= shapes.map_w || py < 0 || py >= shapes.map_h)
         {
             return room_tile::wall;
         }
 
         int cell = room_shapes::cell_px;
-        return shape_tile(room_shapes::rooms[int(_shape)], px / cell, py / cell);
+        return shape_tile(shapes, px / cell, py / cell);
     }
 
     room_tile procedural_room::tile_at_world(bn::fixed_point world) const
@@ -346,6 +363,11 @@ namespace dof
             // South side of the huge octagonal boss coliseum facing the central ring
             return screen_to_world(0, 128);
         }
+        if(_shape == room_shape::forest_brook)
+        {
+            // Far West sunlit trailhead clearing of the 1024x512 scrolling stage
+            return screen_to_world(-290, 20);
+        }
         return screen_to_world(0, 8);
     }
 
@@ -385,6 +407,11 @@ namespace dof
         {
             // North apex of the carved limestone shrine diamond
             return screen_to_world(0, -78);
+        }
+        if(_shape == room_shape::forest_brook)
+        {
+            // Center of the Ruined Carved Limestone Island (between West Fork & East Bend bridges!)
+            return screen_to_world(0, 0);
         }
         // Forest Glade: north-center clearing between the two mossy gateways
         return screen_to_world(0, -76);
@@ -426,6 +453,15 @@ namespace dof
             // Grove Ring (Act I Boss Zone): NW & NE octagonal stone walls
             gx0 = 9;  gy0 = 6; hf0 = false;
             gx1 = 22; gy1 = 6; hf1 = true;
+        }
+        else if(_shape == room_shape::forest_brook)
+        {
+            // Brook Trail (1024x512): Twin exits in the far eastern sanctuary clearing (clear of east bridges!)
+            out_doors[0] = screen_to_world(312, -56);
+            out_doors[1] = screen_to_world(352, 8);
+            out_hflip[0] = false;
+            out_hflip[1] = true;
+            return;
         }
 
         auto cell_to_world = [](int gx, int gy) -> bn::fixed_point
@@ -493,6 +529,10 @@ namespace dof
             { 7, 15 },  { 24, 15 }, { 15, 6 },  { 16, 26 },
             { 9, 9 },   { 22, 9 },  { 9, 23 },  { 22, 23 },
         };
+        static constexpr int forest_brook_spots[][2] = {
+            // Keep both wooden bridges, the brook, and the carved limestone terrace wide open
+            { 7, 17 },  { 11, 21 }, { 19, 22 }, { 12, 11 },
+        };
 
         const int (*candidates)[2] = forest_spots;
         int n_cand = int(sizeof(forest_spots) / sizeof(forest_spots[0]));
@@ -515,6 +555,11 @@ namespace dof
         {
             candidates = forest_shrine_spots;
             n_cand = int(sizeof(forest_shrine_spots) / sizeof(forest_shrine_spots[0]));
+        }
+        else if(_shape == room_shape::forest_brook)
+        {
+            candidates = forest_brook_spots;
+            n_cand = int(sizeof(forest_brook_spots) / sizeof(forest_brook_spots[0]));
         }
 
         // Helper: ensure (gx, gy) (in 32x32 16px anchor coords -> 64x64 8px mask) sits on solid ground
@@ -748,6 +793,7 @@ namespace dof
         case room_shape::forest_river:      return "Riverbank Crossing";
         case room_shape::forest_ravine:     return "Mossy Ravine";
         case room_shape::forest_shrine:     return "Overgrown Shrine";
+        case room_shape::forest_brook:      return "Brook Trail";
         case room_shape::forest_boss:       return "Grove Ring";
         case room_shape::sandstone_bridges: return "Twin Bridges";
         case room_shape::sanctum_ring:      return "Sanctum Ring";
@@ -763,6 +809,7 @@ namespace dof
         case room_shape::forest_river:      return "River";
         case room_shape::forest_ravine:     return "Ravine";
         case room_shape::forest_shrine:     return "Shrine";
+        case room_shape::forest_brook:      return "Brook";
         case room_shape::forest_boss:       return "Boss";
         case room_shape::sandstone_bridges: return "Bridges";
         case room_shape::sanctum_ring:      return "Sanctum";
@@ -794,6 +841,7 @@ namespace dof
     {
         _solids.clear();
         _overlay.clear();
+        _fg_rails.clear();
         _camera.reset();
         _ambient.stop();
         _weather_bg.reset();
@@ -809,11 +857,24 @@ namespace dof
         _overlay.clear();
         _camera = camera;
 
-        // Free previous BGs before allocating the new ones to avoid VRAM spikes
+        resume_visuals(camera);
+        check_spots();
+    }
+
+    void procedural_room::suspend_visuals()
+    {
+        _overlay.clear();
+        _fg_rails.clear();
         _ambient.stop();
         _weather_bg.reset();
         _fg_bg.reset();
         _bg.reset();
+    }
+
+    void procedural_room::resume_visuals(const bn::camera_ptr& camera)
+    {
+        // Free previous BGs before allocating the new ones to avoid VRAM spikes.
+        suspend_visuals();
         switch(_shape)
         {
         case room_shape::sandstone_bridges:
@@ -832,6 +893,32 @@ namespace dof
             break;
         case room_shape::forest_shrine:
             _bg = bn::regular_bg_items::arena_forest_shrine.create_bg(0, 0);
+            break;
+        case room_shape::forest_brook:
+            _bg = bn::regular_bg_items::arena_forest_brook.create_bg(0, 0);
+            {
+                // Z-sorted foreground wooden bridge handrail sprites for ALL 3 bridges
+                // (hflip=false for SW-NE '/' bridges, hflip=true for SE-NW '\' bridges!)
+                struct rail_def { int x; int y; bool hflip; };
+                static constexpr rail_def rail_pos[6] = {
+                    { 203, -19, false }, { 171, -3, false },
+                    { -203, 13, true },  { 299, 29, false },
+                    { -171, 29, true },  { 267, 45, false },
+                };
+                for(const auto& rp : rail_pos)
+                {
+                    bn::optional<bn::sprite_ptr> sp =
+                        bn::sprite_items::bridge_rail.create_sprite_optional(rp.x, rp.y);
+                    if(sp)
+                    {
+                        sp->set_camera(camera);
+                        sp->set_bg_priority(3);
+                        sp->set_horizontal_flip(rp.hflip);
+                        sp->set_z_order(depth_z(screen_to_world(rp.x, rp.y + 12)));
+                        _fg_rails.push_back(bn::move(*sp));
+                    }
+                }
+            }
             break;
         case room_shape::forest_boss:
             _bg = bn::regular_bg_items::arena_forest_boss.create_bg(0, 0);
@@ -857,7 +944,6 @@ namespace dof
             _weather_bg->set_blending_enabled(true);
         }
         _ambient.start(_biome);
-        check_spots();
     }
 
     void procedural_room::check_spots() const

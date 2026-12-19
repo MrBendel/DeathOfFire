@@ -32,7 +32,7 @@ import room_masks  # noqa: E402  (rooms/<room>.collision.png, where painted)
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "include" / "dof_room_shapes.h"
-ART = ["arena", "arena_sandstone", "arena_sanctum", "arena_forest_ravine", "arena_forest_shrine", "arena_forest_river", "arena_forest_boss"]
+ART = ["arena", "arena_sandstone", "arena_sanctum", "arena_forest_ravine", "arena_forest_shrine", "arena_forest_river", "arena_forest_boss", "arena_forest_brook"]
 
 WALL, FLOOR, PIT = 0, 1, 2
 GRID = 256           # tile grid cells a side
@@ -148,7 +148,15 @@ FOREST_BOSS = {
     "solids": [],
 }
 
-ROOMS = [FOREST, SANDSTONE, SANCTUM, FOREST_RAVINE, FOREST_SHRINE, FOREST_RIVER, FOREST_BOSS]
+# Brook Crossing: custom hand-painted 64x32 tilemap level (collision read from rooms/arena_forest_brook.collision.png)
+FOREST_BROOK = {
+    "bounds": [(60, 120), (452, 120), (452, 392), (60, 392)],
+    "floors": None,
+    "cuts": [],
+    "solids": [],
+}
+
+ROOMS = [FOREST, SANDSTONE, SANCTUM, FOREST_RAVINE, FOREST_SHRINE, FOREST_RIVER, FOREST_BOSS, FOREST_BROOK]
 
 
 # ------------------------------------------------------------------ geometry
@@ -174,10 +182,10 @@ def classify(room, x, y):
     return PIT
 
 
-def to_world(px, py):
+def to_world(px, py, w=512, h=512):
     # Art pixel -> world point. Inverse of project(): sx = wx - wy, sy = (wx + wy) / 2 + 8,
     # with the art centred on screen (0, 0).
-    sx, sy = px - 256, py - 256
+    sx, sy = px - w / 2, py - h / 2
     total = (sy - 8) * 2
     return (total + sx) / 2, (total - sx) / 2
 
@@ -241,19 +249,29 @@ def tile_grid(room):
 
 # -------------------------------------------------------------------- output
 
+def room_size(index):
+    name = ART[index]
+    if room_masks.has_mask(name):
+        _grid, w, h = room_masks.load_sized(name)
+        return w, h
+    return 512, 512
+
+
 def room_edges(index):
     """A room's edges in art pixels: from its painted mask when it has one,
     else from the outline polygons above."""
     name = ART[index]
     if room_masks.has_mask(name):
-        return room_masks.trace(room_masks.load(name))
+        grid, w, h = room_masks.load_sized(name)
+        return room_masks.trace(grid, w, h)
     return edges(ROOMS[index])
 
 
 def room_tiles(index):
     name = ART[index]
     if room_masks.has_mask(name):
-        return room_masks.tiles(room_masks.load(name), CELL)
+        grid, w, h = room_masks.load_sized(name)
+        return room_masks.tiles(grid, CELL, w, h)
     return tile_grid(ROOMS[index])
 
 
@@ -263,9 +281,10 @@ def packed(tiles):
 
 
 def world_edges(index):
+    w, h = room_size(index)
     result = []
     for ax, ay, bx, by, kind in room_edges(index):
-        wa, wb = to_world(ax, ay), to_world(bx, by)
+        wa, wb = to_world(ax, ay, w, h), to_world(bx, by, w, h)
         result.append((wa, wb, kind))
     return result
 
@@ -331,8 +350,9 @@ def write_header():
         "        int bucket_x, bucket_y, bucket_cols, bucket_rows;   // world units, buckets",
         "        const uint16_t* bucket_start;   // bucket_cols * bucket_rows + 1 offsets",
         "        const uint16_t* bucket_edges;",
-        "        const uint8_t* tiles;           // grid x grid cells of cell_px art pixels, 2 bits each,",
+        "        const uint8_t* tiles;           // (map_w/cell_px) x (map_h/cell_px) cells, 2 bits each,",
         "                                        // four a byte, low bits first: 0 wall, 1 floor, 2 pit, 3 low",
+        "        int map_w, map_h;               // art dimensions in pixels (512x512 or 1024x512 etc.)",
         "    };",
         "",
         f"    constexpr int grid = {GRID};",
@@ -360,22 +380,24 @@ def write_header():
             starts.append(len(flat))
         lines.append(f"    inline constexpr uint16_t {name}_bucket_start[] = {{ {', '.join(map(str, starts))} }};")
         lines.append(f"    inline constexpr uint16_t {name}_bucket_edges[] = {{ {', '.join(map(str, flat or [0]))} }};")
+        mw, mh = room_size(index)
+        gw, gh = mw // CELL, mh // CELL
         tiles = packed(room_tiles(index))
         lines.append(f"    inline constexpr uint8_t {name}_tiles[] = {{")
-        per_row = GRID // 4
-        for row in range(GRID):
+        per_row = gw // 4
+        for row in range(gh):
             lines.append("        " + ",".join(str(v) for v in tiles[row * per_row:(row + 1) * per_row]) + ",")
         lines.append("    };")
         lines.append("")
-        room["_buckets"] = (x0, y0, cols, rows)
-        print(f"{name}: {len(world)} edges, {cols}x{rows} buckets, "
+        room["_buckets"] = (x0, y0, cols, rows, mw, mh)
+        print(f"{name} ({mw}x{mh}): {len(world)} edges, {cols}x{rows} buckets, "
               f"{max(len(c) for c in cells)} edges in the fullest bucket")
 
     lines.append("    inline constexpr room rooms[] = {")
     for index, name in enumerate(names):
-        x0, y0, cols, rows = ROOMS[index]["_buckets"]
+        x0, y0, cols, rows, mw, mh = ROOMS[index]["_buckets"]
         lines.append(f"        {{ {name}_edges, int(sizeof({name}_edges) / sizeof(edge)), {x0}, {y0}, {cols}, {rows},")
-        lines.append(f"          {name}_bucket_start, {name}_bucket_edges, {name}_tiles }},")
+        lines.append(f"          {name}_bucket_start, {name}_bucket_edges, {name}_tiles, {mw}, {mh} }},")
     lines += ["    };", "}", "", "#endif", ""]
     _write("\n".join(lines))
 
