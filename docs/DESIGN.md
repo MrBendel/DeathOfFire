@@ -72,16 +72,14 @@ mean something.
 
 ### Layer 2: the world burns
 
-**Built so far (first slice):** grass in the five forest rooms burns. The knife
-lights a small burst where it hits an enemy and where it turns back; Ember
-Wake, smashed barrels and burning enemies that die light grass too. Fire
-spreads cell to cell (a patch, not the whole meadow), burns out in 2.5 s and
-stays burnt for the room. Enemies standing in it catch Burn; burning enemies
-light the grass they walk over. The hero isn't hurt. Not built yet: scorched
-ground drawn darker, burning bridges and trees, per-biome rules beyond
-"forest grass burns". Code: `update_fire()` in `src/dof_run.cpp`; what burns
-comes from `scripts/room_fuel.py` (`include/dof_room_fuel.h`, regenerated
-each build; paint `rooms/<room>.fuel.png` to override). Test: `test:fire`.
+**Tried and taken out (Dec 2026).** A first slice made forest grass burn:
+the knife, Ember Wake, barrels and burning enemies lit it, fire spread cell to
+cell, burnt out and gave enemies Burn. In play it read as an atmospheric
+effect, not a mechanic: small flames popped up around the room with no clear
+cause or payoff, so it was removed (commit 33c52a5, reverted). If world fire
+comes back it has to read as something the player did and can use: lit only
+by deliberate moves, a visibly burning and scorched patch, and a clear effect
+on enemies standing in it.
 
 - **Ground can burn.** Grass, brush, dry leaves, wooden bridges, barrels and
   trees catch fire; stone, sand and water don't. Fire spreads from cell to
@@ -97,12 +95,11 @@ each build; paint `rooms/<room>.fuel.png` to override). Test: `test:fire`.
   fight happened.
 - **Your own fire:** at first it doesn't hurt you. A Heat vow (Embers' Spite)
   can change that.
-- **On the GBA:** a fuel grid per room (16 world units a cell, 48 x 48)
-  marks what can burn. At most 160 cells burn at once, drawn with up to 20
-  pooled flame sprites (the Ember Wake flame). Flames take a slot only with
-  32 free, are handed back when fewer than 16 are free, and are dropped
-  whenever a menu or popup opens. Scorch marks and palette tints for burnt
-  ground are still to come.
+- **On the GBA:** a third channel in each room's collision mask marks what
+  can burn. Fire spreads on a coarse grid (16 px cells), is drawn with pooled
+  flame sprites (capped, about 24) and scorch marks, and uses palette tints
+  for the burnt ground. It reuses the Ember Wake burning ground that is
+  already built.
 
 ### Layer 3: relight the world
 
@@ -131,7 +128,7 @@ each build; paint `rooms/<room>.fuel.png` to override). Test: `test:fire`.
 
 ### Build order
 
-1. **Fire spread in one forest room** (layer 2): burnable cells in the mask,
+1. ~~**Fire spread in one forest room** (layer 2)~~ (tried, taken out; see Layer 2): burnable cells in the mask,
    spreading flames, scorch, Burn on enemies. It's the most visible part and
    tests the sprite and CPU budget first.
 2. **Flare and flame pips** (layer 1): a Flare that costs a pip; embers refill
