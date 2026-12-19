@@ -1,5 +1,9 @@
 # Death of Fire: Gear
 
+> **Replaced by cards.** Gear is being replaced entirely by the card system
+> in [CARDS.md](CARDS.md). This page records the gear slice that was built;
+> its stats carry over as stat cards.
+
 Diablo-style equipment: items drop with random stats and rarities, and hunting
 for the right roll is part of the fun. Numbers are placeholders.
 

@@ -4,9 +4,10 @@ This is a living document. It describes what the game is trying to be and what
 is built so far. Sections marked **(built)** are in the game. Everything else
 is a plan that can change after playtesting.
 
-The full list of planned power-ups is in [ARSENAL.md](ARSENAL.md), and
-Diablo-style equipment is in [GEAR.md](GEAR.md). What makes the game its own
-is below in "The hook: the fire is everything".
+The full list of planned power-ups is in [ARSENAL.md](ARSENAL.md). The
+game's hook is **cards**: see "The hook: collect, upgrade, play" below and
+[CARDS.md](CARDS.md). Cards replace the Diablo-style gear in
+[GEAR.md](GEAR.md).
 
 ## The core idea
 
@@ -29,7 +30,29 @@ Five rules follow from that:
 5. **You steer the build.** Exit doors show their reward before you choose, so
    picking a door is picking what your build goes for next.
 
-## The hook: the fire is everything (planned)
+## The hook: collect, upgrade, play (planned)
+
+**On a run you collect cards, not equipment.** Cards run from Common to
+Ultra-rare. You equip them in slots, and at camp you combine the copies you
+found to level them up; at level 5 a card transforms into a stronger one.
+Basic cards are stats (run speed, dash speed, dash distance, attack, crit);
+rarer cards are power-ups (start with a boon, a new knife effect, the Flare).
+The full design is in [CARDS.md](CARDS.md).
+
+- **Cards replace gear entirely.**
+- **You never lose cards,** even when you die.
+- **Every card takes one slot,** whatever its rarity.
+- **Boons stay as the in-run layer:** door upgrades still change each run;
+  cards are what you build across runs.
+
+Why it works: every run, even a bad one, brings cards home to feed into ones
+you own, and a named goal ("two more Long Dash cards for Blink") pulls you
+into the next run more than a better stat roll does.
+
+## Earlier hook idea: the fire is everything (parked)
+
+*Parked in favour of cards. Its world-fire layer was tried and taken out
+(see Layer 2). The Flare survives as an Ultra-rare card.*
 
 Diablo is about going out for loot and coming home rich. Death Must Die is
 about hunting gear. Hades is about combining gifts from the gods. **Death of
@@ -226,7 +249,7 @@ safety picks.
   - **Heal** (offered when you are hurt);
   - **Embers** (experience, banked for the campsite);
   - a **Merchant** (spend gold).
-  - a **Cache** (a chest of gear: see [GEAR.md](GEAR.md)).
+  - a **Cache** (a chest of gear today; of cards with [CARDS.md](CARDS.md)).
 - Upgrade choices of 3 always include at least one upgrade from the door's
   Flame. Paired upgrades appear in a Flame door's choices once you qualify.
 
@@ -238,7 +261,7 @@ Each source of reward has one job:
 |---|---|---|
 | **Clearing a room** | the reward on the door you pick | **upgrades for this run** (Hades style) |
 | **Killing enemies** | **Gold** and **Embers** (experience) | Gold: spent **during** the run. Embers: banked for the **campsite** |
-| **Gear** | items from enemies, elites, chests and the Warden | **stats for this run**, plus one heirloom kept ([GEAR.md](GEAR.md)) |
+| **Cards** | from elites, chests, the Warden and rarely enemies | **kept forever**, equipped in slots, levelled up at camp ([CARDS.md](CARDS.md)) |
 | **The campsite** | permanent upgrades, paid for with Embers | **getting stronger between runs** |
 
 ### Gold: spent during the run
@@ -323,7 +346,9 @@ interesting instead of just harder.
 
 ## The campsite (meta progression): planned
 
-The walkable campsite replaces the Hearth menu. It is where Embers become
+The walkable campsite replaces the Hearth menu. With cards it is also where
+you choose your hand, buy card slots and combine copies to level cards up
+([CARDS.md](CARDS.md)); the stat ranks below become stat cards. It is where Embers become
 permanent upgrades, unlocks and Keepsakes: see "Rewards and progression" above.
 Today it buys three flat upgrades (health, damage, dash). Those become the
 first ranks of Vitality, Strength and Dash.
