@@ -149,23 +149,24 @@ Numbers are per tier: Common / Uncommon / Rare / Epic.
 | **Phoenix** | Ultra-rare only: once a run, burning out brings you back with half health |
 | **Firestorm Seed** | Ultra-rare only: start each run with Firestorm |
 
-## Scaling to your strength
+## The climb: harder until you burn out
 
-The game scales to what you bring, so a strong collection never turns runs
-into a walkover:
+The game doesn't adapt to you. **Every room is harder than the last,** and
+the climb keeps going until you burn out. How far you get is your progress,
+and your cards are how you push further:
 
-- **Your hand has a power score.** Each equipped card adds by tier: Common 1,
-  Uncommon 2, Rare 4, Epic 8, Ultra-rare 14. The run shows it on the start
-  screen.
-- **Enemies scale with that score:** more health, harder hits, earlier
-  elites, more of them a wave. They grow at about two-thirds of your pace, so
-  a better hand always feels better but never trivial.
-- **Card drops scale too:** a stronger hand finds rarer tiers, so the
-  collection keeps moving.
-- **Heat stays on top** as the challenge you choose; scaling is the floor
-  that keeps every run honest.
-- Open: whether to also adapt to *skill* (ease off after repeated deaths in
-  the same room, push harder when you clear rooms without a hit).
+- **Difficulty rises with depth:** enemy health and damage, more enemies a
+  wave, elites earlier and more often, tougher enemy kinds, bosses at the end
+  of each area. It never levels off.
+- **Sooner or later you burn out.** That's the expected end of a run, not a
+  failure: you go home with every card you found.
+- **Cards move the wall.** A stronger hand gets you further before you burn
+  out, and deeper rooms drop rarer tiers, so pushing further pays for the
+  next push. Getting stuck at the same depth is the signal to combine and
+  upgrade before going again.
+- **Your best depth is shown at camp**, so you can see the collection paying
+  off run after run.
+- **Heat stays** as an extra challenge you choose on top of the climb.
 
 ## On the GBA
 
@@ -195,7 +196,7 @@ into a walkover:
    chests and the boss, the pickup flash. Stat cards replace the gear stats.
 2. **The hand:** equip cards at camp, effects apply in the run.
 3. **Combining:** the camp screen to turn 3 copies into the next tier.
-4. **Top-tier twists, fusing, and scaling** to your hand's power score.
+4. **Top-tier twists, fusing,** and the climbing difficulty curve.
 
 ## Open questions
 

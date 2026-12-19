@@ -43,9 +43,9 @@ The full design is in [CARDS.md](CARDS.md).
 - **Cards replace gear entirely.**
 - **You never lose cards,** even when you die.
 - **Every card takes one slot,** whatever its rarity.
-- **The game scales to your strength:** enemies grow with the power of the
-  hand you bring, at about two-thirds of your pace, so better cards always
-  feel better but runs never become a walkover.
+- **The climb gets harder until you burn out:** every room is harder than
+  the last, with no adapting to you. How far you get is your progress, and a
+  stronger hand of cards is how you push further next time.
 - **Boons stay as the in-run layer:** door upgrades still change each run;
   cards are what you build across runs.
 
