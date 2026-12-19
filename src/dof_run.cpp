@@ -263,6 +263,10 @@ namespace
         bn::fixed_point pos;
         bool brazier = false;
         int8_t giant_part_offset = -1;
+        uint8_t hp = 0;            // 0 = indestructible; >0 = destructible cracked pillar (3 HP) or barricade (2 HP)
+        uint8_t hit_flash = 0;     // impact shake frames
+        bool is_rune_switch = false; // triggers Sunken Causeway rising bridge when struck!
+        bool destroyed = false;
     };
 
     struct destructible_prop
@@ -1046,16 +1050,16 @@ namespace
             if(_current_room_num == 1)
             {
                 // Stay in Act I (Whispering Woods): offer two distinct OTHER forest room layouts!
-                static constexpr room_shape forest_pool[5] = {
+                static constexpr room_shape forest_pool[6] = {
                     room_shape::forest_clearing, room_shape::forest_river,
                     room_shape::forest_ravine, room_shape::forest_shrine,
-                    room_shape::forest_brook
+                    room_shape::forest_brook, room_shape::forest_causeway
                 };
-                int start = _rng.get_int(5);
+                int start = _rng.get_int(6);
                 int out_i = 0;
-                for(int step = 0; step < 5 && out_i < 2; ++step)
+                for(int step = 0; step < 6 && out_i < 2; ++step)
                 {
-                    room_shape cand = forest_pool[(start + step) % 5];
+                    room_shape cand = forest_pool[(start + step) % 6];
                     if(cand != _room.current_shape())
                     {
                         next_shapes[out_i++] = cand;
@@ -1141,7 +1145,9 @@ namespace
             _props.clear();
             _room.clear_solids();
             _giant_tree_parts.clear();
+            const bool is_causeway = (_room.current_shape() == room_shape::forest_causeway);
             const bn::sprite_item& obs_item =
+                is_causeway          ? bn::sprite_items::prop_pillar :
                 (biome_idx % 3) == 1 ? bn::sprite_items::prop_pillar :
                 (biome_idx % 3) == 2 ? bn::sprite_items::prop_monolith :
                                        bn::sprite_items::prop_tree;
@@ -1155,8 +1161,8 @@ namespace
                 const bn::fixed_point& p = spots[i];
                 // Forest rooms feature 2 towering native-1:1 Giant Ancient Landmark Trees
                 // (4x 64x64 quadrants sharing prop_tree's OBJ palette -> zero extra palettes!)
-                bool is_giant_tree = ((biome_idx % 3) == 0) && (i < 2);
-                bool is_brazier = (i >= 6) && ((biome_idx % 3) != 0);
+                bool is_giant_tree = (! is_causeway) && ((biome_idx % 3) == 0) && (i < 2);
+                bool is_brazier = (! is_causeway) && (i >= 6) && ((biome_idx % 3) != 0);
 
                 if(is_giant_tree)
                 {
@@ -1199,8 +1205,40 @@ namespace
                 spr.set_z_order(depth_z(p));
                 sh.set_z_order(1000);
                 sh.set_blending_enabled(true);
-                _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, is_brazier, -1 });
+                uint8_t pillar_hp = is_causeway ? 3 : 0;
+                _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, is_brazier, -1, pillar_hp, 0, false, false });
                 _room.add_solid(p, prop_radius, false);
+            }
+
+            if(is_causeway)
+            {
+                bn::fixed_point bpos = _room.barricade_spot();
+                if(! _props.full())
+                {
+                    bn::sprite_ptr bspr = bn::sprite_items::destructibles.create_sprite(project(bpos, 13), 0);
+                    bn::sprite_ptr bsh = bn::sprite_items::shadow.create_sprite(project(bpos, 2));
+                    bspr.set_camera(_camera);
+                    bsh.set_camera(_camera);
+                    bspr.set_z_order(depth_z(bpos));
+                    bsh.set_z_order(1000);
+                    bsh.set_blending_enabled(true);
+                    bspr.set_scale(bn::fixed(1.25));
+                    _props.push_back(arena_prop{ bn::move(bspr), bn::move(bsh), bpos, false, -1, 2, 0, false, false });
+                    _room.add_solid(bpos, 14, false);
+                }
+                bn::fixed_point rpos = _room.rune_switch_spot();
+                if(! _props.full())
+                {
+                    bn::sprite_ptr rspr = bn::sprite_items::props.create_sprite(project(rpos, prop_lift), 0);
+                    bn::sprite_ptr rsh = bn::sprite_items::shadow.create_sprite(project(rpos, 0));
+                    rspr.set_camera(_camera);
+                    rsh.set_camera(_camera);
+                    rspr.set_z_order(depth_z(rpos));
+                    rsh.set_z_order(1000);
+                    rsh.set_blending_enabled(true);
+                    _props.push_back(arena_prop{ bn::move(rspr), bn::move(rsh), rpos, true, -1, 0, 0, true, false });
+                    _room.add_solid(rpos, 10, false);
+                }
             }
 
             // Spawn smashable biome destructibles (barrels / sandstone urns / explosive ember urns)
@@ -1315,9 +1353,79 @@ namespace
             }
         }
 
+        void hit_arena_prop(arena_prop& pr)
+        {
+            if(pr.destroyed)
+            {
+                return;
+            }
+            if(pr.is_rune_switch)
+            {
+                pr.is_rune_switch = false;
+                pr.hit_flash = 10;
+                _room.activate_dynamic_bridge();
+                _fx.spawn(fx_kind::burst, pr.pos, false, 4);
+                _fx.spawn(fx_kind::burst, _room.screen_to_world(-48, 24), false, 4);
+                bn::sound_items::sfx_boom.play(0.8, 0.85, 0);
+                _shake = bn::max(_shake, 8);
+                return;
+            }
+            if(pr.hp == 0)
+            {
+                return;
+            }
+            --pr.hp;
+            pr.hit_flash = 8;
+            bn::sound_items::sfx_hit.play(0.7, 0.9, 0);
+            _fx.spawn(fx_kind::sparks, pr.pos, false, 4);
+            _shake = bn::max(_shake, 3);
+            if(pr.hp == 0)
+            {
+                pr.destroyed = true;
+                pr.sprite.set_visible(false);
+                pr.shadow.set_visible(false);
+                _room.remove_solid(pr.pos);
+                _fx.spawn(fx_kind::burst, pr.pos, false, 4);
+                bn::sound_items::sfx_boom.play(0.8, 1.0, 0);
+                _shake = bn::max(_shake, 7);
+                for(enemy& e : _enemies)
+                {
+                    if(e.spawn > 0 || e.hp <= 0)
+                    {
+                        continue;
+                    }
+                    if(dist2(pr.pos, e.pos) < 46 * 46)
+                    {
+                        e.hp -= (_damage + 2);
+                        e.flash = 8;
+                        if(e.kind != enemy_kind::warden)
+                        {
+                            bn::fixed a = angle_between(pr.pos, e.pos);
+                            e.knock = from_angle(a, 4);
+                        }
+                    }
+                }
+            }
+        }
+
         void update_props()
         {
             int flame_frame = (_walk_tick / 10) % 2;
+            for(arena_prop& pr : _props)
+            {
+                if(pr.destroyed)
+                {
+                    continue;
+                }
+                if(pr.hit_flash > 0)
+                {
+                    --pr.hit_flash;
+                    int jx = (pr.hit_flash > 0) ? ((pr.hit_flash & 1) ? 2 : -2) : 0;
+                    int lift = pr.brazier ? prop_lift : (pr.hp > 0 && pr.pos == _room.barricade_spot() ? 13 : 28);
+                    bn::fixed_point sp = project(pr.pos, lift);
+                    pr.sprite.set_position(sp.x() + jx, sp.y());
+                }
+            }
             bn::fixed_point hero_scr = project(_pos, 12);
             bool hero_occluded = false;
 
@@ -1653,20 +1761,21 @@ namespace
                 }
                 else if(bn::keypad::select_pressed())
                 {
-                    // Cycle through all 8 themed arenas in World order:
-                    // Act I Woods (Glade -> River -> Ravine -> Shrine -> Brook -> Grove Ring Boss) -> Act II Bridges -> Act III Sanctum
-                    static constexpr room_shape order[8] = {
+                    // Cycle through all 9 themed arenas in World order:
+                    // Act I Woods (Glade -> River -> Ravine -> Shrine -> Brook -> Causeway -> Grove Ring Boss) -> Act II Bridges -> Act III Sanctum
+                    static constexpr room_shape order[9] = {
                         room_shape::forest_clearing,
                         room_shape::forest_river,
                         room_shape::forest_ravine,
                         room_shape::forest_shrine,
                         room_shape::forest_brook,
+                        room_shape::forest_causeway,
                         room_shape::forest_boss,
                         room_shape::sandstone_bridges,
                         room_shape::sanctum_ring,
                     };
                     int cur = 0;
-                    for(int i = 0; i < 8; ++i)
+                    for(int i = 0; i < 9; ++i)
                     {
                         if(order[i] == _room.current_shape())
                         {
@@ -1674,7 +1783,7 @@ namespace
                             break;
                         }
                     }
-                    room_shape next_s = order[(cur + 1) % 8];
+                    room_shape next_s = order[(cur + 1) % 9];
                     load_room_layout(next_s, unsigned(_rng.get_int(0, 65535)));
                     _pos = _room.hero_spawn();
                     _last_safe_pos = _pos;
@@ -3022,6 +3131,15 @@ namespace
                             _throw_returning = true;
                         }
                     }
+                    for(arena_prop& pr : _props)
+                    {
+                        if(! pr.destroyed && (pr.hp > 0 || pr.is_rune_switch) && dist2(_throw_pos, pr.pos) < 18 * 18)
+                        {
+                            hit_arena_prop(pr);
+                            if(! _throw_returning) ++throw_probe.obstacle_returns;
+                            _throw_returning = true;
+                        }
+                    }
                     ++_throw_age;
                     bn::fixed_point travelled = _throw_pos - _throw_origin;
                     int distance = bn::max(bn::abs(travelled.x()).round_integer(), bn::abs(travelled.y()).round_integer());
@@ -3201,6 +3319,13 @@ namespace
                 if(in_sweep(d.pos, 14))
                 {
                     shatter_destructible(d);
+                }
+            }
+            for(arena_prop& pr : _props)
+            {
+                if(! pr.destroyed && (pr.hp > 0 || pr.is_rune_switch) && in_sweep(pr.pos, 22))
+                {
+                    hit_arena_prop(pr);
                 }
             }
 

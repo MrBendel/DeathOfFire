@@ -5,6 +5,7 @@
 
 #include "bn_math.h"
 #include "bn_sprite_items_bridge_rail.h"
+#include "bn_sprite_items_causeway_slab.h"
 #include "bn_sprite_items_collision_dot.h"
 #include "bn_sprites.h"
 
@@ -14,6 +15,7 @@
 #include "bn_regular_bg_items_arena_forest_boss.h"
 #include "bn_regular_bg_items_arena_forest_boss_fg.h"
 #include "bn_regular_bg_items_arena_forest_brook.h"
+#include "bn_regular_bg_items_arena_forest_causeway.h"
 #include "bn_regular_bg_items_arena_forest_ravine.h"
 #include "bn_regular_bg_items_arena_forest_river.h"
 #include "bn_regular_bg_items_arena_forest_shrine.h"
@@ -92,8 +94,22 @@ namespace dof
         return shape_tile(shapes, px / cell, py / cell);
     }
 
+    bool procedural_room::in_active_bridge(const bn::fixed_point& world, int pad) const
+    {
+        if(! _has_dyn_bridge || ! _dyn_bridge_active)
+        {
+            return false;
+        }
+        return world.x() >= _dyn_min_x - pad && world.x() <= _dyn_max_x + pad &&
+               world.y() >= _dyn_min_y - pad && world.y() <= _dyn_max_y + pad;
+    }
+
     room_tile procedural_room::tile_at_world(bn::fixed_point world) const
     {
+        if(in_active_bridge(world))
+        {
+            return room_tile::floor;
+        }
         bn::fixed_point s = project(world, 0);
         return tile_at_screen(s.x(), s.y());
     }
@@ -184,8 +200,13 @@ namespace dof
         for(int i = 0; i < steps; ++i)
         {
             // Solids first, walls last: a tree beside a wall can't push you into it.
-            p = push_out_of_solids(p + step, radius, through_ledges);
-            p = push_out(shapes, p, radius, through_ledges);
+            bn::fixed_point next = push_out_of_solids(p + step, radius, through_ledges);
+            bool on_dyn = in_active_bridge(next, 6);
+            p = push_out(shapes, next, radius, through_ledges || on_dyn);
+            if(on_dyn && ! through_ledges && tile_at_screen(project(p, 0).x(), project(p, 0).y()) == room_tile::pit)
+            {
+                p.set_y(bn::clamp(p.y(), _dyn_min_y + 4, _dyn_max_y - 4));
+            }
         }
 
         room_tile under = tile_at_world(p);
@@ -368,6 +389,11 @@ namespace dof
             // Far West sunlit trailhead clearing of the 1024x512 scrolling stage
             return screen_to_world(-290, 20);
         }
+        if(_shape == room_shape::forest_causeway)
+        {
+            // West Ruined Courtyard Island of the 1024x512 Sunken Causeway stage
+            return screen_to_world(-256, 8);
+        }
         return screen_to_world(0, 8);
     }
 
@@ -412,6 +438,11 @@ namespace dof
         {
             // Center of the Ruined Carved Limestone Island (between West Fork & East Bend bridges!)
             return screen_to_world(0, 0);
+        }
+        if(_shape == room_shape::forest_causeway)
+        {
+            // East Sanctuary Limestone Terrace (unlocked by raising the Sunken Causeway or smashing the north barricade!)
+            return screen_to_world(160, 40);
         }
         // Forest Glade: north-center clearing between the two mossy gateways
         return screen_to_world(0, -76);
@@ -463,6 +494,15 @@ namespace dof
             out_hflip[1] = true;
             return;
         }
+        else if(_shape == room_shape::forest_causeway)
+        {
+            // Sunken Causeway (1024x512): Twin exits on the far East Sanctuary Island
+            out_doors[0] = screen_to_world(288, -32);
+            out_doors[1] = screen_to_world(312, 48);
+            out_hflip[0] = false;
+            out_hflip[1] = true;
+            return;
+        }
 
         auto cell_to_world = [](int gx, int gy) -> bn::fixed_point
         {
@@ -477,12 +517,49 @@ namespace dof
         out_hflip[1] = hf1;
     }
 
+    bn::fixed_point procedural_room::rune_switch_spot() const
+    {
+        return screen_to_world(-116, 4);
+    }
+
+    bn::fixed_point procedural_room::barricade_spot() const
+    {
+        return screen_to_world(16, -42);
+    }
+
+    void procedural_room::activate_dynamic_bridge()
+    {
+        if(! _has_dyn_bridge || _dyn_bridge_active)
+        {
+            return;
+        }
+        _dyn_bridge_active = true;
+        _dyn_bridge_anim = 24;
+        for(bn::sprite_ptr& sp : _dyn_bridge_sprites)
+        {
+            sp.set_visible(true);
+        }
+    }
+
     int procedural_room::fill_prop_spots(bn::fixed_point* out_world, int max_count, unsigned seed) const
     {
         if(_shape == room_shape::forest_boss)
         {
             // Wide open rectangular boss arena: zero internal obstacles for clean charge lanes!
             return 0;
+        }
+        if(_shape == room_shape::forest_causeway)
+        {
+            static constexpr int pillar_scr[5][2] = {
+                { -212, -16 }, { -164, 32 }, { -128, -32 },
+                { 120, 12 },   { 216, 20 },
+            };
+            int n = bn::min(max_count, 5);
+            for(int i = 0; i < n; ++i)
+            {
+                out_world[i] = screen_to_world(pillar_scr[i][0], pillar_scr[i][1]);
+            }
+            return n;
         }
         int count = 0;
         bn::fixed_point spawn = hero_spawn();
@@ -794,6 +871,7 @@ namespace dof
         case room_shape::forest_ravine:     return "Mossy Ravine";
         case room_shape::forest_shrine:     return "Overgrown Shrine";
         case room_shape::forest_brook:      return "Brook Trail";
+        case room_shape::forest_causeway:   return "Sunken Causeway";
         case room_shape::forest_boss:       return "Grove Ring";
         case room_shape::sandstone_bridges: return "Twin Bridges";
         case room_shape::sanctum_ring:      return "Sanctum Ring";
@@ -810,6 +888,7 @@ namespace dof
         case room_shape::forest_ravine:     return "Ravine";
         case room_shape::forest_shrine:     return "Shrine";
         case room_shape::forest_brook:      return "Brook";
+        case room_shape::forest_causeway:   return "Causeway";
         case room_shape::forest_boss:       return "Boss";
         case room_shape::sandstone_bridges: return "Bridges";
         case room_shape::sanctum_ring:      return "Sanctum";
@@ -842,6 +921,10 @@ namespace dof
         _solids.clear();
         _overlay.clear();
         _fg_rails.clear();
+        _dyn_bridge_sprites.clear();
+        _has_dyn_bridge = false;
+        _dyn_bridge_active = false;
+        _dyn_bridge_anim = 0;
         _camera.reset();
         _ambient.stop();
         _weather_bg.reset();
@@ -856,6 +939,16 @@ namespace dof
         _solids.clear();
         _overlay.clear();
         _camera = camera;
+        _has_dyn_bridge = (shape == room_shape::forest_causeway);
+        _dyn_bridge_active = false;
+        _dyn_bridge_anim = 0;
+        if(_has_dyn_bridge)
+        {
+            _dyn_min_x = -46;
+            _dyn_max_x = 30;
+            _dyn_min_y = 24;
+            _dyn_max_y = 56;
+        }
 
         resume_visuals(camera);
         check_spots();
@@ -865,6 +958,7 @@ namespace dof
     {
         _overlay.clear();
         _fg_rails.clear();
+        _dyn_bridge_sprites.clear();
         _ambient.stop();
         _weather_bg.reset();
         _fg_bg.reset();
@@ -916,6 +1010,39 @@ namespace dof
                         sp->set_horizontal_flip(rp.hflip);
                         sp->set_z_order(depth_z(screen_to_world(rp.x, rp.y + 12)));
                         _fg_rails.push_back(bn::move(*sp));
+                    }
+                }
+            }
+            break;
+        case room_shape::forest_causeway:
+            _bg = bn::regular_bg_items::arena_forest_causeway.create_bg(0, 0);
+            {
+                static constexpr int rail_pos[2][2] = { { 21, -35 }, { 53, -19 } };
+                for(const auto& rp : rail_pos)
+                {
+                    bn::optional<bn::sprite_ptr> sp =
+                        bn::sprite_items::bridge_rail.create_sprite_optional(rp[0], rp[1]);
+                    if(sp)
+                    {
+                        sp->set_camera(camera);
+                        sp->set_bg_priority(3);
+                        sp->set_horizontal_flip(true);
+                        sp->set_z_order(depth_z(screen_to_world(rp[0], rp[1] + 12)));
+                        _fg_rails.push_back(bn::move(*sp));
+                    }
+                }
+                static constexpr int slab_pos[2][2] = { { -64, 16 }, { -32, 32 } };
+                for(const auto& sl : slab_pos)
+                {
+                    bn::optional<bn::sprite_ptr> sp =
+                        bn::sprite_items::causeway_slab.create_sprite_optional(sl[0], sl[1] + (_dyn_bridge_active ? 0 : 12));
+                    if(sp)
+                    {
+                        sp->set_camera(camera);
+                        sp->set_bg_priority(3);
+                        sp->set_z_order(32000);
+                        sp->set_visible(_dyn_bridge_active);
+                        _dyn_bridge_sprites.push_back(bn::move(*sp));
                     }
                 }
             }
@@ -997,6 +1124,14 @@ namespace dof
     void procedural_room::update_weather(const bn::fixed_point& cam_pos, int tick)
     {
         update_overlay(cam_pos);
+        if(_dyn_bridge_anim > 0 && _dyn_bridge_sprites.size() == 2)
+        {
+            --_dyn_bridge_anim;
+            int dy = _dyn_bridge_anim / 2;
+            int jitter = (_dyn_bridge_anim > 0) ? ((_dyn_bridge_anim & 2) ? 1 : -1) : 0;
+            _dyn_bridge_sprites[0].set_position(-64 + jitter, 16 + dy);
+            _dyn_bridge_sprites[1].set_position(-32 - jitter, 32 + dy);
+        }
         if(_fg_bg)
         {
             // Keep 512x256 southern-wall foreground BG from wrapping into the north half

@@ -31,7 +31,8 @@ namespace dof
         forest_river = 5,
         forest_boss = 6,
         forest_brook = 7,
-        count = 8,
+        forest_causeway = 8,
+        count = 9,
     };
 
     // Self-check of a room's spots against its collision mask, read by
@@ -90,6 +91,13 @@ namespace dof
         // Pushes a point out of the solids only (bouncing loot).
         [[nodiscard]] bn::fixed_point push_out_of_solids(bn::fixed_point p, int radius, bool dashing) const;
 
+        // Dynamic rising bridge / causeway support (flips PIT -> FLOOR at runtime when triggered!)
+        void activate_dynamic_bridge();
+        [[nodiscard]] bool has_dynamic_bridge() const { return _has_dyn_bridge; }
+        [[nodiscard]] bool dynamic_bridge_active() const { return _dyn_bridge_active; }
+        [[nodiscard]] bn::fixed_point rune_switch_spot() const;
+        [[nodiscard]] bn::fixed_point barricade_spot() const;
+
         // Debug: dots along the collision edges near the camera, cyan for
         // walls and low solids, orange for pit ledges (B+SELECT in a run).
         void set_collision_overlay(bool on) { _overlay_on = on; }
@@ -134,7 +142,13 @@ namespace dof
         bn::optional<bn::camera_ptr> _camera;
         bn::vector<bn::sprite_ptr, 64> _overlay;
         bn::vector<bn::sprite_ptr, 8> _fg_rails;
+        bn::vector<bn::sprite_ptr, 4> _dyn_bridge_sprites;
         bool _overlay_on = false;
+        bool _has_dyn_bridge = false;
+        bool _dyn_bridge_active = false;
+        int _dyn_bridge_anim = 0; // 0..24 frames rising out of water
+        bn::fixed _dyn_min_x = 0, _dyn_max_x = 0, _dyn_min_y = 0, _dyn_max_y = 0;
+        bool in_active_bridge(const bn::fixed_point& world, int pad = 0) const;
         bn::optional<bn::regular_bg_ptr> _bg;
         bn::optional<bn::regular_bg_ptr> _fg_bg;
         bn::optional<bn::regular_bg_ptr> _weather_bg;
