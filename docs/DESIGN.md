@@ -256,8 +256,10 @@ safety picks.
 
 ## A run
 
-- **8 rooms**, the last one the Warden (built). The plan is 10 to 12 rooms
-  over two areas once there is a second boss.
+- **8 rooms**, the last one the Warden (built). The plan is an **endless
+  climb**: areas (forest, sandstone, sanctum) each ending in a boss, looping
+  harder each lap until you burn out, with rescues and achievements as the
+  goals instead of an ending (see [CARDS.md](CARDS.md), "The climb").
 - After clearing a room, two doors open. Each shows its reward (built):
   - a **Cinder**, **Spark** or **Hearth** upgrade (choose 1 of 3);
   - **Stoke** (level up an upgrade, offered once you hold one);

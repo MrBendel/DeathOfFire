@@ -168,6 +168,25 @@ and your cards are how you push further:
   off run after run.
 - **Heat stays** as an extra challenge you choose on top of the climb.
 
+### Endless, with goals along the way
+
+**The climb has no end.** There is no final boss or credits; the goals come
+from what you find on the way:
+
+- **Areas in a loop.** The climb goes forest, sandstone, sanctum, each a
+  handful of rooms ending in a boss, then round again, harder each lap. Later
+  laps reuse the art with new palettes (night, ash, storm), which costs almost
+  nothing on the GBA, and new enemy mixes and stronger boss forms.
+- **Rescues.** Characters are trapped along the climb, deeper and deeper.
+  Reach one and free them, and they come home to camp for good. Each rescue
+  unlocks something: a camp service (the one who combines cards, a card
+  dealer), new kinds of card in the drop pool, or a new playable hero.
+- **Achievements.** Feats like "reach lap 2", "clear a room without a hit",
+  "fuse your first Ultra-rare", "beat the Warden with only Common cards".
+  Each one unlocks something too: a card slot, a card kind, a hero's
+  alternate look.
+- **Best depth** is the long-term score, shown at camp.
+
 ## On the GBA
 
 - **Save data is small:** for each kind, a count at each of the 5 tiers.
