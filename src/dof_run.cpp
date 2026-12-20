@@ -112,6 +112,15 @@ namespace dof
 {
 // Pit falls this run, read by the test harness.
 int fall_probe = 0;
+// Ledge help this run: dashes that came up short of the far edge.
+struct ledge_probe_t
+{
+    int nudges = 0;     // carried onto a near edge instead of falling
+    int hangs = 0;      // hung over the gap, waiting for a second dash
+    int saves = 0;      // hangs rescued by that second dash
+    int state = 0;      // this frame: 0 none, 1 nudging, 2 hanging
+};
+ledge_probe_t ledge_probe;
 pressure_probe_t pressure_probe;
 kill_streak_t kill_streak;
 combo_probe_t combo_probe;
@@ -463,6 +472,7 @@ namespace
             boss_probe = boss_probe_t();
             flame_probe = flame_probe_t();
             fall_probe = 0;
+            ledge_probe = ledge_probe_t();
             gear_probe = gear_probe_t();
             card_probe.found_run = 0;
             card_probe.dropped_run = 0;
@@ -632,6 +642,7 @@ namespace
         int _kills = 0;
         int _walk_tick = 0;
         int _swing_tick = -1;
+        int _ledge_hang = 0;        // frames hung over a gap after a short dash; -1 while being carried
         int _spin_tick = -1;
         int _combo_stage = 0;       // swings so far in the chain (1-3); 4 while the spin plays
         int _combo_window = 0;
@@ -3323,12 +3334,50 @@ namespace
                 next_pos = _room.move(prev_pos, prev_pos + bn::fixed_point(aim.wx * step, aim.wy * step), hero_radius, false);
             }
 
-            // If a dash ended mid-pit, the hero falls (see update_fall).
+            // A dash that ends over a pit, water or lava gets help before the
+            // hero falls (see update_fall). Ground close ahead (or just
+            // behind): they're carried onto it. Otherwise they hang for a
+            // moment, and a dash in that moment still carries them across.
+            ledge_probe.state = 0;
+            if(_motor.dash_started() && _ledge_hang > 0)
+            {
+                ++ledge_probe.saves;
+                _ledge_hang = 0;
+            }
             if(!allow_pit && !_room.can_stand(next_pos, false))
             {
-                start_fall();
+                int reach = ledge_landing(prev_pos);
+                if(reach != 0)
+                {
+                    const dpad_dir& d = dpad(_motor.dash_x(), _motor.dash_y());
+                    int step = bn::clamp(reach, -ledge_glide, ledge_glide);
+                    next_pos = prev_pos + bn::fixed_point(d.wx * step, d.wy * step);
+                    if(_ledge_hang == 0) ++ledge_probe.nudges;
+                    _ledge_hang = -1;
+                    ledge_probe.state = 1;
+                }
+                else if(_ledge_hang >= 0 && _ledge_hang < ledge_hang_frames && _motor.charges() > 0)
+                {
+                    if(_ledge_hang == 0)
+                    {
+                        ++ledge_probe.hangs;
+                        _fx.spawn(fx_kind::step_dust, prev_pos, false, 2);
+                    }
+                    ++_ledge_hang;
+                    next_pos = prev_pos;
+                    ledge_probe.state = 2;
+                }
+                else
+                {
+                    _ledge_hang = 0;
+                    start_fall();
+                }
             }
-            else if(!allow_pit && _room.can_stand(next_pos, false) &&
+            else if(! allow_pit)
+            {
+                _ledge_hang = 0;
+            }
+            if(!allow_pit && ledge_probe.state == 0 && _fall_tick < 0 && !allow_pit && _room.can_stand(next_pos, false) &&
                     _room.can_stand(next_pos + bn::fixed_point(6,0), false) &&
                     _room.can_stand(next_pos - bn::fixed_point(6,0), false) &&
                     _room.can_stand(next_pos + bn::fixed_point(0,6), false) &&
@@ -3502,6 +3551,33 @@ namespace
 
         // Falling into a pit: the hero sinks where they landed, then comes back
         // on the last safe ground with 1 health less. Nothing can hit them meanwhile.
+        static constexpr int ledge_reach = 16;      // world units of help ahead (half a dash)
+        static constexpr int ledge_back = 8;        // and behind, for a dash that only clipped the edge
+        static constexpr int ledge_glide = 4;       // units per frame while being carried
+        static constexpr int ledge_hang_frames = 10;
+
+        // How far along the last dash's line, from p, solid ground starts:
+        // positive ahead, negative behind, 0 if there's none within reach.
+        int ledge_landing(const bn::fixed_point& p) const
+        {
+            const dpad_dir& d = dpad(_motor.dash_x(), _motor.dash_y());
+            bn::fixed_point dir(d.wx, d.wy);
+            auto solid = [&](int at)
+            {
+                // Land with a little ground to spare, not on the lip.
+                return _room.can_stand(p + dir * at, false) && _room.can_stand(p + dir * (at + (at > 0 ? 5 : -5)), false);
+            };
+            for(int at = 2; at <= ledge_reach; at += 2)
+            {
+                if(solid(at)) return at + 2;
+            }
+            for(int at = -2; at >= -ledge_back; at -= 2)
+            {
+                if(solid(at)) return at - 2;
+            }
+            return 0;
+        }
+
         void start_fall()
         {
             cancel_combo();
