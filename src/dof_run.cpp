@@ -266,6 +266,11 @@ namespace
         bn::fixed_point start;
         bn::fixed_point target;
         int age = 0;
+        int flight = enemy_art::hurler::flight_ticks;   // ticks in the air
+        int lift = 24;          // height it leaves the thrower's hands at
+        int peak = 30;          // extra height at the top of the arc
+        int delay = 0;          // ticks before it leaves (volleys), marker already showing
+        bool debris = false;    // Thornhide's crash volley
     };
 
     struct pickup
@@ -536,7 +541,7 @@ namespace
         bn::sprite_text_generator _text;
         bn::vector<enemy, 16> _enemies;
         bn::vector<projectile, 24> _projectiles;
-        bn::vector<thrown_stone, 6> _stones;
+        bn::vector<thrown_stone, 12> _stones;    // hurlers' lobs and Thornhide's volleys
         bn::vector<pickup, 16> _pickups;
         bn::vector<arena_prop, 8> _props;
         bn::vector<bn::sprite_ptr, 12> _giant_tree_parts;
@@ -3861,22 +3866,27 @@ namespace
 
         // -------------------------------------------------------------- enemies
 
-        void launch_stone(const bn::fixed_point& from, const bn::fixed_point& target)
+        bool launch_stone(const bn::fixed_point& from, const bn::fixed_point& target, int flight = 0,
+                          int lift = 24, int peak = 30, int delay = 0, bool debris = false)
         {
-            if(_stones.full()) return;
+            if(_stones.full()) return false;
             _stones.push_back(thrown_stone{
-                bn::sprite_items::cairn_stone.create_sprite(project(from, 24)),
+                bn::sprite_items::cairn_stone.create_sprite(project(from, lift)),
                 bn::sprite_items::mauler_mark.create_sprite(project(target)),
-                bn::sprite_items::shadow.create_sprite(project(from)), from, target });
+                bn::sprite_items::shadow.create_sprite(project(from)), from, target, 0,
+                flight > 0 ? flight : enemy_art::hurler::flight_ticks, lift, peak, delay, debris });
             auto& stone = _stones.back();
+            stone.sprite.set_visible(delay == 0);
+            stone.shadow.set_visible(delay == 0);
             stone.sprite.set_camera(_camera);
             stone.marker.set_camera(_camera);
             stone.marker.set_z_order(900);
             stone.shadow.set_camera(_camera);
             stone.shadow.set_z_order(1000);
             stone.shadow.set_blending_enabled(true);
-            ++enemy_probe.stones_thrown;
-            bn::sound_items::sfx_slash.play_optional(0.35, 0.65, 0);
+            if(! debris) ++enemy_probe.stones_thrown;
+            if(delay == 0) bn::sound_items::sfx_slash.play_optional(0.35, 0.65, 0);
+            return true;
         }
 
         void clear_stones()
@@ -3893,11 +3903,25 @@ namespace
             enemy_probe.stone_lift = 0;
             for(auto it = _stones.begin(); it != _stones.end();)
             {
+                if(it->debris) ++boss_probe.debris_active;
+                if(it->delay > 0)
+                {
+                    // Waiting its turn in a volley: the landing mark already blinks.
+                    if(--it->delay == 0)
+                    {
+                        it->sprite.set_visible(true);
+                        it->shadow.set_visible(true);
+                        bn::sound_items::sfx_slash.play_optional(0.4, 0.55, 0);
+                    }
+                    it->marker.set_tiles(bn::sprite_items::mauler_mark.tiles_item(), (it->delay / 5) % 2);
+                    ++it;
+                    continue;
+                }
                 ++it->age;
-                bn::fixed t = bn::fixed(bn::min(it->age, enemy_art::hurler::flight_ticks)) / enemy_art::hurler::flight_ticks;
+                bn::fixed t = bn::fixed(bn::min(it->age, it->flight)) / it->flight;
                 bn::fixed_point pos = it->start + (it->target - it->start) * t;
-                int lift = ((1 - t) * 24 + 4 * 30 * t * (1 - t)).round_integer();
-                bool airborne = it->age < enemy_art::hurler::flight_ticks;
+                int lift = ((1 - t) * it->lift + 4 * it->peak * t * (1 - t)).round_integer();
+                bool airborne = it->age < it->flight;
                 it->sprite.set_position(project(pos, lift));
                 it->sprite.set_z_order(depth_z(pos) - 2);
                 it->sprite.set_tiles(bn::sprite_items::cairn_stone.tiles_item(), (it->age / 4) % 4);
@@ -3905,21 +3929,32 @@ namespace
                 it->shadow.set_position(project(pos));
                 it->shadow.set_visible(airborne);
                 it->marker.set_tiles(bn::sprite_items::mauler_mark.tiles_item(), airborne ? (it->age / 5) % 2 : 2);
-                if(it->age == enemy_art::hurler::flight_ticks)
+                if(it->age == it->flight)
                 {
-                    ++enemy_probe.stones_landed;
                     int old_hp = _hp;
                     int radius = enemy_art::hurler::splash_radius + hero_radius;
                     if(dist2(it->target, _pos) < radius * radius) hurt_hero();
-                    if(_hp < old_hp) enemy_probe.stone_damage_age = it->age;
+                    if(it->debris)
+                    {
+                        if(_hp < old_hp) ++boss_probe.debris_hits;
+                        _shake = bn::max(_shake, 2);
+                    }
+                    else
+                    {
+                        ++enemy_probe.stones_landed;
+                        if(_hp < old_hp) enemy_probe.stone_damage_age = it->age;
+                    }
                     _fx.spawn(fx_kind::step_dust, it->target, false, 2);
                     bn::sound_items::sfx_boom.play_optional(0.35, 1.2, 0);
                 }
-                enemy_probe.stone_age = it->age;
-                enemy_probe.stone_lift = lift;
-                enemy_probe.stone_target_x = it->target.x().data();
-                enemy_probe.stone_target_y = it->target.y().data();
-                if(it->age >= enemy_art::hurler::flight_ticks + 6) it = _stones.erase(it);
+                if(! it->debris)
+                {
+                    enemy_probe.stone_age = it->age;
+                    enemy_probe.stone_lift = lift;
+                    enemy_probe.stone_target_x = it->target.x().data();
+                    enemy_probe.stone_target_y = it->target.y().data();
+                }
+                if(it->age >= it->flight + 6) it = _stones.erase(it);
                 else ++it;
             }
             enemy_probe.stones_active = _stones.size();
@@ -3939,23 +3974,34 @@ namespace
 
         void crash_debris(const enemy& e)
         {
-            // The impact sprays uprooted stones back into the arena. Fixed rays,
-            // with generous gaps: these never steer after leaving the crash.
-            int count = e.boss_phase == 1 ? 3 : 5;
-            bn::fixed aim = angle_between(e.pos, _pos);
-            for(int i = 0; i < count && ! _projectiles.full(); ++i)
+            // The impact tears up stones and Thornhide flings them at the hero:
+            // a volley of high lobs, one after another, each landing on a
+            // blinking mark. The first lands where the hero stands, the rest
+            // to either side, and in phase two one where they're heading, so
+            // standing still or running straight on gets hit: dash out.
+            bool two = e.boss_phase == 2;
+            int count = two ? 5 : 3;
+            int flight = two ? 30 : 34;
+            int gap = two ? 5 : 7;
+            bn::fixed_point dir = from_angle(angle_between(e.pos, _pos), 1);   // one world unit
+            bn::fixed_point side(-dir.y(), dir.x());
+            bn::fixed_point lead(_motor.vel().x() * flight / 2, _motor.vel().y() * flight / 2);
+            const bn::fixed_point offsets[5] = {
+                bn::fixed_point(0, 0),
+                side * 26,
+                side * -26,
+                lead + dir * 6,
+                dir * 30,
+            };
+            bn::fixed_point hand = e.pos + dir * 10;
+            for(int i = 0; i < count; ++i)
             {
-                bn::fixed angle = aim + (i - count / 2) * 26;
-                while(angle < 0) angle += 360;
-                while(angle >= 360) angle -= 360;
-                bn::fixed_point origin = e.pos + from_angle(angle, 12);
-                _projectiles.push_back(projectile{
-                    bn::sprite_items::cairn_stone.create_sprite(project(origin, 5)),
-                    origin, from_angle(angle, e.boss_phase == 1 ? bn::fixed(1.0) : bn::fixed(1.25)),
-                    110, true, 20 });
-                _projectiles.back().sprite.set_camera(_camera);
-                if(e.boss_phase == 1) ++boss_probe.phase_one_debris;
-                else ++boss_probe.phase_two_debris;
+                bn::fixed_point target = clamp_to_arena(_pos + offsets[i], 4);
+                if(launch_stone(hand, target, flight, 30, 44, i * gap, true))
+                {
+                    if(two) ++boss_probe.phase_two_debris;
+                    else ++boss_probe.phase_one_debris;
+                }
             }
             ++boss_probe.debris_bursts;
         }
