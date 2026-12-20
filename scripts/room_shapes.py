@@ -32,7 +32,7 @@ import room_masks  # noqa: E402  (rooms/<room>.collision.png, where painted)
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "include" / "dof_room_shapes.h"
-ART = ["arena", "arena_sandstone", "arena_sanctum", "arena_forest_ravine", "arena_forest_shrine", "arena_forest_river", "arena_forest_boss", "arena_forest_brook", "arena_forest_causeway", "arena_sandstone_chasm", "arena_ember_causeway"]
+ART = ["arena", "arena_sandstone", "arena_sanctum", "arena_forest_ravine", "arena_forest_shrine", "arena_forest_river", "arena_forest_boss", "arena_forest_brook", "arena_forest_causeway", "arena_sandstone_chasm", "arena_ember_causeway", "arena_cavern_gorge"]
 
 WALL, FLOOR, PIT = 0, 1, 2
 GRID = 256           # tile grid cells a side
@@ -177,7 +177,14 @@ EMBER_CAUSEWAY = {
     "solids": [],
 }
 
-ROOMS = [FOREST, SANDSTONE, SANCTUM, FOREST_RAVINE, FOREST_SHRINE, FOREST_RIVER, FOREST_BOSS, FOREST_BROOK, FOREST_CAUSEWAY, SANDSTONE_CHASM, EMBER_CAUSEWAY]
+CAVERN_GORGE = {
+    "bounds": [(60, 120), (964, 120), (964, 392), (60, 392)],
+    "floors": None,
+    "cuts": [],
+    "solids": [],
+}
+
+ROOMS = [FOREST, SANDSTONE, SANCTUM, FOREST_RAVINE, FOREST_SHRINE, FOREST_RIVER, FOREST_BOSS, FOREST_BROOK, FOREST_CAUSEWAY, SANDSTONE_CHASM, EMBER_CAUSEWAY, CAVERN_GORGE]
 
 
 # ------------------------------------------------------------------ geometry

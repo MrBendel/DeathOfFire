@@ -69,6 +69,7 @@
 #include "bn_sprite_items_prop_pillar_trunk.h"
 #include "bn_sprite_items_canopy_dither.h"
 #include "bn_sprite_items_prop_pillar.h"
+#include "bn_sprite_items_prop_stalagmite.h"
 #include "bn_sprite_items_prop_monolith.h"
 #include "bn_sprite_items_destructibles.h"
 #include "bn_sprite_items_vfx_lightning.h"
@@ -1397,12 +1398,14 @@ namespace
             _giant_tree_parts.clear();
             const bool is_causeway = (_room.current_shape() == room_shape::forest_causeway ||
                                       _room.current_shape() == room_shape::sandstone_chasm ||
-                                      _room.current_shape() == room_shape::ember_causeway);
+                                      _room.current_shape() == room_shape::ember_causeway ||
+                                      _room.current_shape() == room_shape::cavern_gorge);
             const bn::sprite_item& obs_item =
-                (biome_idx % 3) == 2 ? bn::sprite_items::prop_monolith :
-                is_causeway          ? bn::sprite_items::prop_pillar :
-                (biome_idx % 3) == 1 ? bn::sprite_items::prop_pillar :
-                                       bn::sprite_items::prop_tree;
+                (_room.current_shape() == room_shape::cavern_gorge) ? bn::sprite_items::prop_stalagmite :
+                (biome_idx % 3) == 2                                ? bn::sprite_items::prop_monolith :
+                is_causeway                                         ? bn::sprite_items::prop_pillar :
+                (biome_idx % 3) == 1                                ? bn::sprite_items::prop_pillar :
+                                                                      bn::sprite_items::prop_tree;
             constexpr int obs_lift = 28;  // 64x64 obstacle anchored on row 60
 
             bn::fixed_point spots[8];
@@ -1460,7 +1463,9 @@ namespace
 
                 const bn::sprite_item& cur_item = is_redwood ? bn::sprite_items::prop_redwood : obs_item;
                 const bool is_tall_3part = (! is_brazier) &&
-                    (&cur_item == &bn::sprite_items::prop_redwood || &cur_item == &bn::sprite_items::prop_pillar);
+                    (&cur_item == &bn::sprite_items::prop_redwood ||
+                     &cur_item == &bn::sprite_items::prop_pillar ||
+                     &cur_item == &bn::sprite_items::prop_stalagmite);
                 bn::sprite_ptr spr = is_brazier
                     ? bn::sprite_items::props.create_sprite(project(p, prop_lift), 0)
                     : cur_item.create_sprite(project(p, obs_lift), 0);
@@ -1478,11 +1483,13 @@ namespace
                     tall_off = int8_t(_giant_tree_parts.size());
                     // The middle of the stack is a narrow trunk: a 32px copy of frame 1
                     // (scripts/build_prop_trim.py) saves 32 sprite tiles.
+                    const bool has_trim_trunk = (&cur_item == &bn::sprite_items::prop_redwood ||
+                                                 &cur_item == &bn::sprite_items::prop_pillar);
                     const bn::sprite_item& trunk_item = is_redwood
                         ? bn::sprite_items::prop_redwood_trunk : bn::sprite_items::prop_pillar_trunk;
                     for(int part_idx = 1; part_idx <= 2; ++part_idx)
                     {
-                        bn::sprite_ptr seg = part_idx == 1
+                        bn::sprite_ptr seg = (part_idx == 1 && has_trim_trunk)
                             ? trunk_item.create_sprite(project(p, obs_lift + 64), 0)
                             : cur_item.create_sprite(project(p, obs_lift + part_idx * 64), part_idx);
                         seg.set_camera(_camera);
@@ -2054,9 +2061,9 @@ namespace
                 }
                 else if(bn::keypad::select_pressed())
                 {
-                    // Cycle through all 11 themed arenas in World order:
-                    // Act I Woods (Glade -> River -> Ravine -> Shrine -> Brook -> Causeway -> Grove Ring Boss) -> Act II (Bridges -> Chasm) -> Act III (Ember Causeway -> Sanctum Ring)
-                    static constexpr room_shape order[11] = {
+                    // Cycle through all 12 themed arenas in World order:
+                    // Act I Woods -> Act II Desert -> Act III Cavern & Volcanic Sanctum
+                    static constexpr room_shape order[12] = {
                         room_shape::forest_clearing,
                         room_shape::forest_river,
                         room_shape::forest_ravine,
@@ -2066,11 +2073,12 @@ namespace
                         room_shape::forest_boss,
                         room_shape::sandstone_bridges,
                         room_shape::sandstone_chasm,
+                        room_shape::cavern_gorge,
                         room_shape::ember_causeway,
                         room_shape::sanctum_ring,
                     };
                     int cur = 0;
-                    for(int i = 0; i < 11; ++i)
+                    for(int i = 0; i < 12; ++i)
                     {
                         if(order[i] == _room.current_shape())
                         {
@@ -2078,7 +2086,7 @@ namespace
                             break;
                         }
                     }
-                    room_shape next_s = order[(cur + 1) % 11];
+                    room_shape next_s = order[(cur + 1) % 12];
                     load_room_layout(next_s, unsigned(_rng.get_int(0, 65535)));
                     _pos = _room.hero_spawn();
                     _last_safe_pos = _pos;

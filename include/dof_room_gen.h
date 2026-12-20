@@ -37,7 +37,8 @@ namespace dof
         forest_causeway = 8,
         sandstone_chasm = 9,
         ember_causeway = 10,
-        count = 11,
+        cavern_gorge = 11,
+        count = 12,
     };
 
     // Self-check of a room's spots against its collision mask, read by
