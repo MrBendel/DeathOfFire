@@ -567,7 +567,7 @@ namespace
         int _boss_roar_hp = 0;    // hurlers' lobs and Thornhide's volleys
         bn::vector<pickup, 16> _pickups;
         bn::vector<arena_prop, 8> _props;
-        bn::vector<bn::sprite_ptr, 20> _giant_tree_parts;
+        bn::vector<bn::sprite_ptr, 24> _giant_tree_parts;
         bn::vector<destructible_prop, 8> _destructibles;
         bn::vector<exit_door, 2> _doors;
         bn::vector<bn::sprite_ptr, 3> _enemy_arrows;
@@ -1447,14 +1447,17 @@ namespace
                 sh.set_blending_enabled(true);
                 int8_t tall_off = -1;
                 uint8_t tall_parts = 0;
-                if(is_tall_2part && ! _giant_tree_parts.full())
+                if(is_tall_2part && _giant_tree_parts.size() + 2 <= _giant_tree_parts.max_size())
                 {
                     tall_off = int8_t(_giant_tree_parts.size());
-                    bn::sprite_ptr top = obs_item.create_sprite(project(p, obs_lift + 64), 1);
-                    top.set_camera(_camera);
-                    top.set_z_order(z);
-                    _giant_tree_parts.push_back(bn::move(top));
-                    tall_parts = 1;
+                    for(int part_idx = 1; part_idx <= 2; ++part_idx)
+                    {
+                        bn::sprite_ptr seg = obs_item.create_sprite(project(p, obs_lift + part_idx * 64), part_idx);
+                        seg.set_camera(_camera);
+                        seg.set_z_order(z);
+                        _giant_tree_parts.push_back(bn::move(seg));
+                    }
+                    tall_parts = 2;
                 }
                 uint8_t pillar_hp = is_causeway ? 3 : 0;
                 _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, is_brazier, tall_off, tall_parts, pillar_hp, 0, false, false });
@@ -1722,8 +1725,8 @@ namespace
                 // dither over strictly-behind characters (never triggered in front!).
                 bn::fixed_point base = project(pr.pos, 0);
                 int tree_z = depth_z(pr.pos);
-                bn::fixed half_w = pr.extra_parts >= 3 ? bn::fixed(30) : (pr.extra_parts == 1 ? bn::fixed(20) : bn::fixed(26));
-                bn::fixed tall = pr.extra_parts > 0 ? bn::fixed(116) : bn::fixed(54);
+                bn::fixed half_w = pr.extra_parts >= 3 ? bn::fixed(36) : (pr.extra_parts > 0 ? bn::fixed(26) : bn::fixed(26));
+                bn::fixed tall = pr.extra_parts > 0 ? bn::fixed(160) : bn::fixed(54);
 
                 auto is_behind = [&](const bn::fixed_point& world_pos, const bn::fixed_point& scr) -> bool
                 {
