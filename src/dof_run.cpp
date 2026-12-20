@@ -2456,10 +2456,23 @@ namespace
             dim_bg(0.5);
             combat_probe.reward_count = count;
             for(int i = 0; i < 3; ++i) combat_probe.reward_ids[i] = i < count ? int(options[i].id) : -1;
+
+            // The streak count gives its sprites back too, and memory let go
+            // only returns on the next update: wait one frame before drawing.
+            _streak_sprites.clear();
+            kill_streak.glyphs = 0;
+            bn::core::update();
+
+            auto room = [](int tiles)
+            {
+                return bn::sprite_tiles::available_tiles_count() >= tiles &&
+                       bn::sprites::available_items_count() >= 16;
+            };
+
             bn::vector<bn::sprite_ptr, 3> icons;
             int left = -(count - 1) * 28;
 
-            for(int i = 0; i < count; ++i)
+            for(int i = 0; i < count && room(8); ++i)
             {
                 icons.push_back(boon_icon(options[i].id, left + i * 56, -12));
                 icons.back().set_z_order(-1000);
@@ -2468,17 +2481,29 @@ namespace
             bn::vector<bn::sprite_ptr, 48> labels;
             bn::vector<bn::sprite_ptr, 8> title;
             _text.set_center_alignment();
-            _text.generate(0, -48, stoke ? "Stoke a boon" : kind == reward_kind::cinder ? "Cinder boon" :
-                                   kind == reward_kind::spark ? "Spark boon" : "Hearth boon", title);
+            if(room(64))
+            {
+                _text.generate(0, -48, stoke ? "Stoke a boon" : kind == reward_kind::cinder ? "Cinder boon" :
+                                       kind == reward_kind::spark ? "Spark boon" : "Hearth boon", title);
+            }
             int selected = count / 2;
             bool dirty = true;
+            bool cleared = false;
 
             for(int frame = 0;; ++frame)
             {
-                if(dirty)
+                // Redraw in two steps: drop the old lines, then draw the new
+                // ones once there's room (a frame later on a crowded screen).
+                if(dirty && ! cleared)
+                {
+                    labels.clear();
+                    cleared = true;
+                }
+
+                if(dirty && room(200))
                 {
                     dirty = false;
-                    labels.clear();
+                    cleared = false;
                     const boon_offer& offer = options[selected];
                     const boon_def& def = boon_info(offer.id);
                     int held = _book.level(offer.id);
@@ -2524,7 +2549,7 @@ namespace
                     _text.generate(0, 46, info, labels);
                 }
 
-                for(int i = 0; i < count; ++i)
+                for(int i = 0; i < icons.size(); ++i)
                 {
                     int lift = i == selected ? ((frame / 8) % 2) * 2 + 2 : 0;
                     icons[i].set_y(-12 - lift);

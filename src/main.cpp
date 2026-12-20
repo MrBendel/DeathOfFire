@@ -41,9 +41,18 @@ int main()
             break;
 
         default:
-            dof::result_scene(save, dof::run_scene(save));
+        {
+            dof::run_result result = dof::run_scene(save);
+            bn::core::update();     // see below
+            dof::result_scene(save, result);
             next = dof::scene::title;
             break;
         }
+        }
+
+        // Sprite memory a scene lets go of only comes back on the next
+        // update, so give one (black) frame between scenes: the next scene
+        // then starts with all of it, however much the last one used.
+        bn::core::update();
     }
 }
