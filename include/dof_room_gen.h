@@ -1,9 +1,12 @@
 #ifndef DOF_ROOM_GEN_H
 #define DOF_ROOM_GEN_H
 
+#include "bn_array.h"
 #include "bn_camera_ptr.h"
+#include "bn_display.h"
 #include "bn_fixed_point.h"
 #include "bn_optional.h"
+#include "bn_regular_bg_position_hbe_ptr.h"
 #include "bn_regular_bg_ptr.h"
 #include "bn_sprite_ptr.h"
 #include "bn_string_view.h"
@@ -152,6 +155,9 @@ namespace dof
         bn::fixed _dyn_min_x = 0, _dyn_max_x = 0, _dyn_min_y = 0, _dyn_max_y = 0;
         bool in_active_bridge(const bn::fixed_point& world, int pad = 0) const;
         bn::optional<bn::regular_bg_ptr> _bg;
+        bn::optional<bn::regular_bg_ptr> _under_bg;
+        bn::array<bn::fixed, bn::display::height()> _under_hbe_deltas;
+        bn::optional<bn::regular_bg_position_hbe_ptr> _under_hbe;
         bn::optional<bn::regular_bg_ptr> _fg_bg;
         bn::optional<bn::regular_bg_ptr> _weather_bg;
         ambient_fx _ambient;

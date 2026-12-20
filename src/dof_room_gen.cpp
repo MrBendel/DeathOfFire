@@ -22,6 +22,7 @@
 #include "bn_regular_bg_items_arena_sandstone.h"
 #include "bn_regular_bg_items_arena_sandstone_chasm.h"
 #include "bn_regular_bg_items_arena_ember_causeway.h"
+#include "bn_regular_bg_items_arena_ember_lava.h"
 #include "bn_regular_bg_items_arena_sanctum.h"
 #include "bn_regular_bg_items_weather_sandstone.h"
 #include "bn_regular_bg_items_weather_sanctum.h"
@@ -972,6 +973,8 @@ namespace dof
         _ambient.stop();
         _weather_bg.reset();
         _fg_bg.reset();
+        _under_hbe.reset();
+        _under_bg.reset();
         _bg.reset();
     }
 
@@ -1019,6 +1022,8 @@ namespace dof
         _ambient.stop();
         _weather_bg.reset();
         _fg_bg.reset();
+        _under_hbe.reset();
+        _under_bg.reset();
         _bg.reset();
     }
 
@@ -1054,6 +1059,12 @@ namespace dof
             break;
         case room_shape::ember_causeway:
             _bg = bn::regular_bg_items::arena_ember_causeway.create_bg(0, 0);
+            _under_bg = bn::regular_bg_items::arena_ember_lava.create_bg(0, 0);
+            _under_bg->set_camera(camera);
+            _under_bg->set_priority(3);
+            _under_bg->set_z_order(10);
+            _under_hbe_deltas.fill(0);
+            _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
             _weather_bg = bn::regular_bg_items::weather_sanctum.create_bg(0, 0);
             {
                 static constexpr int slab_pos[2][2] = { { -96, 32 }, { -64, 48 } };
@@ -1159,6 +1170,10 @@ namespace dof
         }
         _bg->set_priority(3);
         _bg->set_camera(camera);
+        if(_under_bg)
+        {
+            _under_bg->put_below();
+        }
 
         // Overhead hardware-blended atmospheric weather haze on BG priority 2 (Sandstone & Sanctum)
         // (floats OVER world sprites/arena at priority 3, while staying BEHIND HUD/text at priority 1!)
@@ -1232,6 +1247,24 @@ namespace dof
             int by1 = (_shape == room_shape::sandstone_chasm) ? 16  : (_shape == room_shape::ember_causeway ? 48  : 32);
             _dyn_bridge_sprites[0].set_position(bx0 + jitter, by0 + dy);
             _dyn_bridge_sprites[1].set_position(bx1 - jitter, by1 + dy);
+        }
+        if(_under_bg)
+        {
+            // Slow diagonal magma current drift along the NE -> SW lava river
+            bn::fixed lx = -bn::fixed(tick) * bn::fixed(0.16);
+            bn::fixed ly = bn::fixed(tick) * bn::fixed(0.08);
+            _under_bg->set_position(lx, ly);
+            if(_under_hbe)
+            {
+                // Per-scanline GBA HBlank sine-wave displacement (+/- 2.25 px liquid ripple!)
+                int base_angle = (tick * 3) % 360;
+                for(int y = 0; y < bn::display::height(); ++y)
+                {
+                    int a = (base_angle + y * 7) % 360;
+                    _under_hbe_deltas[y] = bn::degrees_lut_sin(a) * bn::fixed(2.25);
+                }
+                _under_hbe->reload_deltas_ref();
+            }
         }
         if(_fg_bg)
         {
