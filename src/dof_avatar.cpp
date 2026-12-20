@@ -357,6 +357,10 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
     int used = bn::sprite_palettes::used_colors_count();
     palette_probe.used_colors = used;
     palette_probe.peak_colors = bn::max(palette_probe.peak_colors, used);
+    int free_tiles = bn::sprite_tiles::available_tiles_count();
+    palette_probe.free_tiles = free_tiles;
+    palette_probe.min_free_tiles = bn::min(palette_probe.min_free_tiles, free_tiles);
+    palette_probe.free_sprites = bn::sprites::available_items_count();
 }
 
 }

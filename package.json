@@ -30,6 +30,8 @@
     "test:cards": "node scripts/tests/test_cards_rom.mjs",
     "art:cards": "python scripts/build_card_art.py",
     "art:thorns": "python scripts/build_thorn_art.py",
+    "art:props": "python scripts/build_prop_trim.py",
+    "test:sprite-memory": "node scripts/tests/test_sprite_memory_rom.mjs",
     "art:boss": "python scripts/build_boss_art.py",
     "test:boss": "node scripts/tests/test_boss_rom.mjs",
     "test:bestiary": "node scripts/tests/test_bestiary_rom.mjs",

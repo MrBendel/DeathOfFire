@@ -31,6 +31,10 @@ namespace dof
         int used_colors = 0;    // 16 per palette: 256 is full
         int peak_colors = 0;
         int decor_skipped = 0;  // decorations left out for lack of a palette
+        int free_tiles = 1024;  // sprite tiles free this frame (of 1024)
+        int min_free_tiles = 1024;
+        int free_sprites = 128;
+        int frames_held = 0;    // animation frames kept for lack of tiles
     };
 
     extern palette_probe_t palette_probe;
@@ -102,6 +106,22 @@ namespace dof
         }
 
         return sprite;
+    }
+
+    // Show this frame of item on sprite. Loading a frame takes tiles until the
+    // old one is let go, so with sprite memory full it can fail: then the
+    // sprite keeps its current frame (counted for the play harness) instead
+    // of stopping the game.
+    inline bool set_frame(bn::sprite_ptr& sprite, const bn::sprite_item& item, int frame)
+    {
+        if(bn::optional<bn::sprite_tiles_ptr> tiles = item.tiles_item().create_tiles_optional(frame))
+        {
+            sprite.set_tiles(bn::move(*tiles));
+            return true;
+        }
+
+        ++palette_probe.frames_held;
+        return false;
     }
 }
 

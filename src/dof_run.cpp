@@ -65,6 +65,8 @@
 #include "bn_sprite_items_prop_tree.h"
 #include "bn_sprite_items_prop_giant_tree.h"
 #include "bn_sprite_items_prop_redwood.h"
+#include "bn_sprite_items_prop_redwood_trunk.h"
+#include "bn_sprite_items_prop_pillar_trunk.h"
 #include "bn_sprite_items_canopy_dither.h"
 #include "bn_sprite_items_prop_pillar.h"
 #include "bn_sprite_items_prop_monolith.h"
@@ -640,6 +642,7 @@ namespace
         bn::optional<bn::sprite_ptr> _card_icon;
         bn::vector<bn::sprite_ptr, 24> _card_text;
         int _card_show = 0;
+        bool _hud_retry = false;    // ember count waiting for sprite tiles
         int _kills = 0;
         int _walk_tick = 0;
         int _swing_tick = -1;
@@ -719,7 +722,7 @@ namespace
                 return;
             }
             _chest->state = 1;
-            _chest->sprite.set_tiles(bn::sprite_items::chest.tiles_item(), 1);
+            set_frame(_chest->sprite, bn::sprite_items::chest, 1);
             _fx.spawn(fx_kind::burst, _chest->pos, false, 3);
         }
 
@@ -756,7 +759,7 @@ namespace
                 return;
             }
             _chest->state = 2;
-            _chest->sprite.set_tiles(bn::sprite_items::chest.tiles_item(), 2);
+            set_frame(_chest->sprite, bn::sprite_items::chest, 2);
             _fx.spawn(fx_kind::burst, _chest->pos, false, 4);
             bn::sound_items::sfx_select.play_optional(0.8, 1.25, 0);
             _shake = bn::max(_shake, 6);
@@ -1004,19 +1007,19 @@ namespace
             icon.set_z_order(-1000);
             bn::vector<bn::sprite_ptr, 64> labels;
             _text.set_center_alignment();
-            _text.generate(0, -40, gear_name(item), labels);
+            (void) _text.generate_optional(0, -40, gear_name(item), labels);
 
             for(int i = 0; i < item.affix_count; ++i)
             {
-                _text.generate(0, -22 + i * 14, gear_affix_line(item.affixes[i], &worn), labels);
+                (void) _text.generate_optional(0, -22 + i * 14, gear_affix_line(item.affixes[i], &worn), labels);
             }
 
             bn::string<48> worn_line = "Worn: ";
             worn_line += worn.valid() ? gear_name(worn) : bn::string<40>("nothing");
-            _text.generate(0, 28, worn_line, labels);
+            (void) _text.generate_optional(0, 28, worn_line, labels);
             bn::string<48> keys = "A: Equip   B: Salvage +";
             keys += bn::to_string<4>(gear_salvage_embers(item));
-            _text.generate(0, 50, keys, labels);
+            (void) _text.generate_optional(0, 50, keys, labels);
 
             for(int frame = 0;; ++frame)
             {
@@ -1069,7 +1072,7 @@ namespace
                 if(bn::sprites::available_items_count() >= 12 &&
                    bn::sprite_tiles::available_tiles_count() >= 64 && lines.size() < lines.max_size() - 8)
                 {
-                    _text.generate(x, y, text, lines);
+                    (void) _text.generate_optional(x, y, text, lines);
                 }
             };
             bool full = bn::sprites::available_items_count() >= 70 &&
@@ -1354,7 +1357,7 @@ namespace
                     continue;
                 }
                 d.open = true;
-                d.sprite.set_tiles(door_item.tiles_item(), 1);
+                set_frame(d.sprite, door_item, 1);
                 _fx.spawn(fx_kind::burst, d.pos, false, 3);
 
                 bn::fixed_point icon_pos = project(d.pos, 46);
@@ -1403,15 +1406,24 @@ namespace
             constexpr int obs_lift = 28;  // 64x64 obstacle anchored on row 60
 
             bn::fixed_point spots[8];
-            int n = _room.fill_prop_spots(spots, 8, unsigned(_rng.get_int(0, 65535)));
+            unsigned prop_seed = unsigned(_rng.get_int(0, 65535));
+            int n = _room.fill_prop_spots(spots, 8, prop_seed);
+
+            // Sprite memory (1024 tiles) is paid per kind of prop, not per prop,
+            // and the giant oak (256 tiles) and the colossal redwoods (160) don't
+            // both fit beside a fight (scripts/tests/test_sprite_memory_rom.mjs).
+            // So each forest room has one landmark kind, picked from its seed,
+            // among broadleaf oaks.
+            const bool giant_room = (prop_seed & 8) != 0;
 
             for(int i = 0; i < n; ++i)
             {
                 const bn::fixed_point& p = spots[i];
-                // Forest rooms mix Giant Canopy Oaks, Colossal 192px Redwoods, and Classic Broadleaf Oaks!
+                // Forest rooms mix a landmark (a Giant Canopy Oak, or Colossal 192px
+                // Redwoods) with Classic Broadleaf Oaks.
                 bool is_forest = (! is_causeway) && ((biome_idx % 3) == 0);
-                bool is_giant_tree = is_forest && (i == 0);
-                bool is_redwood = is_forest && (i == 1 || i == 3);
+                bool is_giant_tree = is_forest && giant_room && (i == 0);
+                bool is_redwood = is_forest && ! giant_room && (i == 0 || i == 1 || i == 3);
                 bool is_brazier = (! is_causeway) && (i >= 6) && ((biome_idx % 3) != 0);
 
                 if(is_giant_tree)
@@ -1464,9 +1476,15 @@ namespace
                 if(is_tall_3part && _giant_tree_parts.size() + 2 <= _giant_tree_parts.max_size())
                 {
                     tall_off = int8_t(_giant_tree_parts.size());
+                    // The middle of the stack is a narrow trunk: a 32px copy of frame 1
+                    // (scripts/build_prop_trim.py) saves 32 sprite tiles.
+                    const bn::sprite_item& trunk_item = is_redwood
+                        ? bn::sprite_items::prop_redwood_trunk : bn::sprite_items::prop_pillar_trunk;
                     for(int part_idx = 1; part_idx <= 2; ++part_idx)
                     {
-                        bn::sprite_ptr seg = cur_item.create_sprite(project(p, obs_lift + part_idx * 64), part_idx);
+                        bn::sprite_ptr seg = part_idx == 1
+                            ? trunk_item.create_sprite(project(p, obs_lift + 64), 0)
+                            : cur_item.create_sprite(project(p, obs_lift + part_idx * 64), part_idx);
                         seg.set_camera(_camera);
                         seg.set_z_order(z);
                         _giant_tree_parts.push_back(bn::move(seg));
@@ -1543,7 +1561,7 @@ namespace
             d.state = 1;
             _room.remove_solid(d.pos);
             d.timer = 4;  // 4-frame impact flash & crack
-            d.sprite.set_tiles(bn::sprite_items::destructibles.tiles_item(), d.biome * 4 + 1);
+            set_frame(d.sprite, bn::sprite_items::destructibles, d.biome * 4 + 1);
             bn::sound_items::sfx_hit.play_optional(0.55, 1.35, 0);
             _shake = bn::max(_shake, 3);
         }
@@ -1568,7 +1586,7 @@ namespace
                     {
                         d.state = 2;
                         d.timer = 5;  // 5-frame flying splinters / fiery burst
-                        d.sprite.set_tiles(bn::sprite_items::destructibles.tiles_item(), d.biome * 4 + 2);
+                        set_frame(d.sprite, bn::sprite_items::destructibles, d.biome * 4 + 2);
                         d.shadow.reset();
 
                         // Drop loot (1 ember, or rare +1 HP forest recovery when hurt)
@@ -1614,7 +1632,7 @@ namespace
                     if(--d.timer == 0)
                     {
                         d.state = 3;  // persistent rubble flat on floor behind characters
-                        d.sprite.set_tiles(bn::sprite_items::destructibles.tiles_item(), d.biome * 4 + 3);
+                        set_frame(d.sprite, bn::sprite_items::destructibles, d.biome * 4 + 3);
                         d.sprite.set_z_order(990);
                     }
                 }
@@ -1729,7 +1747,7 @@ namespace
             {
                 if(pr.brazier)
                 {
-                    pr.sprite.set_tiles(bn::sprite_items::props.tiles_item(), flame_frame);
+                    set_frame(pr.sprite, bn::sprite_items::props, flame_frame);
                     continue;
                 }
 
@@ -2298,7 +2316,7 @@ namespace
         {
             _banner.clear();
             _text.set_center_alignment();
-            _text.generate(0, -20, text, _banner);
+            (void) _text.generate_optional(0, -20, text, _banner);
         }
 
         bn::fixed_point random_spawn()
@@ -2561,7 +2579,7 @@ namespace
             _text.set_center_alignment();
             if(room(64))
             {
-                _text.generate(0, -48, stoke ? "Stoke a boon" : kind == reward_kind::cinder ? "Cinder boon" :
+                (void) _text.generate_optional(0, -48, stoke ? "Stoke a boon" : kind == reward_kind::cinder ? "Cinder boon" :
                                        kind == reward_kind::spark ? "Spark boon" : "Hearth boon", title);
             }
             int selected = count / 2;
@@ -2606,8 +2624,8 @@ namespace
                         line += bn::to_string<4>(to);
                     }
 
-                    _text.generate(0, 14, line, labels);
-                    _text.generate(0, 30, def.description, labels);
+                    (void) _text.generate_optional(0, 14, line, labels);
+                    (void) _text.generate_optional(0, 30, def.description, labels);
                     bn::string<40> info = flame_name(def.source);
 
                     if(! stoke && def.max_level > 1)
@@ -2624,7 +2642,7 @@ namespace
                         info += boon_info(holder).name;
                     }
 
-                    _text.generate(0, 46, info, labels);
+                    (void) _text.generate_optional(0, 46, info, labels);
                 }
 
                 for(int i = 0; i < icons.size(); ++i)
@@ -3043,7 +3061,7 @@ namespace
             {
                 --it->timer;
                 int frame = it->timer > 8 ? 0 : it->timer > 4 ? 1 : 2;
-                it->sprite.set_tiles(bn::sprite_items::vfx_lightning.tiles_item(), frame);
+                set_frame(it->sprite, bn::sprite_items::vfx_lightning, frame);
                 if(it->timer <= 0)
                 {
                     it = _bolts.erase(it);
@@ -3072,7 +3090,7 @@ namespace
                         bn::fixed_point off = from_angle(ang, 18);
                         k.pos = _pos + off;
                         k.sprite.set_position(project(k.pos, 14));
-                        k.sprite.set_tiles(bn::sprite_items::vfx_knife.tiles_item(), 0);
+                        set_frame(k.sprite, bn::sprite_items::vfx_knife, 0);
                         k.sprite.set_z_order(depth_z(k.pos) - 2);
                         bn::fixed rot = ang + 90;
                         if(rot >= 360)
@@ -3112,7 +3130,7 @@ namespace
                                 if(sang < 0) sang += 360;
                                 if(sang >= 360) sang = 0;
                                 k.sprite.set_rotation_angle(sang);
-                                k.sprite.set_tiles(bn::sprite_items::vfx_knife.tiles_item(), 1);
+                                set_frame(k.sprite, bn::sprite_items::vfx_knife, 1);
                                 bn::sound_items::sfx_slash.play_optional(0.35, 1.8, 0);
                             }
                         }
@@ -3156,7 +3174,7 @@ namespace
                 {
                     --it->tick_cd;
                 }
-                it->sprite.set_tiles(bn::sprite_items::vfx_flame.tiles_item(), (it->life / 6) % 2);
+                set_frame(it->sprite, bn::sprite_items::vfx_flame, (it->life / 6) % 2);
                 if(it->tick_cd == 0)
                 {
                     for(enemy& e : _enemies)
@@ -3794,7 +3812,7 @@ namespace
                 }
                 auto& sprite = _knife_chain[visible++];
                 sprite.set_position(p.x().round_integer(), p.y().round_integer());
-                sprite.set_tiles(bn::sprite_items::vfx_chain.tiles_item(), frame);
+                set_frame(sprite, bn::sprite_items::vfx_chain, frame);
                 sprite.set_z_order(depth_z(_pos + (_throw_pos - _pos) * t) + 1);
             }
             while(_knife_chain.size() > visible) _knife_chain.pop_back();
@@ -3866,7 +3884,7 @@ namespace
                 bn::fixed dy = (i / 2 * 32 + 16 - 32) * scale;
                 bn::fixed_point p = origin + bn::fixed_point(ux * dx - uy * dy, uy * dx + ux * dy);
                 _slashes[i].set_position(p.x().round_integer(), p.y().round_integer());
-                _slashes[i].set_tiles(items[i]->tiles_item(), frame);
+                set_frame(_slashes[i], *items[i], frame);
                 _slashes[i].set_z_order(depth_z(_pos) - 1);
             }
             combat_probe.slash_frame = frame;
@@ -4095,7 +4113,7 @@ namespace
                         it->shadow.set_visible(true);
                         bn::sound_items::sfx_slash.play_optional(0.4, 0.55, 0);
                     }
-                    it->marker.set_tiles(bn::sprite_items::mauler_mark.tiles_item(), (it->delay / 5) % 2);
+                    set_frame(it->marker, bn::sprite_items::mauler_mark, (it->delay / 5) % 2);
                     ++it;
                     continue;
                 }
@@ -4106,11 +4124,11 @@ namespace
                 bool airborne = it->age < it->flight;
                 it->sprite.set_position(project(pos, lift));
                 it->sprite.set_z_order(depth_z(pos) - 2);
-                it->sprite.set_tiles(bn::sprite_items::cairn_stone.tiles_item(), (it->age / 4) % 4);
+                set_frame(it->sprite, bn::sprite_items::cairn_stone, (it->age / 4) % 4);
                 it->sprite.set_visible(airborne);
                 it->shadow.set_position(project(pos));
                 it->shadow.set_visible(airborne);
-                it->marker.set_tiles(bn::sprite_items::mauler_mark.tiles_item(), airborne ? (it->age / 5) % 2 : 2);
+                set_frame(it->marker, bn::sprite_items::mauler_mark, airborne ? (it->age / 5) % 2 : 2);
                 if(it->age == it->flight)
                 {
                     int old_hp = _hp;
@@ -4257,7 +4275,7 @@ namespace
                             e.kind == enemy_kind::hurler ? enemy_art::hurler::flash_frame :
                             e.kind == enemy_kind::thornhide ? boss_art::flash_frame : 4;
                     const bn::sprite_item& item = enemy_item(e.kind);
-                    e.sprite.set_tiles(item.tiles_item(), (e.spawn / 3) % 2 ? flash_frame : 0);
+                    set_frame(e.sprite, item, (e.spawn / 3) % 2 ? flash_frame : 0);
                     if(e.body_part) e.body_part->set_tiles(bn::sprite_items::thornhide_r.tiles_item(), (e.spawn / 3) % 2 ? flash_frame : 0);
                     place_enemy(e);
                     if(e.spawn == 0 && e.kind == enemy_kind::glob) e.anim = 0;
@@ -4368,7 +4386,7 @@ namespace
                     {
                         e.attack_marker->set_visible(e.attack_tick >= 0 && e.attack_tick < enemy_art::hurler::release_tick);
                         e.attack_marker->set_position(project(e.attack_target));
-                        e.attack_marker->set_tiles(bn::sprite_items::mauler_mark.tiles_item(), (_walk_tick / 5) % 2);
+                        set_frame(*e.attack_marker, bn::sprite_items::mauler_mark, (_walk_tick / 5) % 2);
                     }
                     if(e.attack_tick == enemy_art::hurler::release_tick) launch_stone(e.pos, e.attack_target);
                     enemy_probe.hurler_attack_tick = e.attack_tick;
@@ -4423,8 +4441,7 @@ namespace
                         bool shown = e.attack_tick >= 0 && e.attack_tick < enemy_art::mauler::active_end;
                         e.attack_marker->set_visible(shown);
                         e.attack_marker->set_position(project(e.attack_target));
-                        e.attack_marker->set_tiles(bn::sprite_items::mauler_mark.tiles_item(),
-                                e.attack_tick >= enemy_art::mauler::impact_tick ? 2 : (_walk_tick / 5) % 2);
+                        set_frame(*e.attack_marker, bn::sprite_items::mauler_mark, e.attack_tick >= enemy_art::mauler::impact_tick ? 2 : (_walk_tick / 5) % 2);
                         enemy_probe.mauler_marker = int(shown);
                         if(shown && e.attack_tick < enemy_art::mauler::impact_tick) ++enemy_probe.mauler_warning_frames;
                     }
@@ -4892,7 +4909,7 @@ namespace
             {
                 ++t.age;
                 int frame = t.age < thorn_warning_ticks ? 0 : t.age < thorn_warning_ticks + thorn_grow_ticks ? 1 : 2;
-                t.sprite.set_tiles(bn::sprite_items::thorn_patch.tiles_item(), frame);
+                set_frame(t.sprite, bn::sprite_items::thorn_patch, frame);
                 t.sprite.set_visible(frame > 0 || (t.age / 4) % 2 == 0);
                 if(frame == 2)
                 {
@@ -5052,11 +5069,11 @@ namespace
                     *mask |= 1 << pose;
                     if(back_mask) *back_mask |= 1 << pose;
                 }
-                e.sprite.set_tiles(bn::sprite_items::thornhide_l.tiles_item(), frame);
+                set_frame(e.sprite, bn::sprite_items::thornhide_l, frame);
                 e.sprite.set_horizontal_flip(e.facing_left);
                 if(e.body_part)
                 {
-                    e.body_part->set_tiles(bn::sprite_items::thornhide_r.tiles_item(), frame);
+                    set_frame(*e.body_part, bn::sprite_items::thornhide_r, frame);
                     e.body_part->set_horizontal_flip(e.facing_left);
                 }
                 boss_probe.active = 1;
@@ -5170,7 +5187,7 @@ namespace
                 break;
             }
 
-            e.sprite.set_tiles(item->tiles_item(), frame);
+            set_frame(e.sprite, *item, frame);
             if(e.kind != enemy_kind::warden && frame < 18)
             {
                 int bit = 1 << (frame % 6);
@@ -5223,7 +5240,7 @@ namespace
             if(boss)
             {
                 _text.set_center_alignment();
-                _text.generate(0, 64, boss->kind == enemy_kind::thornhide ? "THORNHIDE" : "WARDEN", _boss_name);
+                (void) _text.generate_optional(0, 64, boss->kind == enemy_kind::thornhide ? "THORNHIDE" : "WARDEN", _boss_name);
             }
 
             for(int i = 0; i < bucket; ++i)
@@ -5251,12 +5268,12 @@ namespace
                 if(it->thorn)
                 {
                     it->sprite.set_visible(airborne);
-                    it->sprite.set_tiles(bn::sprite_items::thorn_shard.tiles_item(), (it->life / 4) % 2);
+                    set_frame(it->sprite, bn::sprite_items::thorn_shard, (it->life / 4) % 2);
                 }
                 else if(it->debris)
-                    it->sprite.set_tiles(bn::sprite_items::cairn_stone.tiles_item(), (it->life / 5) % 4);
+                    set_frame(it->sprite, bn::sprite_items::cairn_stone, (it->life / 5) % 4);
                 else
-                    it->sprite.set_tiles(bn::sprite_items::fireball.tiles_item(), (it->life / 4) % 2);
+                    set_frame(it->sprite, bn::sprite_items::fireball, (it->life / 4) % 2);
                 bool hit_prop = false;
                 for(const arena_prop& pr : _props)
                 {
@@ -5305,7 +5322,7 @@ namespace
                 }
 
                 it->sprite.set_position(project(it->pos, 3 + (it->life / 10) % 2));
-                it->sprite.set_tiles(bn::sprite_items::ember.tiles_item(), (it->life / 6) % 2);
+                set_frame(it->sprite, bn::sprite_items::ember, (it->life / 6) % 2);
 
                 if(it->life > 20 && d2 < 7 * 7)
                 {
@@ -5359,6 +5376,10 @@ namespace
                 _camera.set_position(_cam_pos.x().round_integer(), _cam_pos.y().round_integer());
             }
             _room.update_weather(_cam_pos, _walk_tick);
+            if(_hud_retry)
+            {
+                refresh_hud();
+            }
         }
 
         // ------------------------------------------------------------------ hud
@@ -5377,7 +5398,10 @@ namespace
             _ember_hud.push_back(bn::sprite_items::ember.create_sprite(84, -72));
             _ember_hud.back().set_bg_priority(1);
             _text.set_left_alignment();
-            _text.generate(92, -72, bn::to_string<8>(_run_embers), _ember_hud);
+            // Butano gives the old digits' tiles back at the end of the frame,
+            // so with sprite memory nearly full the new ones may not fit until
+            // then: try again next frame rather than stop the game.
+            _hud_retry = ! _text.generate_optional(92, -72, bn::to_string<8>(_run_embers), _ember_hud);
         }
     };
 }

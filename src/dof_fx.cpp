@@ -87,7 +87,7 @@ void fx_layer::update()
         }
 
         it->timer = it->ticks;
-        it->sprite.set_tiles(it->item->tiles_item(), it->frame);
+        set_frame(it->sprite, *it->item, it->frame);
         ++it;
     }
 }
