@@ -1,0 +1,92 @@
+{
+  "name": "hero_run_down",
+  "display_name": "Thief running down",
+  "source": "../../art/source/hero_ash/v016-run-down/run.png",
+  "grid": [
+    3,
+    2
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "scale": 0.061465721040189124,
+  "source_anchor": [
+    0.5,
+    0.908203125
+  ],
+  "target_anchor": [
+    18,
+    30
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302028",
+    "#382838",
+    "#504058",
+    "#287880",
+    "#886848",
+    "#c08858",
+    "#e0a870",
+    "#886040",
+    "#a08030",
+    "#d0b040",
+    "#684830",
+    "#48c8d8",
+    "#909088",
+    "#a8e8e8",
+    "#e0d8b8"
+  ],
+  "clips": [
+    {
+      "name": "run_s",
+      "facing": "S",
+      "cells": [
+        0,
+        1,
+        2,
+        4,
+        5,
+        3
+      ],
+      "ticks_60hz": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "loop": true,
+      "source_anchors": [
+        [
+          0.58661,
+          0.908203125
+        ],
+        [
+          0.506309,
+          0.908203125
+        ],
+        [
+          0.442099,
+          0.908203125
+        ],
+        [
+          0.507639,
+          0.908203125
+        ],
+        [
+          0.446867,
+          0.908203125
+        ],
+        [
+          0.586988,
+          0.908203125
+        ]
+      ]
+    }
+  ],
+  "registration_note": "Fixed scale and shared floor line per view. Measured cyan-hair pivots correct atlas layout drift without resizing individual poses."
+}

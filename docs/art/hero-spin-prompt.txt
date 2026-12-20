@@ -1,0 +1,21 @@
+Create an original game animation sprite sheet for the EXACT cyan-haired female thief in the reference. Use the reference as character and paint-style guidance, not an edit target. Match the SAME adult young woman, petite athletic build, short cyan ponytail, warm ochre shoulder cape with reddish lining, plum sleeveless tunic and loose plum trousers, pale wrist wraps, brown boots, compact ivory dagger in her right hand. Same soft hand-painted 1990s isometric JRPG shading and colored edges. NO thick black outline or white halo. No costume changes or second weapon.
+
+ONE sheet, exactly FOUR columns and THREE rows, twelve separate equal cells, 1536x1024 landscape if possible. Each full character isolated on a genuinely transparent background. No text, labels, grid, shadows, floor, effects or motion trails. Every complete figure and dagger remains inside its own cell with 8% margins. Keep approximately 270 pixels from head to planted feet in each cell at a consistent scale. Same ground pivot at cell center X, 91% down the cell. Perspective is an isometric game camera looking slightly down at the character, not eye level.
+
+This is a grounded 360-DEGREE SPIN ATTACK, a satisfying combo finisher. It is NOT a jump, somersault, pirouette on one airborne leg, teleport, or camera orbit. The character's torso, shoulders, hips, cape, ponytail, boots and weapon must visibly rotate through front, side and BACK views around a planted ground pivot. Short dagger remains in the same hand. Body identity and costume consistent in all frames. Cape and hair follow the rotation with believable drag. She is fighting, with focused face and bent knees; not dancing. Keep her body upright enough to read at 27 pixels tall in the final game. Draw new acting poses, not one pose rotated as a flat image.
+
+Read frames LEFT TO RIGHT across each row, then next row:
+0: Ready stance facing front three-quarter down-right (SE), dagger low forward, both knees slightly flexed; matches existing reference ready stance.
+1: COIL: same facing, weight compressed, shoulders and dagger drawn back across the body, free arm tucked for balance, visibly winds up for the spin.
+2: RELEASE: driving from the planted foot, right arm extending the dagger toward screen RIGHT (E), torso beginning to turn; cape lags behind.
+3: Facing BACK THREE-QUARTER up-right (NE), dagger sweeping toward upper-right, back shoulder and cape dominate, face almost hidden.
+4: Facing directly BACK (N), back of cyan hair and ochre cape visible, dagger extended sideways to continue sweep. No face.
+5: Facing BACK THREE-QUARTER up-left (NW), continue the SAME rotation, cape flares outward, dagger moves to upper-left. No face turned toward viewer.
+6: Facing LEFT (W) in profile, right hand and dagger sweeping left, hips and boots follow around the planted pivot.
+7: Facing front three-quarter down-left (SW), face reappears, dagger sweeping down-left, cloak whipping behind, low strong stance.
+8: Facing directly FRONT (S), dagger sweeps across the front at waist height, feet straddled under torso, free hand close to body, full rotation momentum visible.
+9: Facing front three-quarter down-right (SE) again, dagger reaches through the last forward arc, cape still flaring. This completes a FULL 360 degree turn.
+10: BRAKE: same SE view, knees soften as planted boot brakes the turn, dagger finishing low, torso leaning subtly with momentum, cape wraps back toward her shoulder.
+11: RECOVER: stable original SE ready stance, dagger down and forward, shoulders square, cloak and ponytail settling. End pose closely matches frame 0.
+
+Keep actual body size consistent across ALL cells; no shrinking in back views or spin poses. Only the figure and her dagger, no baked attack VFX. Preserve the heroine's original silhouette, flesh tones, muted clothing, and bright cyan hair. This is original production animation art meant to be reduced to GBA pixels.

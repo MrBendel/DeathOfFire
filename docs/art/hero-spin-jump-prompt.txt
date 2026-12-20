@@ -1,0 +1,19 @@
+Edit this exact original cyan-haired thief sprite sheet into a JUMPING SPIN ATTACK version. Preserve the exact heroine, facial identity, petite athletic body, cyan ponytail, ochre cape with red lining, plum sleeveless outfit and trousers, pale wrist wraps, brown boots and single short ivory dagger. Preserve its soft painted isometric RPG art style, colored edges, shading and clean isolated transparency. Keep the same image dimensions, FOUR columns and THREE rows, 12 equal cells, same ordering and rotation directions, consistent body scale. Do not add text, grid lines, shadows, ground or attack effects. Every figure stays wholly inside its own cell with transparent margins.
+
+The original sheet has planted, standing legs in every pose. Change the acting so this is a clear short acrobatic HOP with one horizontal 360-degree SPIN, NOT a somersault, vertical flip or body rotated as a flat image. Preserve the successful rotating upper-body and facing sequence. During the airborne poses, BOTH BOOTS must be visibly OFF an imagined floor: knees tucked, calves folded back underneath, no straight leg pointing down to a planted foot. The air poses should read immediately as jumping even before the game adds the vertical motion. Keep the head and torso registered at approximately their existing positions in each cell, at the same scale. The game will add the hop height; do not move the whole figure far up the sheet or miniaturize it.
+
+12 frames left-to-right, row-by-row:
+0 READY: same front three-quarter SE ready stance, grounded boots.
+1 CROUCH / LOAD: clearly deeper knees and hips, slight forward coil, boots planted, dagger drawn back, ready to spring upward.
+2 TAKEOFF facing E: right arm releases dagger outward, both feet lift, one knee pulled up and the other calf folding back; a compact springing silhouette.
+3 AIRBORNE NE: continue horizontal spin, back three-quarter view. Both knees bent upward under torso, boots tucked backward and apart enough to distinguish, cape begins flaring.
+4 AIRBORNE BACK N: show back of cyan head and ochre cape, no face. Both legs visibly bent/tucked beneath the waist, both boots airborne. Cape and ponytail sweep around from spin.
+5 AIRBORNE NW: same clockwise-on-ground direction as the original sequence. Compact bent legs, clear back view, dagger sweeps to the left.
+6 AIRBORNE W: side profile, dagger extending left. Knees tucked into an athletic midair spin, boots folded beneath her, not a standing lunge.
+7 AIRBORNE SW: face returns; stay in a compact jumping spin with both boots off the floor and bent knees. Cape flares behind.
+8 AIRBORNE FRONT S: clearly midair with knees up, boots tucked under the hips, dagger crossing in front. No planted leg.
+9 DESCEND / SE: complete the full turn back to SE, start extending both boots down in preparation to land, cape still flared.
+10 LAND / ABSORB SE: a readable low landing crouch, boots back on the original ground pivot, knees deeply compressed, dagger low, body weight caught rather than floating.
+11 RECOVER SE: stable original upright ready stance, cloak settling, original dagger and ponytail. Closely match frame 0.
+
+Maintain believable hands, exactly one dagger, consistent costume and body scale. Do not draw a second spinning character, detached body parts, energy ribbons, white outline, extra equipment or extreme expressions. Transparent background must remain truly transparent. Preserve the original as much as possible while changing the legs, anticipation and landing so the entire sequence clearly reads as an airborne spin finisher.

@@ -1,0 +1,224 @@
+{
+  "name": "hero_spin_candidate",
+  "display_name": "Thief aerial chained-knife cyclone",
+  "source": "../../art/source/hero_ash/v012-chain-cyclone/chain-spin.png",
+  "grid": [
+    4,
+    3
+  ],
+  "frame_size": [
+    64,
+    64
+  ],
+  "scale": 0.09121621621621621,
+  "source_anchor": [
+    0.5,
+    0.9375
+  ],
+  "target_anchor": [
+    32,
+    55
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302028",
+    "#382838",
+    "#504058",
+    "#287880",
+    "#886848",
+    "#c08858",
+    "#e0a870",
+    "#886040",
+    "#a08030",
+    "#d0b040",
+    "#684830",
+    "#48c8d8",
+    "#909088",
+    "#a8e8e8",
+    "#e0d8b8"
+  ],
+  "clips": [
+    {
+      "name": "attack_spin",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "ticks_60hz": [
+        1,
+        5,
+        1,
+        1,
+        2,
+        2,
+        2,
+        2,
+        2,
+        4,
+        4,
+        6
+      ],
+      "loop": false,
+      "poses": [
+        "ready",
+        "deep_coil",
+        "drive_throw_e",
+        "air_ne",
+        "air_n",
+        "air_nw",
+        "scissor_w",
+        "air_sw",
+        "air_s",
+        "whip_pull_se",
+        "skid_reel",
+        "catch"
+      ]
+    }
+  ],
+  "preview": {
+    "normal_count": 2,
+    "normal_ticks": 20,
+    "spin_start_after_attacks": 40,
+    "active_start": 7,
+    "active_end": 25,
+    "status": "Animation proposal; not connected to combat inputs yet",
+    "hop": {
+      "start": 6,
+      "land": 22,
+      "height_pixels": 22
+    },
+    "chain": {
+      "release": 6,
+      "full_extension": 9,
+      "return": 20,
+      "catch": 26,
+      "radius": 52
+    },
+    "travel": {
+      "launch": 48,
+      "skid": 6,
+      "projection": [
+        1,
+        0.5
+      ]
+    }
+  },
+  "hand_source_pixels": [
+    [
+      150,
+      215
+    ],
+    [
+      100,
+      102
+    ],
+    [
+      350,
+      104
+    ],
+    [
+      322,
+      64
+    ],
+    [
+      305,
+      73
+    ],
+    [
+      102,
+      61
+    ],
+    [
+      77,
+      91
+    ],
+    [
+      73,
+      83
+    ],
+    [
+      70,
+      81
+    ],
+    [
+      128,
+      169
+    ],
+    [
+      162,
+      194
+    ],
+    [
+      148,
+      194
+    ]
+  ],
+  "hand_offsets": [
+    [
+      -4,
+      -10
+    ],
+    [
+      -8,
+      -20
+    ],
+    [
+      14,
+      -20
+    ],
+    [
+      12,
+      -23
+    ],
+    [
+      10,
+      -22
+    ],
+    [
+      -8,
+      -24
+    ],
+    [
+      -10,
+      -21
+    ],
+    [
+      -11,
+      -22
+    ],
+    [
+      -11,
+      -22
+    ],
+    [
+      -6,
+      -14
+    ],
+    [
+      -3,
+      -11
+    ],
+    [
+      -4,
+      -11
+    ]
+  ],
+  "source_row_edges": [
+    0,
+    336,
+    666,
+    1024
+  ]
+}

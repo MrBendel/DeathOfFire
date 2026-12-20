@@ -5,6 +5,7 @@
 #include "bn_sprite_palette_item.h"
 #include "bn_sprite_palettes.h"
 #include "bn_math.h"
+#include "bn_sprite_tiles_ptr.h"
 
 #include "bn_sprite_items_hero_ash.h"
 #include "bn_sprite_items_hero_throw.h"
@@ -14,6 +15,11 @@
 #include "dof_fall_probe.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_pip.h"
+#include "bn_sprite_items_hero_cyclone.h"
+#include "dof_combo_art.h"
+#include "dof_gait.h"
+#include "dof_vertical_run_art.h"
+#include "bn_sprite_items_hero_run_vertical.h"
 
 #include "dof_iso.h"
 
@@ -22,6 +28,7 @@ namespace dof
 
 palette_probe_t palette_probe;
 fall_anim_probe_t fall_anim_probe;
+gait_probe_t gait_probe;
 static_assert(hero_avatar::fall_frames == fall_art::total_ticks);
 
 namespace
@@ -119,13 +126,13 @@ void hero_avatar::_update_pips(int charges, int max_charges)
 
 void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, bool blink,
                          int attack_tick, int attack_face_x, int attack_face_y,
-                         int throw_tick, int throw_face_x, int throw_face_y)
+                         int throw_tick, int throw_face_x, int throw_face_y, int spin_tick)
 {
     ++_tick;
     const bn::fixed_point& pos = motor.pos();
     int fx = motor.dashing() ? motor.dash_x() : motor.face_x();
     int fy = motor.dashing() ? motor.dash_y() : motor.face_y();
-    if(attack_tick >= 0 && ! motor.dashing())
+    if((attack_tick >= 0 || spin_tick >= 0) && ! motor.dashing())
     {
         fx = attack_face_x;
         fy = attack_face_y;
@@ -168,7 +175,7 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
         if(stride > bn::fixed(0.15))
         {
             _anim += stride;
-            frame = combat_art::run_start + (_anim / 4).integer() % combat_art::run_count;
+            frame = combat_art::run_start + (_anim / gait::distance_per_pose).integer() % combat_art::run_count;
         }
         else _anim = 0;
     }
@@ -225,12 +232,25 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
     {
         frame = throw_art::facing_start(fx, fy) + combat_art::pose_at(throw_tick, throw_art::ticks);
     }
-    _shown_frame = frame;
+    bool running = frame >= combat_art::run_start && frame < combat_art::run_start + combat_art::run_count &&
+                   _fall_tick < 0 && ! throwing && spin_tick < 0 && ! motor.dashing();
+    int run_pose = running ? frame - combat_art::run_start : -1;
+    int run_view = running && fx == 0 ? (fy < 0 ? 2 : 1) : 0;
+    int body_frame = run_view ? (run_view - 1) * vertical_run::count + run_pose : frame;
+    int gait_lift = run_view ? vertical_run::lifts[body_frame] : running ? gait::run_lift[run_pose] : 0;
+    _shown_frame = body_frame;
     const bn::sprite_item& body = _fall_tick >= 0 ? bn::sprite_items::hero_fall :
-                                 throwing ? bn::sprite_items::hero_throw : bn::sprite_items::hero_ash;
-    _sprite.set_tiles(body.tiles_item(), frame);
+                                 throwing ? bn::sprite_items::hero_throw :
+                                 run_view ? bn::sprite_items::hero_run_vertical : bn::sprite_items::hero_ash;
+    _sprite.set_tiles(body.tiles_item(), body_frame);
     _sprite.set_horizontal_flip(fx < 0);
-    _sprite.set_position(snap(project(pos, hero_lift)));
+    _sprite.set_position(snap(project(pos, hero_lift + gait_lift)));
+    gait_probe.pose = run_pose;
+    gait_probe.lift = gait_lift;
+    gait_probe.sprite_y = _sprite.y().round_integer();
+    gait_probe.ground_y = project(pos).y().round_integer();
+    gait_probe.view = run_view;
+    gait_probe.frame = body_frame;
     _sprite.set_z_order(depth_z(pos));
     _sprite.set_visible(! blink);
     _shadow.set_position(snap(project(pos)));
@@ -308,6 +328,28 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
             ++it;
         }
     }
+
+    if(spin_tick >= 0 && _forced_frame < 0 && _fall_tick < 0 && ! motor.dashing())
+    {
+        int pose = combat_art::pose_at(spin_tick, combo_art::ticks);
+        if(! _spin_sprite)
+        {
+            _spin_sprite = bn::sprite_items::hero_cyclone.create_sprite_optional(0, 0, pose);
+            if(_spin_sprite) _spin_sprite->set_camera(_camera);
+        }
+        if(_spin_sprite)
+        {
+            bn::sprite_tiles_ptr tiles = _spin_sprite->tiles();
+            tiles.set_tiles_ref(bn::sprite_items::hero_cyclone.tiles_item(), pose);
+            _spin_sprite->set_position(snap(project(pos, 23 + combo_art::lift[spin_tick])));
+            _spin_sprite->set_horizontal_flip(attack_face_x < 0);
+            _spin_sprite->set_z_order(depth_z(pos));
+            _spin_sprite->set_visible(! blink);
+            _sprite.set_visible(false);
+            _shown_frame = pose;
+        }
+    }
+    else _spin_sprite.reset();
 
     _fx.update();
     _update_pips(motor.charges(), max_charges);

@@ -1,0 +1,13 @@
+Create a NEW six-frame DOWN-facing run cycle for the original cyan-haired female thief in the reference. Match her exact painterly RPG sprite character, tan short cape, plum trousers, brown boots, wrist wraps and small silver dagger.
+This is a production animation sheet, not a character design sheet.
+Layout: THREE COLUMNS, TWO ROWS, equal cells, six figures total, all facing directly toward the viewer from the same slightly overhead game camera. Full bodies, equal scale, equal head height, equal floor level.
+Read order is across the top row then across the bottom row:
+Frame 1: LEFT leg forward, RIGHT leg extended backward.
+Frame 2: LEFT boot planted under hips, RIGHT knee passing forward.
+Frame 3: RIGHT leg reaches forward as LEFT leg pushes off.
+Frame 4: RIGHT leg forward, LEFT leg extended backward. This MUST be the opposite leg stance from frame 1.
+Frame 5: RIGHT boot planted under hips, LEFT knee passing forward. Opposite stance from frame 2.
+Frame 6: LEFT leg reaches forward as RIGHT leg pushes off. Opposite stance from frame 3.
+The left/right arm counter-swings with the legs. Her dagger remains in HER RIGHT hand (on the viewer's LEFT) in every pose. Do not mirror the whole figure, do not switch which hand holds the dagger.
+Clearly depict both legs and distinguish the planted boot from the lifted boot. No six copies of one leading leg. No standing idle poses. This is a gentle low run with almost no up-down head motion; no jumping or bunny hopping. Cloak trails subtly, with no huge flare. Same compact proportions and restrained shading as reference. Do not redesign or add details.
+Only the six character cutouts on a clean fully transparent background (alpha zero outside silhouettes). No glow, haze, shadows, floor, labels, text, checkerboard, outlines or scenery. Plenty of transparent margin between figures. Each figure about 320 pixels tall, centered within its cell with aligned boots and tops of heads.

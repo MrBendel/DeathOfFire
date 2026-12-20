@@ -1,0 +1,9 @@
+Edit target: Image 1, six rear-facing run poses of our original cyan-haired thief. Image 2 is the authoritative character proportion/style reference; use its bottom-row rear-facing ready poses.
+The current run sheet makes her look too tall and thin when reduced to game size. Correct her proportions in ALL SIX poses to match Image 2:
+- Make the head and cyan hair mass about 25% larger relative to the body.
+- Shorten the trousers/leg length about 20%, giving the compact sturdy proportions of the reference.
+- Broaden the shoulders, torso and tan shoulder cape about 15%. The cloak should read as the same broad short cloak seen in the reference, not a tiny cape on a slender figure.
+Keep the overall full-body figure height close to its current height by redistributing these proportions. Keep the head centers and shared foot baseline aligned across the six cells.
+Preserve the exact original thief identity, cyan hair/tuft, tan cloak, dark plum trousers, boots, wrist wraps, dagger in her RIGHT hand (viewer RIGHT), rear view, slightly overhead game camera, six distinct alternating run poses and warm painterly RPG style. All poses face away from the viewer; no face. Preserve the THREE-COLUMN TWO-ROW grid and wide gutters. Do not rotate figures, add equipment, change colors, add outlines, or make them taller.
+The result must feel like the same compact character turning from the bottom-row ready pose in Image 2 into a run. No stylistic redesign.
+Transparent RGBA background: remove all atmospheric glow, haze and shadows; alpha zero outside character silhouettes. No scenery, text, labels, floor or checkerboard.

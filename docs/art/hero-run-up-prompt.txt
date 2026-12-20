@@ -1,0 +1,13 @@
+Generate a NEW six-frame UP-facing run animation sheet of the original cyan-haired female thief in the reference, specifically matching the rear-facing character in the reference's bottom row. Use the same warm painterly late-1990s RPG game-sprite style. Tan short shoulder cloak, cyan short hair tied in a small tuft, plum loose trousers, brown boots, pale wrist wraps and small dagger held low in her RIGHT hand.
+Exactly SIX full-body figures in a THREE-column, TWO-row equal-cell grid. Every figure faces straight AWAY from the viewer (north/up), from the same slightly overhead game camera. Show her back, back of cyan hair and trailing cloak, no face. All six stay at identical scale, head height and floor baseline.
+Sequential poses, read across row 1 then row 2:
+1. LEFT leg forward (away, toward top of screen), RIGHT leg extended backward toward the viewer with the sole visible.
+2. LEFT boot planted, RIGHT knee passing under the body.
+3. RIGHT leg reaching away, LEFT boot pushing off.
+4. RIGHT leg forward away from viewer, LEFT leg backward toward viewer with sole visible. Opposite leg stance to frame 1.
+5. RIGHT boot planted, LEFT knee passing. Opposite stance to frame 2.
+6. LEFT leg reaching away, RIGHT boot pushing off. Opposite stance to frame 3.
+Make the alternating legs unmistakable. The two rows show opposite leading legs, NOT repeated frames with the same leg leading. Keep both legs visible below the short cape, restrained arm counter-swing, at least one boot near the floor. This is a fluid grounded run, almost no head bob, no hopping or high-knee leaps.
+Dagger stays in her anatomical RIGHT hand on the viewer's RIGHT in all six poses. Do not mirror the whole character to swap legs or change the weapon hand.
+Compact silhouette matching the original heroine, no new armor or costume details, no heavy sticker outline, no huge cloak billowing.
+Transparent RGBA background, alpha ZERO everywhere outside character silhouettes. No backdrop, haze, glow, shadows, floor, text, labels, borders or checkerboard. All six figures have wide transparent gutters, complete heads and boots, equal margins. Character height about 320 pixels.

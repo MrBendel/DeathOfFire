@@ -54,6 +54,23 @@ class HeroArtTests(unittest.TestCase):
             self.run_build(spec)
         self.assertFalse((self.folder / "out").exists())
 
+    def test_real_row_gutters_preserve_nominal_pose_registration(self):
+        image=Image.new("RGBA",(64,128));draw=ImageDraw.Draw(image)
+        draw.rectangle((20,20,39,43),fill=(207,170,65,255))
+        draw.rectangle((20,80,39,103),fill=(207,170,65,255))
+        image.save(self.folder/"source.png")
+        self.spec["grid"]=[1,2]
+        self.run_build()
+        with Image.open(self.folder/"out/hero_ash_se_candidate.bmp")as source:reference=source.tobytes()
+        self.spec["source_row_edges"]=[0,56,128]
+        self.run_build()
+        with Image.open(self.folder/"out/hero_ash_se_candidate.bmp")as source:self.assertEqual(source.tobytes(),reference)
+
+    def test_rejects_invalid_row_partitions(self):
+        for edges in [[0,0],[0,63],[0,32,64],[0,64.0]]:
+            spec=copy.deepcopy(self.spec);spec["source_row_edges"]=edges
+            with self.assertRaisesRegex(ValueError,"source_row_edges"):self.run_build(spec)
+
     def test_rejects_empty_pose(self):
         Image.new("RGBA", (128,64)).save(self.folder / "source.png")
         with self.assertRaisesRegex(ValueError, "empty frame"):

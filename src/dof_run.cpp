@@ -16,6 +16,8 @@
 #include "bn_optional.h"
 #include "bn_camera_ptr.h"
 #include "bn_sprite_ptr.h"
+#include "bn_sprite_tiles.h"
+#include "bn_sprite_tiles_ptr.h"
 #include "bn_sprite_affine_mat_ptr.h"
 #include "bn_sprite_double_size_mode.h"
 #include "bn_regular_bg_ptr.h"
@@ -47,6 +49,11 @@
 #include "bn_sprite_items_fireball.h"
 #include "bn_sprite_items_ember.h"
 #include "bn_sprite_items_heart.h"
+#include "bn_sprite_items_kill_streak.h"
+#include "bn_sprite_items_cyclone_fx0.h"
+#include "bn_sprite_items_cyclone_fx1.h"
+#include "bn_sprite_items_cyclone_fx2.h"
+#include "bn_sprite_items_cyclone_fx3.h"
 #include "bn_sprite_items_door_forest.h"
 #include "bn_sprite_items_door_sandstone.h"
 #include "bn_sprite_items_door_sanctum.h"
@@ -79,6 +86,10 @@
 #include "dof_cards.h"
 #include "dof_run_probe.h"
 #include "dof_pressure_probe.h"
+#include "dof_kill_streak.h"
+#include "dof_streak_art.h"
+#include "dof_combo_art.h"
+#include "dof_combo_probe.h"
 
 #include "dof_iso.h"
 #include "dof_motor.h"
@@ -98,6 +109,8 @@ namespace dof
 // Pit falls this run, read by the test harness.
 int fall_probe = 0;
 pressure_probe_t pressure_probe;
+kill_streak_t kill_streak;
+combo_probe_t combo_probe;
 
 
 combat_probe_t combat_probe;
@@ -549,6 +562,9 @@ namespace
         bn::vector<bn::sprite_ptr, 12> _boss_bar;
         bn::vector<bn::sprite_ptr, 12> _boss_name;
         bn::vector<bn::sprite_ptr, 24> _banner;
+        bn::vector<bn::sprite_ptr, 5> _streak_sprites;
+        bn::vector<bn::sprite_ptr, 4> _cyclone_fx;
+        bool _cyclone_fx_skipped = false;
 
         // hero state (world coordinates)
         bn::fixed_point _pos;  // copy of _motor.pos(), updated every frame
@@ -584,8 +600,12 @@ namespace
         int _card_show = 0;
         int _kills = 0;
         int _walk_tick = 0;
-        int _attack_cd = 0;
         int _swing_tick = -1;
+        int _spin_tick = -1;
+        int _combo_stage = 0;
+        int _combo_window = 0;
+        bool _attack_queued = false;
+        bool _spin_impacted = false;
         int _attack_x = 1;
         int _attack_y = 1;
         int _swing_id = 0;
@@ -613,6 +633,10 @@ namespace
 
         void load_room_layout(room_shape shape, unsigned seed, bool boss_room = false)
         {
+            kill_streak = kill_streak_t();
+            _streak_sprites.clear();
+            cancel_combo();
+            combo_probe = combo_probe_t();
             _shape_idx = int(shape) % int(room_shape::count);
             _biome_idx = procedural_room::biome_for_shape(shape);
             _room.generate(shape, _biome_idx, seed, _camera);
@@ -1842,7 +1866,6 @@ namespace
             _avatar.clear_effects();
             _slashes.clear();
             _swing_tick = -1;
-            _attack_cd = 0;
             combat_probe = combat_probe_t();
             throw_probe = throw_probe_t();
             _return_knife.reset();
@@ -2040,6 +2063,7 @@ namespace
                     run_probe.chest_y = _chest->pos.y().data();
                 }
 
+                kill_streak.tick();
                 if(_hitstop > 0)
                 {
                     --_hitstop;
@@ -2067,8 +2091,11 @@ namespace
                     update_camera();
                 }
 
+                update_kill_streak();
                 if(_hp <= 0)
                 {
+                    _streak_sprites.clear();
+                    kill_streak.glyphs = 0;
                     burn_out();
                     return false;
                 }
@@ -2363,6 +2390,7 @@ namespace
             _card_icon.reset();
             _card_text.clear();
             _card_show = 0;
+            cancel_combo();
             clear_stones();
             _return_knife.reset();
             _knife_chain.clear();
@@ -3051,6 +3079,115 @@ namespace
 
         // ----------------------------------------------------------------- hero
 
+        void cancel_combo()
+        {
+            _spin_tick = -1;
+            _combo_stage = 0;
+            _combo_window = 0;
+            _attack_queued = false;
+            _cyclone_fx.clear();
+            _cyclone_fx_skipped = false;
+            combo_probe.stage = 0;
+            combo_probe.tick = -1;
+            combo_probe.queued = 0;
+            combo_probe.parts = 0;
+            combo_probe.pose = -1;
+            combo_probe.lift = 0;
+        }
+
+        void update_cyclone()
+        {
+            if(_spin_tick < 0)
+            {
+                _cyclone_fx.clear();
+                combo_probe.tick = -1;
+                combo_probe.parts = 0;
+                combo_probe.pose = -1;
+                combo_probe.lift = 0;
+                combo_probe.fx_tiles = 0;
+                return;
+            }
+            const bn::sprite_item* items[] = {
+                &bn::sprite_items::cyclone_fx0, &bn::sprite_items::cyclone_fx1,
+                &bn::sprite_items::cyclone_fx2, &bn::sprite_items::cyclone_fx3
+            };
+            if(_cyclone_fx.empty() && ! _cyclone_fx_skipped)
+            {
+                // Four 32-tile pieces, leaving 128 tiles for enemy frames,
+                // pickups and hit effects that can appear during the spin.
+                if(bn::sprite_tiles::available_tiles_count() < 256) _cyclone_fx_skipped = true;
+                else
+                {
+                    for(int i = 0; i < 4; ++i)
+                    {
+                        auto sprite = items[i]->create_sprite_optional(0, 0, _spin_tick);
+                        if(! sprite)
+                        {
+                            _cyclone_fx.clear();
+                            _cyclone_fx_skipped = true;
+                            break;
+                        }
+                        sprite->set_camera(_camera);
+                        _cyclone_fx.push_back(bn::move(*sprite));
+                    }
+                }
+                if(_cyclone_fx_skipped) ++combo_probe.fx_skipped;
+            }
+            bn::fixed_point center = project(_pos, 14 + combo_art::lift[_spin_tick]);
+            int fx_tiles = 0;
+            for(int i = 0; i < _cyclone_fx.size(); ++i)
+            {
+                int dx = i % 2 ? 32 : -32;
+                if(_attack_x < 0) dx = -dx;
+                bn::sprite_tiles_ptr tiles = _cyclone_fx[i].tiles();
+                tiles.set_tiles_ref(items[i]->tiles_item(), _spin_tick);
+                fx_tiles += tiles.tiles_count();
+                combo_probe.fx_tile_ids[i] = tiles.id();
+                _cyclone_fx[i].set_horizontal_flip(_attack_x < 0);
+                _cyclone_fx[i].set_position(center + bn::fixed_point(dx, i < 2 ? -16 : 16));
+                _cyclone_fx[i].set_z_order(depth_z(_pos) + (i < 2 ? 1 : -1));
+            }
+            combo_probe.parts = _cyclone_fx.size();
+            combo_probe.fx_tiles = fx_tiles;
+            combo_probe.tiles = bn::sprite_tiles::used_tiles_count();
+            combo_probe.peak_tiles = bn::max(combo_probe.peak_tiles, combo_probe.tiles);
+            combo_probe.pose = combat_art::pose_at(_spin_tick, combo_art::ticks);
+            combo_probe.lift = combo_art::lift[_spin_tick];
+            combo_probe.tick = _spin_tick;
+            combat_probe.parts = _cyclone_fx.size();
+            combat_probe.active = _spin_tick >= combo_art::active_start && _spin_tick < combo_art::active_end;
+            if(_spin_tick == combo_art::landing_tick) _fx.spawn(fx_kind::step_dust, _pos, _attack_x < 0, 3);
+            if(! combat_probe.active) return;
+            for(enemy& e : _enemies)
+            {
+                if(e.spawn > 0 || e.hp <= 0 || e.last_swing == _swing_id) continue;
+                bn::fixed_point delta = project(e.pos) - project(_pos);
+                bn::fixed dx = delta.x();
+                bn::fixed dy = delta.y() * 2;
+                int reach = 52 + radius(e.kind);
+                if(bn::abs(dx) > reach || bn::abs(dy) > reach) continue;
+                if(dx * dx + dy * dy <= reach * reach)
+                {
+                    e.last_swing = _swing_id;
+                    e.hp -= hero_hit(_damage * 2, _gear[gear_stat::damage]);
+                    e.flash = 6;
+                    ++combo_probe.hits;
+                    ++combat_probe.hits;
+                    // One crisp impact for the whole orbit, rather than a
+                    // fresh freeze each time the chain crosses another foe.
+                    if(! _spin_impacted)
+                    {
+                        hit_pause(2);
+                        _spin_impacted = true;
+                    }
+                    on_strike_hit(e);
+                    trigger_stormcall(e.pos, nullptr);
+                    bn::sound_items::sfx_hit.play(0.7);
+                    _shake = bn::max(_shake, 3);
+                }
+            }
+        }
+
         void update_hero()
         {
             if(_fall_tick >= 0)
@@ -3063,8 +3200,9 @@ namespace
 
             if(_hp > 0)
             {
-                input.dx = int(bn::keypad::right_held()) - int(bn::keypad::left_held());
-                input.dy = int(bn::keypad::down_held()) - int(bn::keypad::up_held());
+                bool spinning = _spin_tick >= 0 && _spin_tick < combo_art::landing_tick;
+                input.dx = spinning ? 0 : int(bn::keypad::right_held()) - int(bn::keypad::left_held());
+                input.dy = spinning ? 0 : int(bn::keypad::down_held()) - int(bn::keypad::up_held());
                 input.dash_pressed = pressed(2);
             }
 
@@ -3080,6 +3218,13 @@ namespace
 
             // Slide along walls and pit ledges (dashes cross ledges).
             next_pos = _room.move(prev_pos, next_pos, hero_radius, allow_pit);
+            if(_spin_tick >= 0 && _spin_tick < combo_art::landing_tick && ! _motor.dashing())
+            {
+                int before = _spin_tick > 0 ? combo_art::travel[_spin_tick - 1] : 0;
+                int step = combo_art::travel[_spin_tick] - before;
+                const dpad_dir& aim = dpad(_attack_x, _attack_y);
+                next_pos = _room.move(prev_pos, prev_pos + bn::fixed_point(aim.wx * step, aim.wy * step), hero_radius, false);
+            }
 
             // If a dash ended mid-pit, the hero falls (see update_fall).
             if(!allow_pit && !_room.can_stand(next_pos, false))
@@ -3108,6 +3253,8 @@ namespace
 
             if(_motor.dash_started())
             {
+                if(_spin_tick >= 0) ++combo_probe.cancels;
+                cancel_combo();
                 _swing_tick = -1;
                 _slashes.clear();
                 if(_throw_tick >= 0)
@@ -3121,7 +3268,7 @@ namespace
 
             if(_throw_cd > 0) --_throw_cd;
             if(_hp > 0 && ! _motor.dashing() && pressed(4) &&
-                    _throw_tick < 0 && ! _return_knife && _throw_cd == 0 && _swing_tick < 0)
+                    _throw_tick < 0 && ! _return_knife && _throw_cd == 0 && _swing_tick < 0 && _spin_tick < 0)
             {
                 _throw_tick = 0;
                 _throw_x = _motor.face_x();
@@ -3150,19 +3297,39 @@ namespace
                 }
             }
 
-            if(_hp > 0 && ! _motor.dashing() && pressed(1) && _attack_cd == 0 && _throw_tick < 0)
+            if(_combo_window > 0 && --_combo_window == 0 && _spin_tick < 0) _combo_stage = 0;
+            if(pressed(1) && _hp > 0 && ! _motor.dashing() && _throw_tick < 0)
+                _attack_queued = true;
+            // Store one follow-up press during a swing, including hitstop.
+            // Link immediately after the normal attack's active cut.
+            if(_attack_queued && _hp > 0 && ! _motor.dashing() && _throw_tick < 0 &&
+                    _spin_tick < 0 && (_swing_tick < 0 || _swing_tick >= combo_art::normal_link_tick))
             {
-                _swing_tick = 0;
-                _attack_cd = combat_art::attack_duration + 4;
+                _attack_queued = false;
                 _attack_x = _motor.face_x();
                 _attack_y = _motor.face_y();
                 ++_swing_id;
-                bn::sound_items::sfx_slash.play(0.6);
-            }
-
-            if(_attack_cd > 0)
-            {
-                --_attack_cd;
+                if(_combo_stage == 2)
+                {
+                    _combo_stage = 3;
+                    _spin_tick = 0;
+                    _spin_impacted = false;
+                    _cyclone_fx_skipped = false;
+                    _swing_tick = -1;
+                    _slashes.clear();
+                    _return_knife.reset();
+                    _knife_chain.clear();
+                    ++combo_probe.finishers;
+                    bn::sound_items::sfx_slash.play(0.8, 0.8, 0);
+                }
+                else
+                {
+                    _combo_stage = _combo_stage == 1 ? 2 : 1;
+                    _swing_tick = 0;
+                    ++combo_probe.normals;
+                    bn::sound_items::sfx_slash.play(0.6);
+                }
+                _combo_window = 48;
             }
 
             if(_invuln > 0)
@@ -3179,9 +3346,18 @@ namespace
             update_return_knife();
             bool blink = _invuln > 0 && ! _motor.dashing() && (_invuln / 3) % 2;
             _avatar.update(_motor, _tuning.dash_charges, _hit_flash > 0, blink, _swing_tick, _attack_x, _attack_y,
-                           _throw_tick, _throw_x, _throw_y);
+                           _throw_tick, _throw_x, _throw_y, _spin_tick);
             combat_probe.body_frame = _avatar.frame_index();
             update_slash();
+            update_cyclone();
+            combo_probe.stage = _combo_stage;
+            combo_probe.queued = _attack_queued;
+            if(_spin_tick >= 0 && ++_spin_tick >= combo_art::duration)
+            {
+                _spin_tick = -1;
+                _combo_stage = 0;
+                _combo_window = 0;
+            }
             if(_swing_tick >= 0 && ++_swing_tick >= combat_art::attack_duration)
             {
                 _swing_tick = -1;
@@ -3196,6 +3372,7 @@ namespace
         // on the last safe ground with 1 health less. Nothing can hit them meanwhile.
         void start_fall()
         {
+            cancel_combo();
             _fall_tick = 0;
             _invuln = hero_avatar::fall_frames + 1;
             _swing_tick = -1;
@@ -3225,7 +3402,6 @@ namespace
                 ++fall_probe;
             }
 
-            if(_attack_cd > 0) --_attack_cd;
             if(_throw_cd > 0) --_throw_cd;
             if(_hit_flash > 0) --_hit_flash;
             update_return_knife();
@@ -3497,7 +3673,7 @@ namespace
                     e.last_swing = _swing_id;
                     e.hp -= hero_hit(_damage, _gear[gear_stat::damage]);
                     ++combat_probe.hits;
-                    hit_pause(e.hp <= 0 ? 4 : 2);
+                    hit_pause(e.hp <= 0 ? 2 : 1);
                     e.flash = 6;
 
                     if(e.kind != enemy_kind::warden)
@@ -3544,6 +3720,8 @@ namespace
         void on_kill(const bn::fixed_point& at)
         {
             ++_kills;
+            kill_streak.kill();
+            rebuild_kill_streak();
             int every = _gear[gear_stat::heal_kills];
             if(every > 0 && _kills % every == 0 && _hp < _max_hp)
             {
@@ -3554,6 +3732,55 @@ namespace
             if(_gear_rng.get_int(1000) < 8)   // 0.8%: a card
             {
                 drop_card(at, bn::fixed(_gear_rng.get_int(360)));
+            }
+        }
+
+        void rebuild_kill_streak()
+        {
+            _streak_sprites.clear();
+            if(kill_streak.visible())
+            {
+                bn::string<8> value = bn::to_string<4>(kill_streak.count);
+                value += "X!";
+                for(char c : value)
+                {
+                    int frame = c == 'X' ? 10 : c == '!' ? 11 : c - '0';
+                    bn::sprite_ptr sprite = bn::sprite_items::kill_streak.create_sprite(0, 0, frame);
+                    sprite.set_bg_priority(0);
+                    sprite.set_z_order(-20);
+                    _streak_sprites.push_back(bn::move(sprite));
+                }
+            }
+            kill_streak.glyphs = _streak_sprites.size();
+        }
+
+        void update_kill_streak()
+        {
+            if(! kill_streak.visible())
+            {
+                _streak_sprites.clear();
+                kill_streak.glyphs = 0;
+                return;
+            }
+            bn::string<8> value = bn::to_string<4>(kill_streak.count);
+            value += "X!";
+            int width = 2;
+            int frames[5];
+            for(int i = 0; i < value.size(); ++i)
+            {
+                char c = value[i];
+                frames[i] = c == 'X' ? 10 : c == '!' ? 11 : c - '0';
+                width += streak_art::widths[frames[i]] - 2;
+            }
+            bn::fixed_point screen = project(_pos) - _cam_pos;
+            int bounce = kill_streak.age < 10 ? (kill_streak.age < 3 ? 2 : kill_streak.age < 7 ? 4 : 2) : 0;
+            // Keep the small pop on screen, below the permanent HUD.
+            int x = bn::clamp(screen.x().round_integer() + 29 - width / 2, -116, 116 - width);
+            int y = bn::clamp(screen.y().round_integer() - 45 - bounce, -58, 76 - streak_art::height);
+            for(int i = 0; i < _streak_sprites.size(); ++i)
+            {
+                _streak_sprites[i].set_position(x + 16, y + 16);
+                x += streak_art::widths[frames[i]] - 2;
             }
         }
 

@@ -118,6 +118,12 @@ def build(manifest_path: Path, out: Path, strict: bool = False, spec_override: d
     # Generators may return odd dimensions. Round boundaries, never resize the
     # whole atlas or accumulate truncation error from cell to cell.
     cw, ch = source.width / cols, source.height / rows
+    row_edges = spec.get("source_row_edges")
+    if row_edges is not None:
+        if (len(row_edges) != rows+1 or row_edges[0] != 0 or row_edges[-1] != source.height or
+                any(not isinstance(y,int) for y in row_edges) or
+                any(a>=b for a,b in zip(row_edges,row_edges[1:]))):
+            raise ValueError("source_row_edges must partition the source height into increasing rows")
     scale = float(spec.get("scale", min(fw/cw, fh/ch)))
     if not math.isfinite(scale) or scale <= 0:
         raise ValueError("scale must be finite and positive")
@@ -143,13 +149,19 @@ def build(manifest_path: Path, out: Path, strict: bool = False, spec_override: d
                 raise ValueError(f"{name}: cell {cell} outside atlas")
             used_cells.add(cell)
             col, row = cell % cols, cell // cols
-            pose = source.crop((round(col*cw),round(row*ch),round((col+1)*cw),round((row+1)*ch)))
+            top = row_edges[row] if row_edges is not None else round(row*ch)
+            bottom = row_edges[row+1] if row_edges is not None else round((row+1)*ch)
+            pose = source.crop((round(col*cw),top,round((col+1)*cw),bottom))
             source_bbox = pose.getchannel("A").point(lambda a: 255 if a >= threshold else 0).getbbox()
             if source_bbox and (source_bbox[0] == 0 or source_bbox[1] == 0 or source_bbox[2] == pose.width or source_bbox[3] == pose.height):
                 warnings.append(f"{name}[{n}] cell {cell}: artwork touches source cell boundary; inspect for cross-cell bleed")
             # Never recenter from bounding boxes: pose motion must survive conversion.
             anchor = clip.get("source_anchors", [spec["source_anchor"]]*len(cells))[n]
-            sw, sh = max(1, round(cw*scale)), max(1, round(ch*scale))
+            if row_edges is not None:
+                # Extraction boundaries can follow real blank gutters while the
+                # authored pivot stays in the original nominal-grid coordinates.
+                anchor = [anchor[0], (row*ch + anchor[1]*ch - top)/(bottom-top)]
+            sw, sh = max(1, round(cw*scale)), max(1, round((bottom-top if row_edges is not None else ch)*scale))
             pose = pose.resize((sw,sh), filters[method])
             ox = round(target[0] - anchor[0]*sw)
             oy = round(target[1] - anchor[1]*sh)

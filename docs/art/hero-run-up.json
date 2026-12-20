@@ -1,0 +1,92 @@
+{
+  "name": "hero_run_up",
+  "display_name": "Thief running up",
+  "source": "../../art/source/hero_ash/v018-run-up-size/run.png",
+  "grid": [
+    3,
+    2
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "scale": 0.051111111111111114,
+  "source_anchor": [
+    0.5,
+    0.9375
+  ],
+  "target_anchor": [
+    17,
+    28
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302028",
+    "#382838",
+    "#504058",
+    "#287880",
+    "#886848",
+    "#c08858",
+    "#e0a870",
+    "#886040",
+    "#a08030",
+    "#d0b040",
+    "#684830",
+    "#48c8d8",
+    "#909088",
+    "#a8e8e8",
+    "#e0d8b8"
+  ],
+  "clips": [
+    {
+      "name": "run_n",
+      "facing": "N",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "ticks_60hz": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "loop": true,
+      "source_anchors": [
+        [
+          0.532981,
+          0.9375
+        ],
+        [
+          0.480857,
+          0.9375
+        ],
+        [
+          0.478878,
+          0.9375
+        ],
+        [
+          0.534937,
+          0.9375
+        ],
+        [
+          0.480878,
+          0.9375
+        ],
+        [
+          0.480492,
+          0.9375
+        ]
+      ]
+    }
+  ],
+  "registration_note": "Fixed scale and shared floor line per view. Measured cyan-hair pivots correct atlas layout drift without resizing individual poses."
+}
