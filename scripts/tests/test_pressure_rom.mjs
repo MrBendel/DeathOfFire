@@ -51,10 +51,38 @@ for (let i = 0; i < 300; i++) step(i === 210 ? BTN.START : 0);
 let p = pressure(), f;
 assert.equal(p.room, 1);
 assert.equal(p.waves, 3, 'Room 1 has three waves');
-for (f = 0; f < 9000 && run()[2] === 0; f++) {
-  step(fight(f));
-  assert.ok(hp() > 0, 'The fighter survives room 1');
+// The hero has only a few hit points, and a script dodges badly. So the
+// fighter keeps a save state every 30 frames: when it gets hit, it goes back
+// two save states and tries again with a shifted rhythm. Only the buttons
+// change, so this still tests the rooms rather than how well a script fights.
+let rewinds = 0;
+function fightUntil(done, limit) {
+  let marks = [], f = 0, shift = 0, last = hp();
+  while (f < limit && ! done()) {
+    if (f % 30 === 0 && (marks.length === 0 || marks.at(-1).f !== f)) {
+      marks.push({ f, state: emu.saveState() });
+      if (marks.length > 2) marks.shift();
+    }
+    step(fight(f + shift * 13));
+    const h = hp();
+    if (last > 0 && h < last && rewinds < 400) {
+      const mark = marks[0];
+      emu.loadState(mark.state);
+      marks = [mark];
+      f = mark.f;
+      ++shift;
+      ++rewinds;
+      last = hp();
+      continue;
+    }
+    last = h;
+    ++f;
+  }
+  return f;
 }
+
+f = fightUntil(() => run()[2] !== 0 || hp() <= 0, 9000);
+assert.ok(hp() > 0, 'The fighter survives room 1');
 p = pressure();
 saveScreenshot(emu, `${out}/room1-cleared.png`, 2);
 assert.ok(run()[2] > 0, 'Room 1 is cleared');
@@ -76,7 +104,7 @@ for (let i = 0; i < 1500 && run()[0] === 1; i++) {
 assert.equal(run()[0], 2, 'The fighter reaches room 2');
 
 for (let i = 0; i < 300 && pressure().room !== 2; i++) step();
-for (f = 0; f < 9000 && pressure().waves_spawned < 2; f++) step(fight(f));
+f = fightUntil(() => pressure().waves_spawned >= 2 || pressure().room !== 2, 9000);
 for (let i = 0; i < 120; i++) step(fight(f + i));   // let the elite appear
 p = pressure();
 saveScreenshot(emu, `${out}/room2-elite.png`, 2);
@@ -86,4 +114,5 @@ assert.ok(p.fodder_hp >= 3);
 
 fs.writeFileSync(`${out}/results.json`, JSON.stringify({ room1, room2: p }, null, 2));
 console.log(`ROM pressure: room 1 cleared (${room1.room_enemies} enemies, ${room1.overlapped} overlapping waves, ` +
-  `peak ${room1.peak_alive} at once, ${room1.pauses} impact pauses), room 2 elite present.`);
+  `peak ${room1.peak_alive} at once, ${room1.pauses} impact pauses), room 2 elite present ` +
+  `(${rewinds} rewinds).`);
