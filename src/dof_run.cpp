@@ -64,6 +64,7 @@
 #include "bn_sprite_items_props.h"
 #include "bn_sprite_items_prop_tree.h"
 #include "bn_sprite_items_prop_giant_tree.h"
+#include "bn_sprite_items_prop_redwood.h"
 #include "bn_sprite_items_canopy_dither.h"
 #include "bn_sprite_items_prop_pillar.h"
 #include "bn_sprite_items_prop_monolith.h"
@@ -1407,9 +1408,10 @@ namespace
             for(int i = 0; i < n; ++i)
             {
                 const bn::fixed_point& p = spots[i];
-                // Forest rooms feature 2 towering native-1:1 Giant Ancient Landmark Trees
-                // (4x 64x64 quadrants sharing prop_tree's OBJ palette -> zero extra palettes!)
-                bool is_giant_tree = (! is_causeway) && ((biome_idx % 3) == 0) && (i < 2);
+                // Forest rooms mix Giant Canopy Oaks, Colossal 192px Redwoods, and Classic Broadleaf Oaks!
+                bool is_forest = (! is_causeway) && ((biome_idx % 3) == 0);
+                bool is_giant_tree = is_forest && (i == 0);
+                bool is_redwood = is_forest && (i == 1 || i == 3);
                 bool is_brazier = (! is_causeway) && (i >= 6) && ((biome_idx % 3) != 0);
 
                 if(is_giant_tree)
@@ -1444,11 +1446,12 @@ namespace
                     continue;
                 }
 
-                const bool is_tall_2part = (! is_brazier) &&
-                    (&obs_item == &bn::sprite_items::prop_tree || &obs_item == &bn::sprite_items::prop_pillar);
+                const bn::sprite_item& cur_item = is_redwood ? bn::sprite_items::prop_redwood : obs_item;
+                const bool is_tall_3part = (! is_brazier) &&
+                    (&cur_item == &bn::sprite_items::prop_redwood || &cur_item == &bn::sprite_items::prop_pillar);
                 bn::sprite_ptr spr = is_brazier
                     ? bn::sprite_items::props.create_sprite(project(p, prop_lift), 0)
-                    : obs_item.create_sprite(project(p, obs_lift), 0);
+                    : cur_item.create_sprite(project(p, obs_lift), 0);
                 bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p, is_brazier ? 0 : 4));
                 spr.set_camera(_camera);
                 sh.set_camera(_camera);
@@ -1458,12 +1461,12 @@ namespace
                 sh.set_blending_enabled(true);
                 int8_t tall_off = -1;
                 uint8_t tall_parts = 0;
-                if(is_tall_2part && _giant_tree_parts.size() + 2 <= _giant_tree_parts.max_size())
+                if(is_tall_3part && _giant_tree_parts.size() + 2 <= _giant_tree_parts.max_size())
                 {
                     tall_off = int8_t(_giant_tree_parts.size());
                     for(int part_idx = 1; part_idx <= 2; ++part_idx)
                     {
-                        bn::sprite_ptr seg = obs_item.create_sprite(project(p, obs_lift + part_idx * 64), part_idx);
+                        bn::sprite_ptr seg = cur_item.create_sprite(project(p, obs_lift + part_idx * 64), part_idx);
                         seg.set_camera(_camera);
                         seg.set_z_order(z);
                         _giant_tree_parts.push_back(bn::move(seg));
