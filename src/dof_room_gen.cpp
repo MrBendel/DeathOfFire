@@ -23,6 +23,7 @@
 #include "bn_regular_bg_items_arena_sandstone_chasm.h"
 #include "bn_regular_bg_items_arena_ember_causeway.h"
 #include "bn_regular_bg_items_arena_ember_lava.h"
+#include "bn_regular_bg_items_arena_forest_water.h"
 #include "bn_regular_bg_items_arena_sanctum.h"
 #include "bn_regular_bg_items_weather_sandstone.h"
 #include "bn_regular_bg_items_weather_sanctum.h"
@@ -1098,6 +1099,12 @@ namespace dof
             break;
         case room_shape::forest_brook:
             _bg = bn::regular_bg_items::arena_forest_brook.create_bg(0, 0);
+            _under_bg = bn::regular_bg_items::arena_forest_water.create_bg(0, 0);
+            _under_bg->set_camera(camera);
+            _under_bg->set_priority(3);
+            _under_bg->set_z_order(10);
+            _under_hbe_deltas.fill(0);
+            _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
             {
                 // Z-sorted foreground wooden bridge handrail sprites for ALL 3 bridges
                 // (hflip=false for SW-NE '/' bridges, hflip=true for SE-NW '\' bridges!)
@@ -1124,6 +1131,12 @@ namespace dof
             break;
         case room_shape::forest_causeway:
             _bg = bn::regular_bg_items::arena_forest_causeway.create_bg(0, 0);
+            _under_bg = bn::regular_bg_items::arena_forest_water.create_bg(0, 0);
+            _under_bg->set_camera(camera);
+            _under_bg->set_priority(3);
+            _under_bg->set_z_order(10);
+            _under_hbe_deltas.fill(0);
+            _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
             {
                 static constexpr int rail_pos[2][2] = { { 21, -35 }, { 53, -19 } };
                 for(const auto& rp : rail_pos)
@@ -1250,18 +1263,21 @@ namespace dof
         }
         if(_under_bg)
         {
-            // Slow diagonal magma current drift along the NE -> SW lava river
-            bn::fixed lx = -bn::fixed(tick) * bn::fixed(0.16);
-            bn::fixed ly = bn::fixed(tick) * bn::fixed(0.08);
+            // Diagonal liquid current drift along the NE -> SW river / lava channel
+            const bool is_lava = (_shape == room_shape::ember_causeway);
+            bn::fixed lx = -bn::fixed(tick) * (is_lava ? bn::fixed(0.16) : bn::fixed(0.24));
+            bn::fixed ly =  bn::fixed(tick) * (is_lava ? bn::fixed(0.08) : bn::fixed(0.12));
             _under_bg->set_position(lx, ly);
             if(_under_hbe)
             {
-                // Per-scanline GBA HBlank sine-wave displacement (+/- 2.25 px liquid ripple!)
-                int base_angle = (tick * 3) % 360;
+                // Per-scanline GBA HBlank sine-wave displacement (gentle stream ripple vs heavier molten wave)
+                const bn::fixed amp = is_lava ? bn::fixed(2.25) : bn::fixed(1.6);
+                const int freq = is_lava ? 7 : 9;
+                int base_angle = (tick * (is_lava ? 3 : 4)) % 360;
                 for(int y = 0; y < bn::display::height(); ++y)
                 {
-                    int a = (base_angle + y * 7) % 360;
-                    _under_hbe_deltas[y] = bn::degrees_lut_sin(a) * bn::fixed(2.25);
+                    int a = (base_angle + y * freq) % 360;
+                    _under_hbe_deltas[y] = bn::degrees_lut_sin(a) * amp;
                 }
                 _under_hbe->reload_deltas_ref();
             }
