@@ -72,6 +72,7 @@
 #include "bn_sprite_items_prop_stalagmite.h"
 #include "bn_sprite_items_prop_monolith.h"
 #include "bn_sprite_items_destructibles.h"
+#include "bn_sprite_items_destructible_crystal.h"
 #include "bn_sprite_items_vfx_lightning.h"
 #include "bn_sprite_items_vfx_knife.h"
 #include "bn_sprite_items_thief_knife.h"
@@ -1508,7 +1509,10 @@ namespace
                 bn::fixed_point bpos = _room.barricade_spot();
                 if(! _props.full())
                 {
-                    bn::sprite_ptr bspr = bn::sprite_items::destructibles.create_sprite(project(bpos, 13), 0);
+                    const bool is_cavern = (_room.current_shape() == room_shape::cavern_gorge);
+                    bn::sprite_ptr bspr = is_cavern
+                        ? bn::sprite_items::destructible_crystal.create_sprite(project(bpos, 13), 0)
+                        : bn::sprite_items::destructibles.create_sprite(project(bpos, 13), 0);
                     bn::sprite_ptr bsh = bn::sprite_items::shadow.create_sprite(project(bpos, 2));
                     bspr.set_camera(_camera);
                     bsh.set_camera(_camera);
@@ -1538,14 +1542,16 @@ namespace
             _destructibles.clear();
             bn::fixed_point dspots[6];
             int dn = _room.fill_destructible_spots(dspots, 6, spots, n, unsigned(_rng.get_int(0, 65535)));
-            uint8_t b_id = uint8_t(biome_idx % 3);
+            const bool is_cavern_dest = (_room.current_shape() == room_shape::cavern_gorge);
+            uint8_t b_id = is_cavern_dest ? 3 : uint8_t(biome_idx % 3);
             constexpr int dest_lift = 13;  // 32x32 anchored on row 29
 
             for(int i = 0; i < dn; ++i)
             {
                 const bn::fixed_point& p = dspots[i];
-                bn::sprite_ptr spr = bn::sprite_items::destructibles.create_sprite(
-                    project(p, dest_lift), b_id * 4);
+                bn::sprite_ptr spr = is_cavern_dest
+                    ? bn::sprite_items::destructible_crystal.create_sprite(project(p, dest_lift), 0)
+                    : bn::sprite_items::destructibles.create_sprite(project(p, dest_lift), b_id * 4);
                 bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p));
                 spr.set_camera(_camera);
                 sh.set_camera(_camera);
@@ -1568,7 +1574,14 @@ namespace
             d.state = 1;
             _room.remove_solid(d.pos);
             d.timer = 4;  // 4-frame impact flash & crack
-            set_frame(d.sprite, bn::sprite_items::destructibles, d.biome * 4 + 1);
+            if(d.biome == 3)
+            {
+                set_frame(d.sprite, bn::sprite_items::destructible_crystal, 1);
+            }
+            else
+            {
+                set_frame(d.sprite, bn::sprite_items::destructibles, d.biome * 4 + 1);
+            }
             bn::sound_items::sfx_hit.play_optional(0.55, 1.35, 0);
             _shake = bn::max(_shake, 3);
         }
@@ -1593,7 +1606,14 @@ namespace
                     {
                         d.state = 2;
                         d.timer = 5;  // 5-frame flying splinters / fiery burst
-                        set_frame(d.sprite, bn::sprite_items::destructibles, d.biome * 4 + 2);
+                        if(d.biome == 3)
+                        {
+                            set_frame(d.sprite, bn::sprite_items::destructible_crystal, 1);
+                        }
+                        else
+                        {
+                            set_frame(d.sprite, bn::sprite_items::destructibles, d.biome * 4 + 2);
+                        }
                         d.shadow.reset();
 
                         // Drop loot (1 ember, or rare +1 HP forest recovery when hurt)
@@ -1639,7 +1659,14 @@ namespace
                     if(--d.timer == 0)
                     {
                         d.state = 3;  // persistent rubble flat on floor behind characters
-                        set_frame(d.sprite, bn::sprite_items::destructibles, d.biome * 4 + 3);
+                        if(d.biome == 3)
+                        {
+                            set_frame(d.sprite, bn::sprite_items::destructible_crystal, 1);
+                        }
+                        else
+                        {
+                            set_frame(d.sprite, bn::sprite_items::destructibles, d.biome * 4 + 3);
+                        }
                         d.sprite.set_z_order(990);
                     }
                 }
