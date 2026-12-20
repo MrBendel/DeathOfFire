@@ -14,7 +14,7 @@ for(let room=0;room<10;room++){
  let peak=0,visible=0,ids;
  const before=ints('combo_probe',18)[2];
  for(let frame=0;frame<300;frame++){
-  const phase=frame%75,p=step([0,5,21].includes(phase)?BTN.A:0);
+  const phase=frame%75,p=step([0,5,17,29].includes(phase)?BTN.A:0);
   peak=Math.max(peak,p[10]);
   if(phase===0)ids=undefined;
   if(p[3]>=0&&p[9]===4){
@@ -34,7 +34,7 @@ for(let room=0;room<10;room++){
 // A real boss encounter also loads its two large body sprites.
 boot();step(BTN.R|BTN.B|BTN.SELECT);for(let i=0;i<170;i++)step();
 let observed=false;
-for(let i=0;i<78;i++){const p=step([0,5,21].includes(i)?BTN.A:0);if(p[3]>=0)observed=true;}
+for(let i=0;i<78;i++){const p=step([0,5,17,29].includes(i)?BTN.A:0);if(p[3]>=0)observed=true;}
 assert.ok(observed,'The combo runs in the real Thornhide encounter');
 assert.equal(ints('run_probe',2)[0],4);
 fs.writeFileSync(`${out}/results.json`,JSON.stringify({scenes,boss:ints('combo_probe',18)},null,2));

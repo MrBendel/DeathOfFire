@@ -274,6 +274,9 @@ namespace
     constexpr int thorn_grow_ticks = 8;         // sprouting, harmless
     constexpr int thorn_radius = 11;
 
+    // After a swing ends, how long the next press still continues the chain.
+    constexpr int combo_grace_ticks = 14;
+
     struct thrown_stone
     {
         bn::sprite_ptr sprite;
@@ -603,6 +606,7 @@ namespace
         int _hp = 3;
         int _damage = 1;
         int _hitstop = 0;        // impact pause frames left: the world holds still
+        bool _menu_press = false;     // the A that closed a menu is not an attack
         int _press_buffer = 0;   // A/B/R pressed during a pause (1/2/4), used after it
         int _depth = 1;          // room number, for enemy health
 
@@ -628,8 +632,10 @@ namespace
         int _walk_tick = 0;
         int _swing_tick = -1;
         int _spin_tick = -1;
-        int _combo_stage = 0;
+        int _combo_stage = 0;       // swings so far in the chain (1-3); 4 while the spin plays
         int _combo_window = 0;
+        int _swing_stage = 0;       // the swing on screen: 2 is a backhand, 3 the heavy cut
+        bool _lunge = false;        // A A Dash: the dash cuts everything it passes
         bool _attack_queued = false;
         bool _spin_impacted = false;
         int _attack_x = 1;
@@ -1826,6 +1832,7 @@ namespace
         bool pressed(int bit)
         {
             bool now = bit == 1 ? bn::keypad::a_pressed() : bit == 2 ? bn::keypad::b_pressed() : bn::keypad::r_pressed();
+            if(now && bit == 1 && _menu_press) return false;
             if(now) return true;
             if(_press_buffer & bit)
             {
@@ -2102,6 +2109,7 @@ namespace
                 {
                     update_hero();
                     _press_buffer = 0;
+                    _menu_press = false;
                     update_enemies();
                     _fx.update();
                     update_projectiles();
@@ -2462,6 +2470,9 @@ namespace
         // Up to 3 choices from a reward door. Stoke levels up a boon already held.
         void choose_boon(reward_kind kind)
         {
+            // The game resumes in the same frame the pick is confirmed, so
+            // that A press would otherwise also swing the sword.
+            _menu_press = true;
             // A card still flipping gives its sprites back to the menu.
             _card_face.reset();
             _card_icon.reset();
@@ -3144,6 +3155,7 @@ namespace
             _spin_tick = -1;
             _combo_stage = 0;
             _combo_window = 0;
+            _lunge = false;
             _attack_queued = false;
             _cyclone_fx.clear();
             _cyclone_fx_skipped = false;
@@ -3311,7 +3323,27 @@ namespace
                 return;
             }
 
-            if(_motor.dash_started())
+            bool lunge = _motor.dash_started() && _spin_tick < 0 && _combo_window > 0 &&
+                         (_combo_stage == 2 || _combo_stage == 3);
+            if(lunge)
+            {
+                // A A Dash: the dash becomes a lunge that cuts through
+                // everything it passes, keeping the dash's invulnerability.
+                cancel_combo();
+                _lunge = true;
+                _attack_queued = false;
+                _attack_x = _motor.dash_x();
+                _attack_y = _motor.dash_y();
+                ++_swing_id;
+                _swing_stage = 0;
+                _swing_tick = combat_art::active_start;
+                _slashes.clear();
+                ++combo_probe.lunges;
+                bn::sound_items::sfx_slash.play_optional(0.8, 1.2, 0);
+                bn::sound_items::sfx_dash.play_optional(0.5, 1.1, 0);
+                _fx.spawn(fx_kind::sparks, _pos, _attack_x < 0, 2);
+            }
+            else if(_motor.dash_started())
             {
                 if(_spin_tick >= 0) ++combo_probe.cancels;
                 cancel_combo();
@@ -3369,9 +3401,9 @@ namespace
                 _attack_x = _motor.face_x();
                 _attack_y = _motor.face_y();
                 ++_swing_id;
-                if(_combo_stage == 2)
+                if(_combo_stage == 3)
                 {
-                    _combo_stage = 3;
+                    _combo_stage = 4;
                     _spin_tick = 0;
                     _spin_impacted = false;
                     _cyclone_fx_skipped = false;
@@ -3384,12 +3416,16 @@ namespace
                 }
                 else
                 {
-                    _combo_stage = _combo_stage == 1 ? 2 : 1;
+                    _combo_stage = _combo_stage >= 1 && _combo_stage <= 2 ? _combo_stage + 1 : 1;
+                    _swing_stage = _combo_stage;
                     _swing_tick = 0;
                     ++combo_probe.normals;
-                    bn::sound_items::sfx_slash.play_optional(0.6);
+                    bn::sound_items::sfx_slash.play_optional(_swing_stage == 3 ? 0.75 : 0.6,
+                                                             _swing_stage == 3 ? 0.85 : _swing_stage == 2 ? 1.1 : 1, 0);
                 }
-                _combo_window = 48;
+                // The chain carries on only if the next press comes soon
+                // after this swing ends: a quarter second, then it resets.
+                _combo_window = combat_art::attack_duration + combo_grace_ticks;
             }
 
             if(_invuln > 0)
@@ -3418,6 +3454,17 @@ namespace
                 _combo_stage = 0;
                 _combo_window = 0;
             }
+            if(_lunge && _motor.dashing())
+            {
+                // The arc stays out in front for the whole lunge.
+                _swing_tick = combat_art::active_start + 1;
+            }
+            else if(_lunge)
+            {
+                _lunge = false;
+            }
+            combo_probe.lunging = _lunge;
+            combo_probe.swing = _swing_tick >= 0 ? (_lunge ? 4 : _swing_stage) : 0;
             if(_swing_tick >= 0 && ++_swing_tick >= combat_art::attack_duration)
             {
                 _swing_tick = -1;
@@ -3657,6 +3704,8 @@ namespace
         {
             int slash_level = _book.level(boon_id::wide_arc);
             bn::fixed scale = bn::fixed(combat_art::slash_scale_x100(slash_level)) / 100;
+            bool heavy = _swing_stage == 3 && ! _lunge;
+            if(heavy) scale = scale * 6 / 5;       // the third cut reaches further
             combat_probe.slash_tier = slash_level;
             combat_probe.scale_x100 = combat_art::slash_scale_x100(slash_level);
             combat_probe.reach = (combat_art::reach * scale).round_integer();
@@ -3706,6 +3755,7 @@ namespace
             }
             _slash_mat.set_rotation_angle(angle);
             _slash_mat.set_scale(scale);
+            _slash_mat.set_vertical_flip(_swing_stage == 2 && ! _lunge);   // backhand
             for(int i = 0; i < _slashes.size(); ++i)
             {
                 bn::fixed dx = (i % 2 * 32 + 16 - 12) * scale;
@@ -3743,14 +3793,18 @@ namespace
                 if(in_sweep(e.pos, radius(e.kind)))
                 {
                     e.last_swing = _swing_id;
-                    e.hp -= hero_hit(_damage, _gear[gear_stat::damage]);
+                    // Heavy third cut and the lunge hit half again as hard.
+                    int damage = heavy || _lunge ? _damage + (_damage + 1) / 2 : _damage;
+                    e.hp -= hero_hit(damage, _gear[gear_stat::damage]);
                     ++combat_probe.hits;
-                    hit_pause(e.hp <= 0 ? 2 : 1);
+                    if(_lunge) ++combo_probe.lunge_hits;
+                    hit_pause(e.hp <= 0 || heavy ? 2 : 1);
                     e.flash = 6;
 
                     if(e.kind != enemy_kind::warden)
                     {
-                        e.knock = bn::fixed_point(dir.x() * 3, dir.y() * 3);
+                        int knock = heavy || _lunge ? 5 : 3;
+                        e.knock = bn::fixed_point(dir.x() * knock, dir.y() * knock);
                     }
 
                     bn::sound_items::sfx_hit.play_optional(0.7);

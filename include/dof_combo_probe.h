@@ -19,6 +19,10 @@ namespace dof
         int fx_skipped = 0;
         int fx_tiles = 0;
         int fx_tile_ids[4] = {};
+        int swing = 0;          // which swing of the chain is playing: 1, 2 (backhand), 3 (heavy)
+        int lunges = 0;         // A A Dash: dashes that became a cutting lunge
+        int lunge_hits = 0;
+        int lunging = 0;
     };
     extern combo_probe_t combo_probe;
 }

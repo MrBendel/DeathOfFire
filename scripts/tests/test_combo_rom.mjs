@@ -8,9 +8,10 @@ const names=['stage','normals','finishers','tick','queued','hits','cancels','pos
 function probe(){return Object.fromEntries(ints('combo_probe',10).map((v,i)=>[names[i],v]));}
 function step(buttons=0){emu.setButtons(buttons);emu.step();return probe();}
 function boot(){emu.reset();for(let i=0;i<300;i++)step(i===210?BTN.START:0);}
-boot();let starts=[],old=0,poses=new Set(),peak=0,shot=false,spinStart,spinEnd,tileIds;
+boot();let starts=[],old=0,poses=new Set(),peak=0,shot=false,spinStart,spinEnd,tileIds,swings=[];
 for(let i=0;i<90;i++){
- const p=step([0,5,21].includes(i)?BTN.A:0);
+ const p=step([0,5,17,29].includes(i)?BTN.A:0);
+ const sw=ints('combo_probe',19)[18];if(sw&&swings[swings.length-1]!==sw)swings.push(sw);
  if(p.normals>old){starts.push(i);old=p.normals;}
  if(p.tick>=0){
   poses.add(p.pose);peak=Math.max(peak,p.lift);assert.equal(p.parts,4);
@@ -24,32 +25,43 @@ for(let i=0;i<90;i++){
 }
 const travel=Math.hypot((spinEnd[0]-spinStart[0])/4096,(spinEnd[1]-spinStart[1])/4096);
 assert.ok(travel<=9,`Planted finisher only travels eight units (${travel})`);
-assert.equal(probe().normals,2);assert.equal(probe().finishers,1,'Third buffered press executes the cyclone');
-assert.ok(starts[1]-starts[0]<=13,'Follow-up starts at recovery tick 12, with no dead cooldown');
+assert.equal(probe().normals,3);assert.equal(probe().finishers,1,'Fourth buffered press executes the cyclone');
+assert.deepEqual(swings,[1,2,3],'Swing, backhand, heavy cut');
+assert.ok(starts[1]-starts[0]<=13&&starts[2]-starts[1]<=13,'Follow-ups start at recovery tick 12, with no dead cooldown');
 assert.equal(poses.size,12,'All twelve approved cyclone poses play');assert.equal(peak,6,'The body and VFX jump together');assert.ok(shot);
 assert.equal(probe().tick,-1);assert.equal(probe().parts,0,'Finisher VFX are released');
 // A fourth press during the spin flows straight back into the normal chain.
 boot();let finisherAt=-1,nextAt=-1;
-for(let i=0;i<70;i++){
- const p=step([0,5,21,39].includes(i)?BTN.A:0);
+for(let i=0;i<80;i++){
+ const p=step([0,5,17,29,45].includes(i)?BTN.A:0);
  if(finisherAt<0&&p.finishers===1)finisherAt=i;
- if(nextAt<0&&p.normals===3)nextAt=i;
+ if(nextAt<0&&p.normals===4)nextAt=i;
 }
 assert.ok(nextAt-finisherAt>=22&&nextAt-finisherAt<=23,'Queued attack starts as the 22-frame spin ends');
 // Directional movement is released on landing, before the catch finishes.
 boot();let landingPos,moved=false;
-for(let i=0;i<52;i++){
+for(let i=0;i<66;i++){
  const before=probe();
  if(before.tick>=17&&landingPos===undefined)landingPos=ints('motor_probe',2);
- const p=step(([0,5,21].includes(i)?BTN.A:0)|(before.tick>=16?BTN.RIGHT:0));
+ const p=step(([0,5,17,29].includes(i)?BTN.A:0)|(before.tick>=16?BTN.RIGHT:0));
  if(p.tick>=18&&p.tick<22&&landingPos){const pos=ints('motor_probe',2);if(pos[0]!==landingPos[0]||pos[1]!==landingPos[1])moved=true;}
 }
 assert.ok(moved,'Movement resumes during the landing/catch instead of waiting for idle');
 // One held press is one attack, rather than an automatic finisher.
 boot();for(let i=0;i<100;i++)step(BTN.A);assert.equal(probe().normals,1);assert.equal(probe().finishers,0);
 step();step(BTN.A);assert.equal(probe().stage,1,'A late press starts a fresh chain');
+// The chain resets a quarter second after a swing ends: a press 40 frames
+// after the first swing is swing one again, one at 30 continues the chain.
+boot();for(let i=0;i<41;i++)step(i===0||i===40?BTN.A:0);assert.equal(probe().stage,1,'A press after the grace period starts over');
+boot();for(let i=0;i<31;i++)step(i===0||i===30?BTN.A:0);assert.equal(probe().stage,2,'A press inside the grace period continues');
+// A A Dash: the dash becomes a lunge; one swing then dash is a plain dash.
+boot();for(let i=0;i<17;i++)step(i===0||i===5?BTN.A:0);
+{let x=ints('combo_probe',22);assert.equal(x[0],2);step(BTN.B);step();x=ints('combo_probe',22);
+ assert.equal(x[19],1,'Attack, attack, dash lunges');assert.equal(x[21],1,'The lunge is under way');assert.equal(x[18],4);
+ for(let i=0;i<30;i++)step();x=ints('combo_probe',22);assert.equal(x[21],0,'The lunge ends with the dash');assert.equal(x[0],0,'and the chain starts over');}
+boot();for(let i=0;i<10;i++)step(i===0?BTN.A:0);step(BTN.B);assert.equal(ints('combo_probe',22)[19],0,'One swing then dash is a plain dash');
 // Dash cancels the airborne animation and clears any queued attack.
-boot();for(let i=0;i<35;i++)step([0,5,21].includes(i)?BTN.A:0);
+boot();for(let i=0;i<47;i++)step([0,5,17,29].includes(i)?BTN.A:0);
 assert.ok(probe().tick>=6);step(BTN.B);step();assert.equal(probe().tick,-1);assert.equal(probe().parts,0);assert.equal(probe().queued,0);assert.equal(probe().cancels,1);
 // Fight actual enemies. Hitstop still accepts an A press for the next link.
 boot();let hitBuffer=false,afterBuffer=false,lastHits=0,seen=new Set();
@@ -66,6 +78,22 @@ for(let i=0;i<1800&&probe().hits<2;i++){
  lastHits=hits;
 }
 assert.ok(probe().hits>0,'The finisher damages real enemies');
+// Lunge through a real enemy: two swings toward it, then dash at it.
+boot();let lungeHit=false;
+for(let tries=0;tries<40&&!lungeHit;tries++){
+ let e=ints('enemy_probe',15),m=ints('motor_probe',2);
+ for(let i=0;i<400;i++){
+  e=ints('enemy_probe',15);m=ints('motor_probe',2);
+  const dx=(e[12]-m[0])/4096,dy=(e[13]-m[1])/4096;if(e[14]>=0&&Math.hypot(dx-dy,(dx+dy)/2)<46)break;
+  const sx=dx-dy,sy=(dx+dy)/2;step((Math.abs(sx)>Math.abs(sy)*.4?(sx>0?BTN.RIGHT:BTN.LEFT):0)|(Math.abs(sy)>Math.abs(sx)*.4?(sy>0?BTN.DOWN:BTN.UP):0));
+ }
+ const dx=(e[12]-m[0])/4096,dy=(e[13]-m[1])/4096,sx=dx-dy,sy=(dx+dy)/2;
+ const dirn=(Math.abs(sx)>Math.abs(sy)*.4?(sx>0?BTN.RIGHT:BTN.LEFT):0)|(Math.abs(sy)>Math.abs(sx)*.4?(sy>0?BTN.DOWN:BTN.UP):0);
+ for(let i=0;i<16;i++)step(dirn|(i===0||i===5?BTN.A:0));
+ step(dirn|BTN.B);for(let i=0;i<10;i++){step(dirn);if(i===3)saveScreenshot(emu,`${out}/lunge.png`,3);}
+ lungeHit=ints('combo_probe',22)[20]>0;for(let i=0;i<30;i++)step();
+}
+assert.ok(lungeHit,'The lunge cuts a real enemy');
 assert.ok(hitBuffer&&afterBuffer,'Presses made during hitstop still produce finishers');
 fs.writeFileSync(`${out}/results.json`,JSON.stringify({starts,poses:[...poses],peak,travel,tileIds,hits:probe().hits,hitBuffer,afterBuffer},null,2));
-console.log('ROM combo: buffered 12-tick links, third-press airborne cyclone, 12 poses, jump, real hits, held-input guard, timeout and dash cancel passed.');
+console.log('ROM combo: buffered 12-tick links, swing/backhand/heavy then fourth-press airborne cyclone, quarter-second reset, A A Dash lunge, 12 poses, jump, real hits, held-input guard, timeout and dash cancel passed.');
