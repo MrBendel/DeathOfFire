@@ -20,7 +20,7 @@ is built yet.
   at higher Heat). Embers pay for levelling Common and Uncommon cards; Rare
   and better also need gems. Gems make deep runs worth it.
 - **Some cards only come from merging,** especially at the top rarities.
-  Every Ultra-rare is merge-only.
+  Every Ultra-rare is merge-only, and merging uses up its inputs.
 
 ## Attributes by rarity
 
@@ -67,19 +67,65 @@ before or with these cards.
 
 ## Merging
 
-Merging turns specific cards into a card that can't drop. Recipes are fixed,
-and the collection book shows unknown recipes as silhouettes to chase.
+Merging happens at a camp station (a forge). It turns finished cards into a
+card that can't drop. Recipes are fixed; the collection book lists the ones
+you've found and shows the rest as silhouettes to chase.
 
-- **Up a rarity:** for example three levelled Rares of a family make its Epic.
-- **Two families into one:** for example Swiftness + Dash makes a merge-only
-  Rare; two specific Epics make an Ultra-rare (Sharp Edge + Keen Eye make
-  Bladesong, as in the card-menu prototype).
+**Rules**
+
+- **The cards you put in are used up.** Each merge is a real choice, and
+  duplicates and levelling stay worth something over a long collection.
+  "You never lose cards" is about death; merging is your own choice and
+  always gives back more than it takes.
+- **Inputs must be levelled:** max level to ascend, level 5 to fuse.
+- **Investment carries over.** The new card starts at a level based on its
+  inputs, and gems spent on them count toward its next unlocks.
+- **The result beats its inputs:** a fused card holds both families in one
+  slot, freeing a slot in your hand.
+- **Preview, then confirm.** The forge shows the new card and its attributes
+  before anything is used up; a merge can't be undone.
+- **The book remembers** a family you merged away.
+
+**Ascend (one family):** two max-level cards of the same family and rarity,
+plus gems, make the next rarity up. Example: two max-level Rare Attacks make
+an Epic Attack. Drops reach Rare; ascending is the reliable road to Epic.
+
+**Fuse (two families):** two cards of different families make a merge-only
+card with both main stats and a combined effect.
+
+### Rare fusions (two Rares)
+
+| Card | Recipe | Combined effect |
+|---|---|---|
+| **Slipstream** | Swiftness + Dash | a dash right after a kill costs no charge |
+| **Cyclone** | Attack + Spin | the spin strikes twice |
+| **Ironbark** | Defense + Vitality | the first hit in each room is blocked |
+| **Ember Heart** | Regen + Bleed | health you bleed away comes back on kills |
+| **Pickpocket** | Knife + Fortune | knife hits knock Embers loose |
+| **Thorn Ward** | Defense + Spin | spinning knocks projectiles back at enemies |
+
+### Ultra-rare fusions (two Epics)
+
+An Ultra-rare keeps all six attributes of its two Epics and adds a unique
+effect at level 5.
+
+| Card | Recipe | Unique effect |
+|---|---|---|
+| **Bladesong** | Attack + Knife | every third strike also throws a knife |
+| **Stormstride** | Swiftness + Dash | dashes recharge while you run |
+| **Old Oak** | Defense + Vitality | standing still roots you: much less damage taken, slow healing |
+| **Phoenix** | Vitality + Regen | once a run, burning out brings you back at half health |
+| **Bloodfire** | Attack + Bleed | missing health also adds burn; crits at low health explode |
+| **Tempest** | Spin + Dash | every dash ends in a free spin |
+| **Ember King** | Fortune + Swiftness | picking up Embers briefly boosts speed and damage |
+
+Every family appears in at least one recipe. Bladesong, Stormstride, Old Oak
+and Phoenix reuse names from the older Ultra-rare list in
+[CARDS.md](CARDS.md), moved onto the new families. Later families (Burn,
+Lightning, Magic) get their own recipes when they're added.
 
 ## Open questions
 
-1. **Does merging use up the cards you put in,** or only need them at a
-   certain level? Using them up makes merging a real choice; keeping them
-   fits "you never lose cards".
-2. **Are gems kept when you die,** like cards, or partly lost like gold?
-3. Level caps per rarity (for example Common 5, Epic 10) and the experience
+1. **Are gems kept when you die,** like cards, or partly lost like gold?
+2. Level caps per rarity (for example Common 5, Epic 10) and the experience
    and gem cost curves.
