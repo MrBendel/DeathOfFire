@@ -11,7 +11,9 @@ const emu = loadRom();
 const address = emu.symbols.addr('dof::room_probe');
 const fallAddress = emu.symbols.addr('dof::fall_probe');
 const falls = () => new DataView(emu.readBytes(fallAddress, 4).buffer).getInt32(0, true);
-const NAMES = ['clearing', 'sandstone', 'sanctum', 'ravine', 'shrine', 'river', 'boss'];
+const NAMES = ['clearing', 'sandstone', 'sanctum', 'ravine', 'shrine', 'river', 'boss',
+               'brook', 'causeway', 'chasm', 'ember'];
+const BOSS = 6;
 const out = 'build/room-masks';
 fs.mkdirSync(out, { recursive: true });
 
@@ -35,27 +37,46 @@ function tap(buttons) {
   run(2);
 }
 
-emu.reset();
-for (let i = 0; i < 330; i++) {
-  emu.setButtons(i === 210 ? BTN.START : 0);
-  emu.step();
+// R+SELECT clears a room's enemies, except in the boss room, where it
+// moves on to the next room like SELECT.
+function clearEnemies() {
+  if (probe().shape !== BOSS) tap(BTN.R | BTN.SELECT);
 }
-tap(BTN.R | BTN.SELECT);         // clear room 1's enemies before they reach the hero
-run(60);
-tap(BTN.B | BTN.SELECT);         // collision overlay on
+
+// Each room gets a fresh run, so falls in one room can't end the test in a
+// later one. SELECT steps through every arena in world order.
+function reach(room) {
+  emu.reset();
+  for (let i = 0; i < 330; i++) {
+    emu.setButtons(i === 210 ? BTN.START : 0);
+    emu.step();
+  }
+  clearEnemies();                // clear room 1's enemies before they reach the hero
+  run(60);
+  for (let k = 0; k < room; k++) {
+    const before = probe().shape;
+    for (let tries = 0; tries < 6 && probe().shape === before; tries++) {
+      tap(BTN.SELECT);
+      run(100);
+    }
+    clearEnemies();
+  }
+  tap(BTN.B | BTN.SELECT);       // collision overlay on
+}
 
 const DIRS = [BTN.RIGHT, BTN.RIGHT | BTN.DOWN, BTN.DOWN, BTN.DOWN | BTN.LEFT,
               BTN.LEFT, BTN.LEFT | BTN.UP, BTN.UP, BTN.UP | BTN.RIGHT];
 const seen = new Map();
 
-for (let room = 0; room < 7; room++) {
+for (let room = 0; room < NAMES.length; room++) {
+  reach(room);
   const p = probe();
   assert.ok(!seen.has(p.shape), `room ${room} is a new shape (got ${NAMES[p.shape]} again)`);
   seen.set(p.shape, p);
   assert.equal(p.badSpots, 0, `${NAMES[p.shape]}: spawn, chest or door off the floor (near world ${p.badX},${p.badY})`);
   assert.equal(p.badSolids, 0, `${NAMES[p.shape]}: a prop or barrel stands off the floor (world ${p.badX},${p.badY})`);
 
-  tap(BTN.R | BTN.SELECT);       // clear the enemies so the walk is uninterrupted
+  clearEnemies();                // so the walk is uninterrupted
   saveScreenshot(emu, `${out}/${NAMES[p.shape]}-spawn.png`, 2);
   // Walking may dash the hero into a pit; one fall is fine, but stop there
   // so repeated falls don't end the run.
@@ -68,16 +89,8 @@ for (let room = 0; room < 7; room++) {
     if (i % 2 === 1) saveScreenshot(emu, `${out}/${NAMES[p.shape]}-${i}.png`, 2);
   }
   assert.equal(probe().insideSolid, 0, `${NAMES[p.shape]}: a move ended inside a wall or low solid`);
-
-  // Next room shape. SELECT is ignored mid-fall (the walk can dash into a
-  // pit), so wait and press again until the room changes.
-  for (let tries = 0; tries < 6 && probe().shape === p.shape; tries++) {
-    run(60);
-    tap(BTN.SELECT);
-    run(100);
-  }
 }
 
-assert.equal(seen.size, 7, 'all seven room shapes were checked');
+assert.equal(seen.size, NAMES.length, `all ${NAMES.length} room shapes were checked`);
 console.log(`ROM room masks: ${[...seen.values()].map(p => `${NAMES[p.shape]} (${p.solids} solids)`).join(', ')}: ` +
   'spots on clear floor, props on floor, no move ended inside a wall.');

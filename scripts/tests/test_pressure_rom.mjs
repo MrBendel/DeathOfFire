@@ -62,7 +62,8 @@ assert.equal(p.waves_spawned, 3);
 assert.ok(p.overlapped >= 1, 'Later waves come in while enemies are still up');
 assert.ok(p.room_enemies >= 10, `Room 1 has at least 10 enemies (${p.room_enemies})`);
 assert.equal(p.fodder_hp, 3, 'Small enemies take three hits in room 1');
-assert.ok(p.pauses > 0 && p.paused_frames >= p.pauses * 2, 'Hits pause the action');
+// Normal cuts pause one frame, kills and heavy cuts two (see docs/art/SPIN_COMBO.md).
+assert.ok(p.pauses > 0 && p.paused_frames >= p.pauses, 'Hits pause the action');
 assert.equal(p.elites, 0, 'No elite in room 1');
 const room1 = p;
 

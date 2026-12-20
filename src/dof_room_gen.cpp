@@ -824,15 +824,18 @@ namespace dof
             int gx = candidates[idx][0];
             int gy = candidates[idx][1];
 
-            // Require walkable 4x4 (32x32 px) pad in 64x64 mask
+            bn::fixed sx = (gx - 16) * 16 + 8;
+            bn::fixed sy = (gy - 16) * 16 + 8;
+
+            // Require a walkable pad around the spot, sampled where the barrel
+            // actually stands. (Sampling grid cells from the map's corner only
+            // lines up on 512-wide maps; the 1024-wide stages are centred.)
             bool ok = true;
-            int gx64 = gx * 2 + 1;
-            int gy64 = gy * 2 + 1;
             for(int dy = -1; dy <= 1 && ok; ++dy)
             {
                 for(int dx = -1; dx <= 1; ++dx)
                 {
-                    if(grid_at(gx64 + dx, gy64 + dy) != room_tile::floor)
+                    if(tile_at_screen(sx + dx * 8, sy + dy * 8) != room_tile::floor)
                     {
                         ok = false;
                         break;
@@ -844,8 +847,6 @@ namespace dof
                 continue;
             }
 
-            bn::fixed sx = (gx - 16) * 16 + 8;
-            bn::fixed sy = (gy - 16) * 16 + 8;
             bn::fixed_point w = screen_to_world(sx, sy);
 
             // Clear of hero spawn and treasure chest
