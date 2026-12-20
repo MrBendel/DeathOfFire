@@ -1401,12 +1401,14 @@ namespace
                                       _room.current_shape() == room_shape::sandstone_chasm ||
                                       _room.current_shape() == room_shape::ember_causeway ||
                                       _room.current_shape() == room_shape::cavern_gorge);
+            const bool is_cavern_room = (_room.current_shape() == room_shape::cavern_gorge ||
+                                         _room.current_shape() == room_shape::cavern_boss);
             const bn::sprite_item& obs_item =
-                (_room.current_shape() == room_shape::cavern_gorge) ? bn::sprite_items::prop_stalagmite :
-                (biome_idx % 3) == 2                                ? bn::sprite_items::prop_monolith :
-                is_causeway                                         ? bn::sprite_items::prop_pillar :
-                (biome_idx % 3) == 1                                ? bn::sprite_items::prop_pillar :
-                                                                      bn::sprite_items::prop_tree;
+                is_cavern_room       ? bn::sprite_items::prop_stalagmite :
+                (biome_idx % 3) == 2 ? bn::sprite_items::prop_monolith :
+                is_causeway          ? bn::sprite_items::prop_pillar :
+                (biome_idx % 3) == 1 ? bn::sprite_items::prop_pillar :
+                                       bn::sprite_items::prop_tree;
             constexpr int obs_lift = 28;  // 64x64 obstacle anchored on row 60
 
             bn::fixed_point spots[8];
@@ -1542,7 +1544,8 @@ namespace
             _destructibles.clear();
             bn::fixed_point dspots[6];
             int dn = _room.fill_destructible_spots(dspots, 6, spots, n, unsigned(_rng.get_int(0, 65535)));
-            const bool is_cavern_dest = (_room.current_shape() == room_shape::cavern_gorge);
+            const bool is_cavern_dest = (_room.current_shape() == room_shape::cavern_gorge ||
+                                         _room.current_shape() == room_shape::cavern_boss);
             uint8_t b_id = is_cavern_dest ? 3 : uint8_t(biome_idx % 3);
             constexpr int dest_lift = 13;  // 32x32 anchored on row 29
 
@@ -2088,9 +2091,9 @@ namespace
                 }
                 else if(bn::keypad::select_pressed())
                 {
-                    // Cycle through all 12 themed arenas in World order:
-                    // Act I Woods -> Act II Desert -> Act III Cavern & Volcanic Sanctum
-                    static constexpr room_shape order[12] = {
+                    // Cycle through all 14 themed arenas in World order:
+                    // Act I Woods (+ Grove Ring Boss) -> Act II Desert (+ Sunspire Ring Boss) -> Cavern (+ Crystal Abyss Boss) -> Act III Sanctum
+                    static constexpr room_shape order[14] = {
                         room_shape::forest_clearing,
                         room_shape::forest_river,
                         room_shape::forest_ravine,
@@ -2100,12 +2103,14 @@ namespace
                         room_shape::forest_boss,
                         room_shape::sandstone_bridges,
                         room_shape::sandstone_chasm,
+                        room_shape::desert_boss,
                         room_shape::cavern_gorge,
+                        room_shape::cavern_boss,
                         room_shape::ember_causeway,
                         room_shape::sanctum_ring,
                     };
                     int cur = 0;
-                    for(int i = 0; i < 12; ++i)
+                    for(int i = 0; i < 14; ++i)
                     {
                         if(order[i] == _room.current_shape())
                         {
@@ -2113,7 +2118,7 @@ namespace
                             break;
                         }
                     }
-                    room_shape next_s = order[(cur + 1) % 12];
+                    room_shape next_s = order[(cur + 1) % 14];
                     load_room_layout(next_s, unsigned(_rng.get_int(0, 65535)));
                     _pos = _room.hero_spawn();
                     _last_safe_pos = _pos;

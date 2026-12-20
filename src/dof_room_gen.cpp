@@ -26,6 +26,8 @@
 #include "bn_regular_bg_items_arena_forest_water.h"
 #include "bn_regular_bg_items_arena_cavern_gorge.h"
 #include "bn_regular_bg_items_arena_cavern_water.h"
+#include "bn_regular_bg_items_arena_desert_boss.h"
+#include "bn_regular_bg_items_arena_cavern_boss.h"
 #include "bn_regular_bg_items_arena_sanctum.h"
 #include "bn_regular_bg_items_weather_sandstone.h"
 #include "bn_regular_bg_items_weather_sanctum.h"
@@ -405,14 +407,19 @@ namespace dof
             // West Medallion Terrace of the 1024x512 Sunspire Chasm / Ember Causeway / Echoing Gorge stages
             return screen_to_world(-224, -12);
         }
+        if(_shape == room_shape::desert_boss || _shape == room_shape::cavern_boss)
+        {
+            // South rim entrance of the octagonal Desert / Cavern Boss Ring facing the central medallion
+            return screen_to_world(0, 96);
+        }
         return screen_to_world(0, 8);
     }
 
     bn::fixed_point procedural_room::boss_spawn() const
     {
-        if(_shape == room_shape::forest_boss)
+        if(_shape == room_shape::forest_boss || _shape == room_shape::desert_boss || _shape == room_shape::cavern_boss)
         {
-            // Dead center of the inlaid mossy stone ring
+            // Dead center of the inlaid boss medallion ring
             return screen_to_world(0, 0);
         }
         return bn::fixed_point(-16, -16);
@@ -424,6 +431,11 @@ namespace dof
         {
             // North side of the stone ring inside the octagonal arena
             return screen_to_world(0, -110);
+        }
+        if(_shape == room_shape::desert_boss || _shape == room_shape::cavern_boss)
+        {
+            // North terrace of the Desert / Cavern octagonal boss ring
+            return screen_to_world(0, -96);
         }
         if(_shape == room_shape::sandstone_bridges)
         {
@@ -500,6 +512,15 @@ namespace dof
             // Grove Ring (Act I Boss Zone): NW & NE octagonal stone walls
             gx0 = 9;  gy0 = 6; hf0 = false;
             gx1 = 22; gy1 = 6; hf1 = true;
+        }
+        else if(_shape == room_shape::desert_boss || _shape == room_shape::cavern_boss)
+        {
+            // Octagonal Desert / Cavern Boss Ring: NW & NE chamfered outer exit doorways
+            out_doors[0] = screen_to_world(-88, -80);
+            out_doors[1] = screen_to_world(88, -80);
+            out_hflip[0] = false;
+            out_hflip[1] = true;
+            return;
         }
         else if(_shape == room_shape::forest_brook)
         {
@@ -592,6 +613,19 @@ namespace dof
         {
             // Wide open rectangular boss arena: zero internal obstacles for clean charge lanes!
             return 0;
+        }
+        if(_shape == room_shape::desert_boss || _shape == room_shape::cavern_boss)
+        {
+            // 4 colossal 192px corner columns/stalagmites framing the wide open central boss colosseum!
+            static constexpr int corner_scr[4][2] = {
+                { -136, -32 }, { 136, -32 }, { -136, 48 }, { 136, 48 },
+            };
+            int n = bn::min(max_count, 4);
+            for(int i = 0; i < n; ++i)
+            {
+                out_world[i] = screen_to_world(corner_scr[i][0], corner_scr[i][1]);
+            }
+            return n;
         }
         if(_shape == room_shape::forest_causeway || _shape == room_shape::sandstone_chasm || _shape == room_shape::ember_causeway || _shape == room_shape::cavern_gorge)
         {
@@ -921,8 +955,10 @@ namespace dof
         case room_shape::forest_boss:       return "Grove Ring";
         case room_shape::sandstone_bridges: return "Twin Bridges";
         case room_shape::sandstone_chasm:   return "Sunspire Chasm";
+        case room_shape::desert_boss:       return "Sunspire Ring";
         case room_shape::ember_causeway:    return "Ember Causeway";
         case room_shape::cavern_gorge:      return "Echoing Gorge";
+        case room_shape::cavern_boss:       return "Crystal Abyss";
         case room_shape::sanctum_ring:      return "Sanctum Ring";
         default:                            return "Arena";
         }
@@ -941,8 +977,10 @@ namespace dof
         case room_shape::forest_boss:       return "Boss";
         case room_shape::sandstone_bridges: return "Bridges";
         case room_shape::sandstone_chasm:   return "Chasm";
+        case room_shape::desert_boss:       return "SunRing";
         case room_shape::ember_causeway:    return "Ember";
         case room_shape::cavern_gorge:      return "Gorge";
+        case room_shape::cavern_boss:       return "Abyss";
         case room_shape::sanctum_ring:      return "Sanctum";
         default:                            return "Arena";
         }
@@ -963,9 +1001,11 @@ namespace dof
         switch(shape)
         {
         case room_shape::sandstone_bridges:
-        case room_shape::sandstone_chasm:   return 1;
+        case room_shape::sandstone_chasm:
+        case room_shape::desert_boss:       return 1;
         case room_shape::ember_causeway:
         case room_shape::cavern_gorge:
+        case room_shape::cavern_boss:
         case room_shape::sanctum_ring:      return 2;
         default:                            return 0;
         }
@@ -1125,6 +1165,19 @@ namespace dof
                     }
                 }
             }
+            break;
+        case room_shape::desert_boss:
+            _bg = bn::regular_bg_items::arena_desert_boss.create_bg(0, 0);
+            _weather_bg = bn::regular_bg_items::weather_sandstone.create_bg(0, 0);
+            break;
+        case room_shape::cavern_boss:
+            _bg = bn::regular_bg_items::arena_cavern_boss.create_bg(0, 0);
+            _under_bg = bn::regular_bg_items::arena_cavern_water.create_bg(0, 0);
+            _under_bg->set_camera(camera);
+            _under_bg->set_priority(3);
+            _under_bg->set_z_order(10);
+            _under_hbe_deltas.fill(0);
+            _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
             break;
         case room_shape::sanctum_ring:
             _bg = bn::regular_bg_items::arena_sanctum.create_bg(0, 0);
