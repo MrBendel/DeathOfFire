@@ -21,6 +21,7 @@
 #include "bn_regular_bg_items_arena_forest_shrine.h"
 #include "bn_regular_bg_items_arena_sandstone.h"
 #include "bn_regular_bg_items_arena_sandstone_chasm.h"
+#include "bn_regular_bg_items_arena_ember_causeway.h"
 #include "bn_regular_bg_items_arena_sanctum.h"
 #include "bn_regular_bg_items_weather_sandstone.h"
 #include "bn_regular_bg_items_weather_sanctum.h"
@@ -395,9 +396,9 @@ namespace dof
             // West Ruined Courtyard Island of the 1024x512 Sunken Causeway stage
             return screen_to_world(-256, 8);
         }
-        if(_shape == room_shape::sandstone_chasm)
+        if(_shape == room_shape::sandstone_chasm || _shape == room_shape::ember_causeway)
         {
-            // West Sun-Medallion Terrace of the 1024x512 Sunspire Chasm stage
+            // West Medallion Terrace of the 1024x512 Sunspire Chasm / Ember Causeway stages
             return screen_to_world(-224, -12);
         }
         return screen_to_world(0, 8);
@@ -450,9 +451,9 @@ namespace dof
             // East Sanctuary Limestone Terrace (unlocked by raising the Sunken Causeway or smashing the north barricade!)
             return screen_to_world(160, 40);
         }
-        if(_shape == room_shape::sandstone_chasm)
+        if(_shape == room_shape::sandstone_chasm || _shape == room_shape::ember_causeway)
         {
-            // East Sun-Medallion Sanctuary Terrace across the chasm
+            // East Medallion Sanctuary Terrace across the chasm / lava river
             return screen_to_world(160, 48);
         }
         // Forest Glade: north-center clearing between the two mossy gateways
@@ -514,9 +515,9 @@ namespace dof
             out_hflip[1] = true;
             return;
         }
-        else if(_shape == room_shape::sandstone_chasm)
+        else if(_shape == room_shape::sandstone_chasm || _shape == room_shape::ember_causeway)
         {
-            // Sunspire Chasm (1024x512): Twin sandstone exits on the far East Sanctuary
+            // Sunspire Chasm / Ember Causeway (1024x512): Twin exits on the far East Sanctuary
             out_doors[0] = screen_to_world(288, -24);
             out_doors[1] = screen_to_world(312, 44);
             out_hflip[0] = false;
@@ -543,6 +544,10 @@ namespace dof
         {
             return screen_to_world(-88, -16);
         }
+        if(_shape == room_shape::ember_causeway)
+        {
+            return screen_to_world(-148, 22);
+        }
         return screen_to_world(-116, 4);
     }
 
@@ -551,6 +556,10 @@ namespace dof
         if(_shape == room_shape::sandstone_chasm)
         {
             return screen_to_world(-112, 68);
+        }
+        if(_shape == room_shape::ember_causeway)
+        {
+            return screen_to_world(48, -56);
         }
         return screen_to_world(16, -42);
     }
@@ -576,7 +585,7 @@ namespace dof
             // Wide open rectangular boss arena: zero internal obstacles for clean charge lanes!
             return 0;
         }
-        if(_shape == room_shape::forest_causeway || _shape == room_shape::sandstone_chasm)
+        if(_shape == room_shape::forest_causeway || _shape == room_shape::sandstone_chasm || _shape == room_shape::ember_causeway)
         {
             static constexpr int pillar_scr[5][2] = {
                 { -212, -16 }, { -164, 32 }, { -128, -32 },
@@ -903,6 +912,7 @@ namespace dof
         case room_shape::forest_boss:       return "Grove Ring";
         case room_shape::sandstone_bridges: return "Twin Bridges";
         case room_shape::sandstone_chasm:   return "Sunspire Chasm";
+        case room_shape::ember_causeway:    return "Ember Causeway";
         case room_shape::sanctum_ring:      return "Sanctum Ring";
         default:                            return "Arena";
         }
@@ -921,6 +931,7 @@ namespace dof
         case room_shape::forest_boss:       return "Boss";
         case room_shape::sandstone_bridges: return "Bridges";
         case room_shape::sandstone_chasm:   return "Chasm";
+        case room_shape::ember_causeway:    return "Ember";
         case room_shape::sanctum_ring:      return "Sanctum";
         default:                            return "Arena";
         }
@@ -942,6 +953,7 @@ namespace dof
         {
         case room_shape::sandstone_bridges:
         case room_shape::sandstone_chasm:   return 1;
+        case room_shape::ember_causeway:
         case room_shape::sanctum_ring:      return 2;
         default:                            return 0;
         }
@@ -970,7 +982,7 @@ namespace dof
         _solids.clear();
         _overlay.clear();
         _camera = camera;
-        _has_dyn_bridge = (shape == room_shape::forest_causeway || shape == room_shape::sandstone_chasm);
+        _has_dyn_bridge = (shape == room_shape::forest_causeway || shape == room_shape::sandstone_chasm || shape == room_shape::ember_causeway);
         _dyn_bridge_active = false;
         _dyn_bridge_anim = 0;
         if(shape == room_shape::forest_causeway)
@@ -986,6 +998,13 @@ namespace dof
             _dyn_max_x = 30;
             _dyn_min_y = -8;
             _dyn_max_y = 24;
+        }
+        else if(shape == room_shape::ember_causeway)
+        {
+            _dyn_min_x = -46;
+            _dyn_max_x = 30;
+            _dyn_min_y = 64;
+            _dyn_max_y = 96;
         }
 
         resume_visuals(camera);
@@ -1018,6 +1037,26 @@ namespace dof
             _weather_bg = bn::regular_bg_items::weather_sandstone.create_bg(0, 0);
             {
                 static constexpr int slab_pos[2][2] = { { -32, 0 }, { 0, 16 } };
+                for(const auto& sl : slab_pos)
+                {
+                    bn::optional<bn::sprite_ptr> sp =
+                        bn::sprite_items::causeway_slab.create_sprite_optional(sl[0], sl[1] + (_dyn_bridge_active ? 0 : 12));
+                    if(sp)
+                    {
+                        sp->set_camera(camera);
+                        sp->set_bg_priority(3);
+                        sp->set_z_order(32000);
+                        sp->set_visible(_dyn_bridge_active);
+                        _dyn_bridge_sprites.push_back(bn::move(*sp));
+                    }
+                }
+            }
+            break;
+        case room_shape::ember_causeway:
+            _bg = bn::regular_bg_items::arena_ember_causeway.create_bg(0, 0);
+            _weather_bg = bn::regular_bg_items::weather_sanctum.create_bg(0, 0);
+            {
+                static constexpr int slab_pos[2][2] = { { -96, 32 }, { -64, 48 } };
                 for(const auto& sl : slab_pos)
                 {
                     bn::optional<bn::sprite_ptr> sp =
@@ -1187,10 +1226,10 @@ namespace dof
             --_dyn_bridge_anim;
             int dy = _dyn_bridge_anim / 2;
             int jitter = (_dyn_bridge_anim > 0) ? ((_dyn_bridge_anim & 2) ? 1 : -1) : 0;
-            int bx0 = (_shape == room_shape::sandstone_chasm) ? -32 : -64;
-            int by0 = (_shape == room_shape::sandstone_chasm) ? 0   : 16;
-            int bx1 = (_shape == room_shape::sandstone_chasm) ? 0   : -32;
-            int by1 = (_shape == room_shape::sandstone_chasm) ? 16  : 32;
+            int bx0 = (_shape == room_shape::sandstone_chasm) ? -32 : (_shape == room_shape::ember_causeway ? -96 : -64);
+            int by0 = (_shape == room_shape::sandstone_chasm) ? 0   : (_shape == room_shape::ember_causeway ? 32  : 16);
+            int bx1 = (_shape == room_shape::sandstone_chasm) ? 0   : (_shape == room_shape::ember_causeway ? -64 : -32);
+            int by1 = (_shape == room_shape::sandstone_chasm) ? 16  : (_shape == room_shape::ember_causeway ? 48  : 32);
             _dyn_bridge_sprites[0].set_position(bx0 + jitter, by0 + dy);
             _dyn_bridge_sprites[1].set_position(bx1 - jitter, by1 + dy);
         }
