@@ -307,6 +307,7 @@ namespace
         bn::fixed_point pos;
         bool brazier = false;
         int8_t giant_part_offset = -1;
+        uint8_t extra_parts = 0;
         uint8_t hp = 0;            // 0 = indestructible; >0 = destructible cracked pillar (3 HP) or barricade (2 HP)
         uint8_t hit_flash = 0;     // impact shake frames
         bool is_rune_switch = false; // triggers Sunken Causeway rising bridge when struck!
@@ -566,7 +567,7 @@ namespace
         int _boss_roar_hp = 0;    // hurlers' lobs and Thornhide's volleys
         bn::vector<pickup, 16> _pickups;
         bn::vector<arena_prop, 8> _props;
-        bn::vector<bn::sprite_ptr, 12> _giant_tree_parts;
+        bn::vector<bn::sprite_ptr, 20> _giant_tree_parts;
         bn::vector<destructible_prop, 8> _destructibles;
         bn::vector<exit_door, 2> _doors;
         bn::vector<bn::sprite_ptr, 3> _enemy_arrows;
@@ -1427,22 +1428,36 @@ namespace
                     sh.set_z_order(1000);
                     sh.set_blending_enabled(true);
                     sh.set_scale(bn::fixed(1.65));
-                    _props.push_back(arena_prop{ bn::move(bl), bn::move(sh), p, false, part_off });
+                    _props.push_back(arena_prop{ bn::move(bl), bn::move(sh), p, false, part_off, 3 });
                     _room.add_solid(p, prop_radius, false);
                     continue;
                 }
 
+                const bool is_tall_2part = (! is_brazier) &&
+                    (&obs_item == &bn::sprite_items::prop_tree || &obs_item == &bn::sprite_items::prop_pillar);
                 bn::sprite_ptr spr = is_brazier
                     ? bn::sprite_items::props.create_sprite(project(p, prop_lift), 0)
-                    : obs_item.create_sprite(project(p, obs_lift));
+                    : obs_item.create_sprite(project(p, obs_lift), 0);
                 bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p, is_brazier ? 0 : 4));
                 spr.set_camera(_camera);
                 sh.set_camera(_camera);
-                spr.set_z_order(depth_z(p));
+                int z = depth_z(p);
+                spr.set_z_order(z);
                 sh.set_z_order(1000);
                 sh.set_blending_enabled(true);
+                int8_t tall_off = -1;
+                uint8_t tall_parts = 0;
+                if(is_tall_2part && ! _giant_tree_parts.full())
+                {
+                    tall_off = int8_t(_giant_tree_parts.size());
+                    bn::sprite_ptr top = obs_item.create_sprite(project(p, obs_lift + 64), 1);
+                    top.set_camera(_camera);
+                    top.set_z_order(z);
+                    _giant_tree_parts.push_back(bn::move(top));
+                    tall_parts = 1;
+                }
                 uint8_t pillar_hp = is_causeway ? 3 : 0;
-                _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, is_brazier, -1, pillar_hp, 0, false, false });
+                _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, is_brazier, tall_off, tall_parts, pillar_hp, 0, false, false });
                 _room.add_solid(p, prop_radius, false);
             }
 
@@ -1459,7 +1474,7 @@ namespace
                     bsh.set_z_order(1000);
                     bsh.set_blending_enabled(true);
                     bspr.set_scale(bn::fixed(1.25));
-                    _props.push_back(arena_prop{ bn::move(bspr), bn::move(bsh), bpos, false, -1, 2, 0, false, false });
+                    _props.push_back(arena_prop{ bn::move(bspr), bn::move(bsh), bpos, false, -1, 0, 2, 0, false, false });
                     _room.add_solid(bpos, 14, false);
                 }
                 bn::fixed_point rpos = _room.rune_switch_spot();
@@ -1472,7 +1487,7 @@ namespace
                     rspr.set_z_order(depth_z(rpos));
                     rsh.set_z_order(1000);
                     rsh.set_blending_enabled(true);
-                    _props.push_back(arena_prop{ bn::move(rspr), bn::move(rsh), rpos, true, -1, 0, 0, true, false });
+                    _props.push_back(arena_prop{ bn::move(rspr), bn::move(rsh), rpos, true, -1, 0, 0, 0, true, false });
                     _room.add_solid(rpos, 10, false);
                 }
             }
@@ -1620,6 +1635,13 @@ namespace
                 pr.destroyed = true;
                 pr.sprite.set_visible(false);
                 pr.shadow.set_visible(false);
+                if(pr.giant_part_offset >= 0)
+                {
+                    for(int q = 0; q < pr.extra_parts && (pr.giant_part_offset + q) < _giant_tree_parts.size(); ++q)
+                    {
+                        _giant_tree_parts[pr.giant_part_offset + q].set_visible(false);
+                    }
+                }
                 _room.remove_solid(pr.pos);
                 _fx.spawn(fx_kind::burst, pr.pos, false, 4);
                 bn::sound_items::sfx_boom.play_optional(0.8, 1.0, 0);
@@ -1700,8 +1722,8 @@ namespace
                 // dither over strictly-behind characters (never triggered in front!).
                 bn::fixed_point base = project(pr.pos, 0);
                 int tree_z = depth_z(pr.pos);
-                bn::fixed half_w = pr.giant_part_offset >= 0 ? bn::fixed(48) : bn::fixed(26);
-                bn::fixed tall = pr.giant_part_offset >= 0 ? bn::fixed(108) : bn::fixed(54);
+                bn::fixed half_w = pr.extra_parts >= 3 ? bn::fixed(30) : (pr.extra_parts == 1 ? bn::fixed(20) : bn::fixed(26));
+                bn::fixed tall = pr.extra_parts > 0 ? bn::fixed(116) : bn::fixed(54);
 
                 auto is_behind = [&](const bn::fixed_point& world_pos, const bn::fixed_point& scr) -> bool
                 {
@@ -1735,7 +1757,7 @@ namespace
                 if(pr.giant_part_offset >= 0)
                 {
                     int off = pr.giant_part_offset;
-                    for(int q = 0; q < 3 && (off + q) < _giant_tree_parts.size(); ++q)
+                    for(int q = 0; q < pr.extra_parts && (off + q) < _giant_tree_parts.size(); ++q)
                     {
                         _giant_tree_parts[off + q].set_blending_enabled(false);
                         _giant_tree_parts[off + q].set_z_order(z);
