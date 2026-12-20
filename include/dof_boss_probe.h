@@ -35,6 +35,11 @@ namespace dof
         int phase_two_debris = 0;
         int debris_active = 0;
         int debris_hits = 0;
+        int stomps = 0;         // stomp rings thrown (two per stomp in phase two)
+        int roars = 0;          // half-health roars
+        int thorns_active = 0;  // grown thorn patches in the arena
+        int adds_spawned = 0;   // Bramblebeaks summoned by the roar
+        int roar_guard = 0;     // damage the roar shrugged off
     };
     extern boss_probe_t boss_probe;
 }

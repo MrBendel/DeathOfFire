@@ -39,6 +39,8 @@
 #include "bn_sprite_items_censer_wisp.h"
 #include "bn_sprite_items_ember_glob.h"
 #include "bn_sprite_items_bramblebeak.h"
+#include "bn_sprite_items_thorn_shard.h"
+#include "bn_sprite_items_thorn_patch.h"
 #include "bn_sprite_items_mossback_mauler.h"
 #include "bn_sprite_items_mauler_mark.h"
 #include "bn_sprite_items_cairn_hurler.h"
@@ -256,7 +258,21 @@ namespace
         int life;
         bool debris = false;
         int launch_delay = 0;
+        bool thorn = false;     // a shard of Thornhide's stomp ring
     };
+
+    // Thorns that burst from the arena floor after Thornhide's roar: a red
+    // crack first, then they sprout and stay for the rest of the fight.
+    struct thorn_patch
+    {
+        bn::sprite_ptr sprite;
+        bn::fixed_point pos;
+        int age = 0;
+    };
+
+    constexpr int thorn_warning_ticks = 50;     // cracked ground, harmless
+    constexpr int thorn_grow_ticks = 8;         // sprouting, harmless
+    constexpr int thorn_radius = 11;
 
     struct thrown_stone
     {
@@ -541,7 +557,10 @@ namespace
         bn::sprite_text_generator _text;
         bn::vector<enemy, 16> _enemies;
         bn::vector<projectile, 24> _projectiles;
-        bn::vector<thrown_stone, 12> _stones;    // hurlers' lobs and Thornhide's volleys
+        bn::vector<thrown_stone, 12> _stones;
+        bn::vector<thorn_patch, 3> _thorns;
+        int _boss_last_move = -1;   // Thornhide's attack picker: 0 sweep, 1 charge, 2 stomp
+        int _boss_roar_hp = 0;    // hurlers' lobs and Thornhide's volleys
         bn::vector<pickup, 16> _pickups;
         bn::vector<arena_prop, 8> _props;
         bn::vector<bn::sprite_ptr, 12> _giant_tree_parts;
@@ -2087,6 +2106,7 @@ namespace
                     _fx.update();
                     update_projectiles();
                     update_stones();
+                    update_thorns();
                     update_pickups();
                     update_props();
                     update_enemy_arrows();
@@ -3894,6 +3914,8 @@ namespace
         void clear_stones()
         {
             _stones.clear();
+            _thorns.clear();
+            boss_probe.thorns_active = 0;
             enemy_probe.stones_active = 0;
             enemy_probe.stone_age = -1;
             enemy_probe.stone_lift = 0;
@@ -4090,6 +4112,25 @@ namespace
                     {
                         if(e.death_tick < 0)
                         {
+                            if(e.kind == enemy_kind::thornhide)
+                            {
+                                // Its summoned Bramblebeaks fall with it.
+                                for(enemy& other : _enemies)
+                                {
+                                    if(&other != &e && ! is_boss(other.kind) && other.hp > 0) other.hp = 0;
+                                }
+                                // Nothing it threw lands after it falls.
+                                for(auto st = _stones.begin(); st != _stones.end();)
+                                {
+                                    if(st->debris) st = _stones.erase(st);
+                                    else ++st;
+                                }
+                                for(auto pr = _projectiles.begin(); pr != _projectiles.end();)
+                                {
+                                    if(pr->thorn || pr->debris) pr = _projectiles.erase(pr);
+                                    else ++pr;
+                                }
+                            }
                             e.death_tick = 0;
                             e.attack_tick = -1;
                             e.knock = bn::fixed_point();
@@ -4452,29 +4493,51 @@ namespace
         {
             if(e.boss_phase == 1 && e.hp * 2 <= e.max_hp)
             {
+                // Half health: a roar that changes the fight (Hades-style
+                // phase change). Thornhide can't be hurt while it roars.
                 e.boss_phase = 2;
-                bn::sound_items::sfx_boom.play_optional(0.6, 0.7, 0);
-                _shake = bn::max(_shake, 6);
+                e.state = 8;
+                e.timer = roar_ticks;
+                e.boss_combo = 0;
+                _boss_roar_hp = e.hp;
+                ++boss_probe.roars;
+                bn::sound_items::sfx_boom.play_optional(0.9, 0.55, 0);
+                _shake = bn::max(_shake, 12);
             }
+            bool two = e.boss_phase == 2;
+            int rest = two ? 24 : 36;      // stalk between attacks
             switch(e.state)
             {
             case 0: // Slow stalk, followed by a committed attack.
-                e.pos += from_angle(to_hero, enemy_speed(0.18));
+                e.pos += from_angle(to_hero, enemy_speed(two ? 0.24 : 0.18));
                 if(--e.timer <= 0)
                 {
                     aim_thornhide(e, to_hero);
-                    if(d2 < 42 * 42)
+                    // Pick by distance and never repeat the last move:
+                    // close, sweep (else stomp); middle, stomp (else
+                    // charge); far, charge (else stomp).
+                    int move = d2 < 42 * 42 ? (_boss_last_move == 0 ? 2 : 0) :
+                               d2 < 96 * 96 ? (_boss_last_move == 2 ? 1 : 2) :
+                                              (_boss_last_move == 1 ? 2 : 1);
+                    _boss_last_move = move;
+                    if(move == 0)
                     {
                         e.state = 4;
                         e.timer = 36;
                         ++boss_probe.sweeps;
                     }
-                    else
+                    else if(move == 1)
                     {
                         e.state = 1;
-                        e.boss_windup = 30;
+                        e.boss_windup = two ? 26 : 30;
                         e.timer = e.boss_windup;
-                        e.boss_combo = e.boss_phase == 2 ? 1 : 0;
+                        e.boss_combo = two ? 1 : 0;
+                    }
+                    else
+                    {
+                        e.state = 7;
+                        e.timer = stomp_ticks;
+                        bn::sound_items::sfx_dash.play_optional(0.5, 0.6, 0);
                     }
                 }
                 break;
@@ -4516,19 +4579,173 @@ namespace
                 if(--e.timer <= 0)
                 {
                     e.state = 0;
-                    e.timer = 36;
+                    e.timer = rest;
                 }
                 break;
             case 4:
                 if(--e.timer <= 0)
                 {
                     e.state = 0;
-                    e.timer = 36;
+                    e.timer = rest;
                 }
                 break;
+            case 7: // Stomp: rear up, slam, a ring of thorns rolls out.
+            {
+                int age = stomp_ticks - e.timer;
+                if(age == stomp_slam_tick)
+                {
+                    stomp_ring(e, to_hero, 0);
+                    if(two) stomp_ring(e, to_hero, 14);    // a second ring closes the gaps
+                    _shake = bn::max(_shake, 7);
+                    bn::sound_items::sfx_boom.play_optional(0.7, 0.7, 0);
+                    _fx.spawn(fx_kind::step_dust, e.pos, false, 2);
+                    _fx.spawn(fx_kind::step_dust, e.pos + bn::fixed_point(14, 0), true, 2);
+                    _fx.spawn(fx_kind::step_dust, e.pos - bn::fixed_point(14, 0), false, 2);
+                }
+                if(--e.timer <= 0)
+                {
+                    e.state = 0;
+                    e.timer = rest;
+                }
+                break;
+            }
+            case 8: // Roar: thorns crack the floor, then Bramblebeaks answer.
+            {
+                int age = roar_ticks - e.timer;
+                if(e.hp < _boss_roar_hp)
+                {
+                    boss_probe.roar_guard += _boss_roar_hp - e.hp;
+                    e.hp = _boss_roar_hp;
+                }
+                if(age % 18 == 0) _shake = bn::max(_shake, 6);
+                if(age == 6) sprout_thorns(e);
+                if(age == 30) summon_adds(e);
+                if(--e.timer <= 0)
+                {
+                    e.state = 0;
+                    e.timer = 20;
+                }
+                break;
+            }
             default:
                 break;
             }
+        }
+
+        static constexpr int stomp_ticks = 44;
+        static constexpr int stomp_slam_tick = 20;
+        static constexpr int roar_ticks = 72;
+
+        // A ring of thorn shards from Thornhide's feet. The hero sits in a
+        // gap between two shards; a delayed second ring is turned half a
+        // step, so in phase two the way out is to dash through.
+        void stomp_ring(const enemy& e, bn::fixed to_hero, int delay)
+        {
+            int count = e.boss_phase == 2 ? 10 : 12;
+            bn::fixed step = bn::fixed(360) / count;
+            bn::fixed offset = to_hero + step / 2 + (delay > 0 ? step / 2 : bn::fixed(0));
+            for(int i = 0; i < count && ! _projectiles.full(); ++i)
+            {
+                bn::fixed angle = offset + step * i;
+                while(angle >= 360) angle -= 360;
+                bn::fixed_point origin = e.pos + from_angle(angle, 14);
+                bn::optional<bn::sprite_ptr> sprite =
+                        bn::sprite_items::thorn_shard.create_sprite_optional(project(origin, 6));
+                if(! sprite)
+                {
+                    continue;
+                }
+                sprite->set_camera(_camera);
+                sprite->set_visible(delay == 0);
+                _projectiles.push_back(projectile{ bn::move(*sprite), origin,
+                                                   from_angle(angle, enemy_speed(1.05)), 90, false, delay, true });
+            }
+            ++boss_probe.stomps;
+        }
+
+        void sprout_thorns(const enemy& e)
+        {
+            bn::fixed_point center = _room.boss_spawn();
+            bn::fixed base = angle_between(center, _pos) + 60;
+            for(int i = 0; i < 3 && ! _thorns.full(); ++i)
+            {
+                bn::fixed angle = base + 120 * i;
+                while(angle >= 360) angle -= 360;
+                // Pull in from the ring's edge until it's on open floor
+                // with room around it, and never under Thornhide itself.
+                bn::fixed_point p = center;
+                for(int r = 46; r >= 28; r -= 6)
+                {
+                    bn::fixed_point q = clamp_to_arena(center + from_angle(angle, r), 16);
+                    if(_room.can_stand(q, false) && _room.can_stand(q + bn::fixed_point(8, 8), false) &&
+                       _room.can_stand(q - bn::fixed_point(8, 8), false))
+                    {
+                        p = q;
+                        break;
+                    }
+                }
+                if(p == center || dist2(p, e.pos) < 30 * 30)
+                {
+                    continue;
+                }
+                bn::optional<bn::sprite_ptr> sprite =
+                        bn::sprite_items::thorn_patch.create_sprite_optional(project(p, 8), 0);
+                if(! sprite)
+                {
+                    continue;
+                }
+                sprite->set_camera(_camera);
+                sprite->set_z_order(depth_z(p) + 1);
+                _thorns.push_back(thorn_patch{ bn::move(*sprite), p, 0 });
+            }
+        }
+
+        void summon_adds(const enemy& e)
+        {
+            if(! fx_fits(bn::sprite_items::bramblebeak, 2, 0))
+            {
+                return;     // no room on screen: Thornhide fights alone
+            }
+            bn::fixed_point center = _room.boss_spawn();
+            bn::fixed side = angle_between(e.pos, _pos) + 90;
+            for(int sign = -1; sign <= 1; sign += 2)
+            {
+                bn::fixed angle = side + (sign > 0 ? 0 : 180);
+                while(angle >= 360) angle -= 360;
+                bn::fixed_point p = center;
+                for(int r = 64; r >= 24; r -= 8)
+                {
+                    bn::fixed_point q = clamp_to_arena(center + from_angle(angle, r), 16);
+                    if(_room.can_stand(q, false))
+                    {
+                        p = q;
+                        break;
+                    }
+                }
+                add_enemy(enemy_kind::bramble, p);
+                ++boss_probe.adds_spawned;
+            }
+        }
+
+        void update_thorns()
+        {
+            int grown = 0;
+            for(thorn_patch& t : _thorns)
+            {
+                ++t.age;
+                int frame = t.age < thorn_warning_ticks ? 0 : t.age < thorn_warning_ticks + thorn_grow_ticks ? 1 : 2;
+                t.sprite.set_tiles(bn::sprite_items::thorn_patch.tiles_item(), frame);
+                t.sprite.set_visible(frame > 0 || (t.age / 4) % 2 == 0);
+                if(frame == 2)
+                {
+                    ++grown;
+                    if(_hp > 0 && dist2(t.pos, _pos) < thorn_radius * thorn_radius)
+                    {
+                        hurt_hero();
+                    }
+                }
+            }
+            boss_probe.thorns_active = grown;
         }
 
         void update_warden(enemy& e, bn::fixed d2, bn::fixed to_hero)
@@ -4643,6 +4860,18 @@ namespace
                            e.state == 2 ? 2 + ((36 - e.timer) / 4) % 3 : 5;
                     mask = &boss_probe.charge_poses;
                     back_mask = e.facing_back ? &boss_probe.back_charge : nullptr;
+                }
+                else if(e.state == 7)
+                {
+                    // Stomp (stand-in poses): the sweep's rear-up and slam.
+                    base = e.facing_back ? boss_art::sweep_ne_start : boss_art::sweep_se_start;
+                    pose = combat_art::pose_at(bn::min(35, (stomp_ticks - e.timer) * 36 / stomp_ticks), boss_art::sweep_se_ticks);
+                }
+                else if(e.state == 8)
+                {
+                    // Roar (stand-in poses): the wall stagger's rear and shake.
+                    base = boss_art::stagger_se_start;
+                    pose = combat_art::pose_at(bn::min(53, (roar_ticks - e.timer) * 54 / roar_ticks), boss_art::stagger_se_ticks);
                 }
                 else if(e.state == 4)
                 {
@@ -4859,9 +5088,14 @@ namespace
                     --it->life;
                 }
                 else --it->launch_delay;
-                it->sprite.set_position(project(it->pos, it->debris ? 5 + it->launch_delay / 3 : fireball_lift));
+                it->sprite.set_position(project(it->pos, it->thorn ? 6 : it->debris ? 5 + it->launch_delay / 3 : fireball_lift));
                 it->sprite.set_z_order(depth_z(it->pos) - 1);
-                if(it->debris)
+                if(it->thorn)
+                {
+                    it->sprite.set_visible(airborne);
+                    it->sprite.set_tiles(bn::sprite_items::thorn_shard.tiles_item(), (it->life / 4) % 2);
+                }
+                else if(it->debris)
                     it->sprite.set_tiles(bn::sprite_items::cairn_stone.tiles_item(), (it->life / 5) % 4);
                 else
                     it->sprite.set_tiles(bn::sprite_items::fireball.tiles_item(), (it->life / 4) % 2);

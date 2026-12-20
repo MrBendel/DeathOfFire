@@ -29,6 +29,7 @@
     "test:pressure": "node scripts/tests/test_pressure_rom.mjs",
     "test:cards": "node scripts/tests/test_cards_rom.mjs",
     "art:cards": "python scripts/build_card_art.py",
+    "art:thorns": "python scripts/build_thorn_art.py",
     "art:boss": "python scripts/build_boss_art.py",
     "test:boss": "node scripts/tests/test_boss_rom.mjs",
     "test:bestiary": "node scripts/tests/test_bestiary_rom.mjs",

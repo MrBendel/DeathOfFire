@@ -6,12 +6,16 @@ Thornhide occupies room four after three forest encounters. The Warden remains i
 
 ## Fight
 
-- 30 HP at base heat. Slow stalk, then a 30-frame planted wind-up with locked aim.
+- 30 HP at base heat. Slow stalk, then an attack chosen by distance that never repeats the last one: close, the tusk sweep (else a stomp); middle, a stomp (else a charge); far, a charge (else a stomp). Thirty-six frames of stalk between attacks in phase one, 24 in phase two.
+- A charge starts with a 30-frame planted wind-up with locked aim.
 - A straight 36-frame charge; the player can sidestep and use B to dash. A missed charge ends in a ground-digging crash with 44 frames of recovery.
-- Every ground crash or wall impact kicks up stones, using the original Cairn Hurler stone art. They rise harmlessly for 20 frames, then travel on fixed rays with 26-degree gaps: three at speed 1.0 in phase one, five at speed 1.25 in phase two. Flight lasts at most 110 frames; solid walls stop stones. This makes the debris come from the impact rather than a ranged casting animation.
+- Every ground crash or wall impact tears up stones that Thornhide throws at the hero as a volley of high lobs, each landing on a blinking mark (the Cairn Hurler's lob, larger and aimed). Phase one: three, 7 frames apart, on the hero and either side. Phase two: five, 5 frames apart, adding where the hero is heading and just beyond. All marks show at once, so the answer is to dash out.
+- Stomp: rears up for 20 frames, slams, and a ring of 12 thorn shards rolls outward with a gap where the hero stands. In phase two the ring has 10 shards and a second ring, turned half a step, follows 14 frames later, closing the gap; dash through it (the dash's invulnerability passes shards).
 - Arena impacts cancel the combo and cause a 54-frame stagger.
 - A close front tusk sweep takes 36 frames, with damage only during frames 18–25. Idle contact and recovery do not deal damage.
-- At half health, a second charge follows a fresh 24-frame wind-up. It re-aims once, then commits again. The chained dagger provides a ranged punish option.
+- At half health Thornhide roars for 72 frames and can't be hurt. Three thorn patches crack the floor inside the ring (50 frames of red warning, then they grow and hurt for the rest of the fight) and a pair of Bramblebeaks join, when there's sprite room. They fall when Thornhide does, and nothing it threw lands after it dies.
+- In phase two, a second charge follows a fresh 24-frame wind-up. It re-aims once, then commits again. The chained dagger provides a ranged punish option.
+- Stand-in art: the stomp borrows the sweep poses and the roar the wall-stagger poses; thorn shards and patches are drawn in code by `npm run art:thorns` (`scripts/build_thorn_art.py`) until real art replaces them.
 
 ## Native art
 

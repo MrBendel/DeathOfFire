@@ -42,7 +42,7 @@ for(let i=0;i<450;i++){
 }
 assert.equal(p[13],63);assert.equal(p[15],63,'The sweep plays every pose');assert.equal(p[12],4,'Only the sweep damages a hero standing next to Thornhide');
 const passive=p;
-boot(true);let combat,sawDebris=false;
+boot(true);let combat,sawDebris=false,sawRing=false,sawThorns=false,maxThorns=0,roarHp=-1;
 for(let i=0;i<5000;i++){
  const b=probe(),m=ints('motor_probe',2),dx=(b[6]-m[0])/4096,dy=(b[7]-m[1])/4096,sx=dx-dy,sy=(dx+dy)/2,d=Math.hypot(sx,sy);
  let x=sx,y=sy,btn=0;
@@ -53,6 +53,8 @@ for(let i=0;i<5000;i++){
  btn|=(ax>0?BTN.RIGHT:ax<0?BTN.LEFT:0)|(ay>0?BTN.DOWN:ay<0?BTN.UP:0);
  if(i%28===0)btn=(Math.abs(sx)>Math.abs(sy)*.414?(sx>0?BTN.RIGHT:BTN.LEFT):0)|(Math.abs(sy)>Math.abs(sx)*.414?(sy>0?BTN.DOWN:BTN.UP):0)|BTN.R;
  if(i%42===21)btn|=BTN.B;
+ // The stomp ring opens a gap where the hero stands: hold still in it.
+ if(b[1]===7&&b[2]<30)btn=0;
  if(b[4]<=0)btn=i%30===0?BTN.A:0;
  p=step(btn);
  if(p[26]>b[26]){
@@ -65,6 +67,12 @@ for(let i=0;i<5000;i++){
  }
  assert.ok(p[29]<=24,'Debris remains inside the shared projectile budget');
  if(p[29]>0&&!sawDebris){saveScreenshot(e,`${out}/crash-debris.png`,3);sawDebris=true;}
+ {const x=ints('boss_probe',36);
+  if(x[33]>maxThorns)maxThorns=x[33];
+  if(p[1]===8&&roarHp<0)roarHp=p[4];
+  if(p[1]===8)assert.equal(p[4],roarHp,'Thornhide cannot be hurt while it roars');
+  if(p[1]===7&&p[2]===14&&!sawRing){saveScreenshot(e,`${out}/stomp-ring.png`,3);sawRing=true;}
+  if(x[33]>0&&!sawThorns){saveScreenshot(e,`${out}/roar-thorns.png`,3);sawThorns=true;}}
  if(i===500)saveScreenshot(e,`${out}/fight.png`,3);
  if(p[22]){combat=p;break;}
 }
@@ -75,6 +83,11 @@ assert.ok(combat[26]>0,'Charges end in debris crashes');
 assert.ok(combat[27]>0&&combat[28]>0,'Both phases throw debris');
 assert.equal(combat[27]%3,0,'Phase one releases three stones per crash');
 assert.equal(combat[28]%5,0,'Phase two releases five stones per crash');
+{const x=ints('boss_probe',36);
+ assert.ok(x[31]>0,'Thornhide stomps out rings of thorns');
+ assert.equal(x[32],1,'Thornhide roars once, at half health');
+ assert.equal(maxThorns,3,'The roar grows three thorn patches');
+ assert.ok(x[34]===0||x[34]===2,'The roar summons a pair of Bramblebeaks when there is room');}
 assert.equal(combat[17],63,'All six death poses play before removal');assert.equal(combat[21],0);
 for(let i=0;i<10&&probe()[23]===0;i++)step();
 assert.equal(probe()[23],1,'Defeat drops one rare reward');
@@ -82,6 +95,7 @@ assert.ok(ints('combat_probe',5)[4]>0,'Normal controls can win without taking fa
 for(let i=0;i<700&&ints('run_probe',2)[0]!==5;i++)step(i%24===0?BTN.A:0);
 assert.equal(ints('run_probe',2)[0],5,'First boss continues into Act II');
 assert.equal(probe()[29],0,'Defeat removes every debris projectile');
+assert.equal(ints('boss_probe',36)[33],0,'Leaving the arena clears the thorns');
 // Charges cover about 115 world units and the arena is wider than that, so
 // the hero keeps their back to the east wall: they slide up it away from
 // Thornhide and step aside on a wind-up, and the charge runs on into the wall.
@@ -98,4 +112,4 @@ for(let i=0;i<1800;i++){
 }
 assert.ok(wall,'A charge into the arena boundary plays every wall stagger pose');
 fs.writeFileSync(`${out}/results.json`,JSON.stringify({passive,combat,wall,nextRoom:5},null,2));
-console.log('ROM Thornhide: locked charges, crash-only three/five-stone debris fans, both phases, projectile budget and cleanup, complete poses, wall stagger, normal-control victory, reward and Act II continuation passed.');
+console.log('ROM Thornhide: stomp rings, half-health roar with thorns and adds, locked charges, crash-only three/five-stone debris fans, both phases, projectile budget and cleanup, complete poses, wall stagger, normal-control victory, reward and Act II continuation passed.');
