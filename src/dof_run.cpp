@@ -88,6 +88,7 @@
 #include "dof_run_probe.h"
 #include "dof_pressure_probe.h"
 #include "dof_kill_streak.h"
+#include "dof_sprite_guard.h"
 #include "dof_streak_art.h"
 #include "dof_combo_art.h"
 #include "dof_combo_probe.h"
@@ -714,7 +715,7 @@ namespace
             _chest->state = 2;
             _chest->sprite.set_tiles(bn::sprite_items::chest.tiles_item(), 2);
             _fx.spawn(fx_kind::burst, _chest->pos, false, 4);
-            bn::sound_items::sfx_select.play(0.8, 1.25, 0);
+            bn::sound_items::sfx_select.play_optional(0.8, 1.25, 0);
             _shake = bn::max(_shake, 6);
 
             // Diablo-style loot fountain: 5 bouncing Embers + 1 Health Heart + 1 piece of gear
@@ -846,12 +847,12 @@ namespace
                 _card_show = 110;
             }
 
-            bn::sound_items::sfx_select.play(bn::fixed(0.55) + bn::fixed(card.tier) / 10, bn::fixed(1) + bn::fixed(card.tier) / 8, 0);
+            bn::sound_items::sfx_select.play_optional(bn::fixed(0.55) + bn::fixed(card.tier) / 10, bn::fixed(1) + bn::fixed(card.tier) / 8, 0);
             if(card.tier >= 2)
             {
                 hit_pause(6 + card.tier * 2);
                 _shake = bn::max(_shake, 3 + card.tier);
-                bn::sound_items::sfx_ember.play(0.8, 0.8, 0);
+                bn::sound_items::sfx_ember.play_optional(0.8, 0.8, 0);
             }
         }
 
@@ -988,14 +989,14 @@ namespace
                     }
                     _worn[int(item.slot)] = item;
                     apply_gear();
-                    bn::sound_items::sfx_select.play(0.8, 1.3, 0);
+                    bn::sound_items::sfx_select.play_optional(0.8, 1.3, 0);
                     break;
                 }
                 if(frame > 20 && bn::keypad::b_pressed())
                 {
                     add_embers(gear_salvage_embers(item));
                     ++gear_probe.salvaged;
-                    bn::sound_items::sfx_ember.play(0.7);
+                    bn::sound_items::sfx_ember.play_optional(0.7);
                     break;
                 }
 
@@ -1173,7 +1174,7 @@ namespace
                     if(it->kind == loot_kind::ember)
                     {
                         add_embers(1);
-                        bn::sound_items::sfx_ember.play(0.45);
+                        bn::sound_items::sfx_ember.play_optional(0.45);
                         refresh_hud();
                     }
                     else if(it->kind == loot_kind::heart)
@@ -1188,7 +1189,7 @@ namespace
                         {
                             _run_embers += 2;
                         }
-                        bn::sound_items::sfx_ember.play(0.65, 1.25, 0);
+                        bn::sound_items::sfx_ember.play_optional(0.65, 1.25, 0);
                         refresh_hud();
                     }
                     else if(it->kind == loot_kind::card)
@@ -1209,7 +1210,7 @@ namespace
                     }
                     else
                     {
-                        bn::sound_items::sfx_select.play(0.75, 1.3, 0);
+                        bn::sound_items::sfx_select.play_optional(0.75, 1.3, 0);
                         apply_relic(it->relic_id);
                     }
                     it = _loot.erase(it);
@@ -1340,7 +1341,7 @@ namespace
                 d.arrow->set_z_order(-10);
                 d.arrow->set_visible(false);
             }
-            bn::sound_items::sfx_select.play(0.7, 1.15, 0);
+            bn::sound_items::sfx_select.play_optional(0.7, 1.15, 0);
         }
 
         void spawn_props_for_biome(int biome_idx)
@@ -1480,7 +1481,7 @@ namespace
             _room.remove_solid(d.pos);
             d.timer = 4;  // 4-frame impact flash & crack
             d.sprite.set_tiles(bn::sprite_items::destructibles.tiles_item(), d.biome * 4 + 1);
-            bn::sound_items::sfx_hit.play(0.55, 1.35, 0);
+            bn::sound_items::sfx_hit.play_optional(0.55, 1.35, 0);
             _shake = bn::max(_shake, 3);
         }
 
@@ -1511,7 +1512,7 @@ namespace
                         if(d.biome == 0 && _hp < _max_hp && _rng.get_int(4) == 0)
                         {
                             _hp = bn::min(_hp + 1, _max_hp);
-                            bn::sound_items::sfx_ember.play(0.7, 1.2, 0);
+                            bn::sound_items::sfx_ember.play_optional(0.7, 1.2, 0);
                             refresh_hud();
                         }
                         else
@@ -1523,7 +1524,7 @@ namespace
                         if(d.biome == 2)
                         {
                             _fx.spawn(fx_kind::burst, d.pos, false, 4);
-                            bn::sound_items::sfx_boom.play(0.75, 1.1, 0);
+                            bn::sound_items::sfx_boom.play_optional(0.75, 1.1, 0);
                             _shake = bn::max(_shake, 8);
                             for(enemy& e : _enemies)
                             {
@@ -1570,7 +1571,7 @@ namespace
                 _room.activate_dynamic_bridge();
                 _fx.spawn(fx_kind::burst, pr.pos, false, 4);
                 _fx.spawn(fx_kind::burst, _room.screen_to_world(-48, 24), false, 4);
-                bn::sound_items::sfx_boom.play(0.8, 0.85, 0);
+                bn::sound_items::sfx_boom.play_optional(0.8, 0.85, 0);
                 _shake = bn::max(_shake, 8);
                 return;
             }
@@ -1580,7 +1581,7 @@ namespace
             }
             --pr.hp;
             pr.hit_flash = 8;
-            bn::sound_items::sfx_hit.play(0.7, 0.9, 0);
+            bn::sound_items::sfx_hit.play_optional(0.7, 0.9, 0);
             _fx.spawn(fx_kind::sparks, pr.pos, false, 4);
             _shake = bn::max(_shake, 3);
             if(pr.hp == 0)
@@ -1590,7 +1591,7 @@ namespace
                 pr.shadow.set_visible(false);
                 _room.remove_solid(pr.pos);
                 _fx.spawn(fx_kind::burst, pr.pos, false, 4);
-                bn::sound_items::sfx_boom.play(0.8, 1.0, 0);
+                bn::sound_items::sfx_boom.play_optional(0.8, 1.0, 0);
                 _shake = bn::max(_shake, 7);
                 for(enemy& e : _enemies)
                 {
@@ -2179,7 +2180,7 @@ namespace
                     if(near_idx >= 0 && bn::keypad::a_pressed())
                     {
                         exit_door& d = _doors[near_idx];
-                        bn::sound_items::sfx_select.play(0.7);
+                        bn::sound_items::sfx_select.play_optional(0.7);
                         _banner.clear();
                         for(exit_door& ed : _doors)
                         {
@@ -2397,7 +2398,7 @@ namespace
             throw_probe.chain_segments = 0;
             throw_probe.chain_length = 0;
             throw_probe.chain_bend = 0;
-            bn::sound_items::sfx_boom.play(0.6);
+            bn::sound_items::sfx_boom.play_optional(0.6);
             _slashes.clear();
             _swing_tick = -1;
             _avatar.clear_effects();
@@ -2568,7 +2569,7 @@ namespace
                 else if(frame > 15 && bn::keypad::a_pressed())
                 {
                     take_boon(options[selected]);
-                    bn::sound_items::sfx_ember.play(0.8);
+                    bn::sound_items::sfx_ember.play_optional(0.8);
                     break;
                 }
 
@@ -2680,6 +2681,11 @@ namespace
                 return;
             }
 
+            if(! fx_room(bn::sprite_items::vfx_lightning))
+            {
+                return;
+            }
+
             bn::sprite_ptr spr = bn::sprite_items::vfx_lightning.create_sprite(project(pos, 28), 0);
             spr.set_camera(_camera);
             spr.set_z_order(depth_z(pos) - 5);
@@ -2738,7 +2744,7 @@ namespace
             }
 
             _shake = bn::max(_shake, 4);
-            bn::sound_items::sfx_boom.play(0.4, 2.0, 0);
+            bn::sound_items::sfx_boom.play_optional(0.4, 2.0, 0);
         }
 
         // Burn ticks, Charge overloads, Thunder Dash and Flashpoint, once a frame.
@@ -2782,7 +2788,7 @@ namespace
                             int reach = 40 + _book.level(boon_id::flashpoint) * 8;
                             ++flame_probe.flashpoints;
                             _fx.spawn(fx_kind::burst, e.pos, false, 2);
-                            bn::sound_items::sfx_boom.play(0.35, 1.4, 0);
+                            bn::sound_items::sfx_boom.play_optional(0.35, 1.4, 0);
 
                             for(enemy& other : _enemies)
                             {
@@ -2842,7 +2848,7 @@ namespace
         void sync_knives()
         {
             int want = _knife_lvl > 0 ? bn::min(1 + _knife_lvl, 4) : 0;
-            while(_knives.size() < want)
+            while(_knives.size() < want && fx_room(bn::sprite_items::vfx_knife))
             {
                 bn::sprite_ptr spr = bn::sprite_items::vfx_knife.create_sprite(project(_pos, 14), 0);
                 spr.set_camera(_camera);
@@ -2860,12 +2866,15 @@ namespace
             target.hp -= (1 + _lightning_lvl);
             target.flash = 8;
             add_burn(target, _book.level(boon_id::firestorm));
-            bn::sprite_ptr spr = bn::sprite_items::vfx_lightning.create_sprite(project(target.pos, 28), 0);
-            spr.set_camera(_camera);
-            spr.set_z_order(depth_z(target.pos) - 5);
-            _bolts.push_back(lightning_bolt{ bn::move(spr), target.pos, 12 });
+            if(fx_room(bn::sprite_items::vfx_lightning))
+            {
+                bn::sprite_ptr spr = bn::sprite_items::vfx_lightning.create_sprite(project(target.pos, 28), 0);
+                spr.set_camera(_camera);
+                spr.set_z_order(depth_z(target.pos) - 5);
+                _bolts.push_back(lightning_bolt{ bn::move(spr), target.pos, 12 });
+            }
             _shake = bn::max(_shake, 4);
-            bn::sound_items::sfx_boom.play(0.45, 1.9, 0);
+            bn::sound_items::sfx_boom.play_optional(0.45, 1.9, 0);
         }
 
         void trigger_stormcall(const bn::fixed_point& origin, const enemy* skip)
@@ -2941,7 +2950,8 @@ namespace
                 {
                     trigger_stormcall(_pos, nullptr);
                 }
-                if(_flame_lvl > 0 && _flame_drop_cd == 0 && ! _flames.full())
+                if(_flame_lvl > 0 && _flame_drop_cd == 0 && ! _flames.full() &&
+                   fx_room(bn::sprite_items::vfx_flame))
                 {
                     _flame_drop_cd = 4;
                     bn::sprite_ptr spr = bn::sprite_items::vfx_flame.create_sprite(project(_pos, 4), 0);
@@ -3026,7 +3036,7 @@ namespace
                                 if(sang >= 360) sang = 0;
                                 k.sprite.set_rotation_angle(sang);
                                 k.sprite.set_tiles(bn::sprite_items::vfx_knife.tiles_item(), 1);
-                                bn::sound_items::sfx_slash.play(0.35, 1.8, 0);
+                                bn::sound_items::sfx_slash.play_optional(0.35, 1.8, 0);
                             }
                         }
                     }
@@ -3048,7 +3058,7 @@ namespace
                             {
                                 e.hp -= (1 + _knife_lvl / 2);
                                 e.flash = 6;
-                                bn::sound_items::sfx_hit.play(0.45, 1.4, 0);
+                                bn::sound_items::sfx_hit.play_optional(0.45, 1.4, 0);
                                 hit = true;
                                 break;
                             }
@@ -3084,7 +3094,7 @@ namespace
                             add_burn(e, _flame_lvl + 1);
                             e.flash = 5;
                             it->tick_cd = 18;
-                            bn::sound_items::sfx_hit.play(0.35, 1.2, 0);
+                            bn::sound_items::sfx_hit.play_optional(0.35, 1.2, 0);
                             break;
                         }
                     }
@@ -3205,7 +3215,7 @@ namespace
                     }
                     on_strike_hit(e);
                     trigger_stormcall(e.pos, nullptr);
-                    bn::sound_items::sfx_hit.play(0.7);
+                    bn::sound_items::sfx_hit.play_optional(0.7);
                     _shake = bn::max(_shake, 3);
                 }
             }
@@ -3286,7 +3296,7 @@ namespace
                     _throw_cd = 12;
                     ++throw_probe.cancels;
                 }
-                bn::sound_items::sfx_dash.play(_motor.chained() ? 0.6 : 0.45, _motor.chained() ? 1.25 : 1, 0);
+                bn::sound_items::sfx_dash.play_optional(_motor.chained() ? 0.6 : 0.45, _motor.chained() ? 1.25 : 1, 0);
             }
 
             if(_throw_cd > 0) --_throw_cd;
@@ -3343,14 +3353,14 @@ namespace
                     _return_knife.reset();
                     _knife_chain.clear();
                     ++combo_probe.finishers;
-                    bn::sound_items::sfx_slash.play(0.8, 0.8, 0);
+                    bn::sound_items::sfx_slash.play_optional(0.8, 0.8, 0);
                 }
                 else
                 {
                     _combo_stage = _combo_stage == 1 ? 2 : 1;
                     _swing_tick = 0;
                     ++combo_probe.normals;
-                    bn::sound_items::sfx_slash.play(0.6);
+                    bn::sound_items::sfx_slash.play_optional(0.6);
                 }
                 _combo_window = 48;
             }
@@ -3406,7 +3416,7 @@ namespace
             _knife_chain.clear();
             throw_probe.stage = 0;
             throw_probe.chain_segments = 0;
-            bn::sound_items::sfx_dash.play(0.5, 0.6, 0);
+            bn::sound_items::sfx_dash.play_optional(0.5, 0.6, 0);
         }
 
         void update_fall()
@@ -3474,7 +3484,7 @@ namespace
                 _return_knife = bn::sprite_items::thief_knife.create_sprite(project(_throw_pos, 14), 1);
                 _return_knife->set_camera(_camera);
                 ++throw_probe.launches;
-                bn::sound_items::sfx_slash.play(0.5, 1.7, 0);
+                bn::sound_items::sfx_slash.play_optional(0.5, 1.7, 0);
             }
             if(_return_knife)
             {
@@ -3488,7 +3498,7 @@ namespace
                         _throw_cd = 12;
                         if(_throw_tick >= 0) _throw_tick = throw_art::catch_tick;
                         ++throw_probe.catches;
-                        bn::sound_items::sfx_hit.play(0.2, 1.8, 0);
+                        bn::sound_items::sfx_hit.play_optional(0.2, 1.8, 0);
                     }
                     else if(dist2(_throw_pos, _pos) > 8 * 8)
                     {
@@ -3519,7 +3529,7 @@ namespace
                             e.flash = 6;
                             if(_throw_returning) ++throw_probe.return_hits;
                             else ++throw_probe.outward_hits;
-                            bn::sound_items::sfx_hit.play(0.5, 1.4, 0);
+                            bn::sound_items::sfx_hit.play_optional(0.5, 1.4, 0);
                             _shake = bn::max(_shake, 2);
                             trigger_stormcall(e.pos, nullptr);
                         }
@@ -3596,6 +3606,10 @@ namespace
                 int frame = ((angle * 64 / 360).round_integer()) % 64;
                 if(visible == _knife_chain.size())
                 {
+                    if(! fx_room(bn::sprite_items::vfx_chain))
+                    {
+                        break;      // a shorter chain this frame
+                    }
                     auto sprite = bn::sprite_items::vfx_chain.create_sprite(p, frame);
                     sprite.set_camera(_camera);
                     _knife_chain.push_back(bn::move(sprite));
@@ -3646,9 +3660,17 @@ namespace
             {
                 _slashes.clear();
                 _slash_is_padded = padded;
+                // The arc is drawn only if it fits; the hit counts either way.
                 for(int i = 0; i < 4; ++i)
                 {
-                    bn::sprite_ptr sprite = items[i]->create_sprite(origin, frame);
+                    bn::optional<bn::sprite_ptr> made = items[i]->create_sprite_optional(origin, frame);
+                    if(! made)
+                    {
+                        ++palette_probe.decor_skipped;
+                        _slashes.clear();       // all four quarters or none
+                        break;
+                    }
+                    bn::sprite_ptr sprite = bn::move(*made);
                     sprite.set_camera(_camera);
                     sprite.set_affine_mat(_slash_mat);
                     sprite.set_double_size_mode(bn::sprite_double_size_mode::ENABLED);
@@ -3657,7 +3679,7 @@ namespace
             }
             _slash_mat.set_rotation_angle(angle);
             _slash_mat.set_scale(scale);
-            for(int i = 0; i < 4; ++i)
+            for(int i = 0; i < _slashes.size(); ++i)
             {
                 bn::fixed dx = (i % 2 * 32 + 16 - 12) * scale;
                 bn::fixed dy = (i / 2 * 32 + 16 - 32) * scale;
@@ -3667,7 +3689,7 @@ namespace
                 _slashes[i].set_z_order(depth_z(_pos) - 1);
             }
             combat_probe.slash_frame = frame;
-            combat_probe.parts = 4;
+            combat_probe.parts = _slashes.size();
             combat_probe.scale_x100 = (scale * 100).round_integer();
             if(_swing_tick < combat_art::active_start || _swing_tick >= combat_art::active_end)
             {
@@ -3704,7 +3726,7 @@ namespace
                         e.knock = bn::fixed_point(dir.x() * 3, dir.y() * 3);
                     }
 
-                    bn::sound_items::sfx_hit.play(0.7);
+                    bn::sound_items::sfx_hit.play_optional(0.7);
                     _shake = bn::max(_shake, 3);
                     on_strike_hit(e);
                     trigger_stormcall(e.pos, nullptr);
@@ -3749,7 +3771,7 @@ namespace
             if(every > 0 && _kills % every == 0 && _hp < _max_hp)
             {
                 ++_hp;
-                bn::sound_items::sfx_ember.play(0.6, 1.4, 0);
+                bn::sound_items::sfx_ember.play_optional(0.6, 1.4, 0);
                 refresh_hud();
             }
             if(_gear_rng.get_int(1000) < 8)   // 0.8%: a card
@@ -3767,6 +3789,11 @@ namespace
                 value += "X!";
                 for(char c : value)
                 {
+                    if(! fx_room(bn::sprite_items::kill_streak))
+                    {
+                        _streak_sprites.clear();    // all of it or none
+                        break;
+                    }
                     int frame = c == 'X' ? 10 : c == '!' ? 11 : c - '0';
                     bn::sprite_ptr sprite = bn::sprite_items::kill_streak.create_sprite(0, 0, frame);
                     sprite.set_bg_priority(0);
@@ -3820,7 +3847,7 @@ namespace
                 // Shrugged off: a short grace instead of damage.
                 ++gear_probe.blocks;
                 _invuln = 20;
-                bn::sound_items::sfx_hit.play(0.5, 0.7, 0);
+                bn::sound_items::sfx_hit.play_optional(0.5, 0.7, 0);
                 return;
             }
 
@@ -3828,7 +3855,7 @@ namespace
             _invuln = 60;
             _hit_flash = 8;
             _shake = 8;
-            bn::sound_items::sfx_hurt.play(0.8);
+            bn::sound_items::sfx_hurt.play_optional(0.8);
             refresh_hud();
         }
 
@@ -3849,7 +3876,7 @@ namespace
             stone.shadow.set_z_order(1000);
             stone.shadow.set_blending_enabled(true);
             ++enemy_probe.stones_thrown;
-            bn::sound_items::sfx_slash.play(0.35, 0.65, 0);
+            bn::sound_items::sfx_slash.play_optional(0.35, 0.65, 0);
         }
 
         void clear_stones()
@@ -3886,7 +3913,7 @@ namespace
                     if(dist2(it->target, _pos) < radius * radius) hurt_hero();
                     if(_hp < old_hp) enemy_probe.stone_damage_age = it->age;
                     _fx.spawn(fx_kind::step_dust, it->target, false, 2);
-                    bn::sound_items::sfx_boom.play(0.35, 1.2, 0);
+                    bn::sound_items::sfx_boom.play_optional(0.35, 1.2, 0);
                 }
                 enemy_probe.stone_age = it->age;
                 enemy_probe.stone_lift = lift;
@@ -3939,6 +3966,11 @@ namespace
             {
                 bn::fixed_point p = clamp_to_arena(bn::fixed_point(at.x() + _rng.get_int(-6, 7),
                                                                    at.y() + _rng.get_int(-6, 7)), 2);
+                if(! fx_room(bn::sprite_items::ember))
+                {
+                    add_embers(1);      // no room to drop it: straight to the purse
+                    continue;
+                }
                 _pickups.push_back(pickup{ bn::sprite_items::ember.create_sprite(project(p, 3)), p, 1 });
                 _pickups.back().sprite.set_camera(_camera);
                 _pickups.back().sprite.set_z_order(500);
@@ -3980,11 +4012,11 @@ namespace
                         if(e.kind == enemy_kind::warden)
                         {
                             _shake = bn::max(_shake, 10);
-                            bn::sound_items::sfx_boom.play(0.8);
+                            bn::sound_items::sfx_boom.play_optional(0.8);
                         }
                         else if(_spawn_sfx_wait == 0)
                         {
-                            bn::sound_items::sfx_boom.play(0.3, 1.6, 0);
+                            bn::sound_items::sfx_boom.play_optional(0.3, 1.6, 0);
                             _spawn_sfx_wait = 6;
                         }
                     }
@@ -4114,7 +4146,7 @@ namespace
                         if(e.attack_tick == enemy_art::bramble::active_start)
                         {
                             ++enemy_probe.bramble_rushes;
-                            bn::sound_items::sfx_dash.play(0.3, 1.5, 0);
+                            bn::sound_items::sfx_dash.play_optional(0.3, 1.5, 0);
                         }
                     }
                     enemy_probe.bramble_attack_tick = e.attack_tick;
@@ -4152,7 +4184,7 @@ namespace
                     if(e.attack_tick == enemy_art::mauler::impact_tick)
                     {
                         ++enemy_probe.mauler_slams;
-                        bn::sound_items::sfx_boom.play(0.5, 0.8, 0);
+                        bn::sound_items::sfx_boom.play_optional(0.5, 0.8, 0);
                         _shake = bn::max(_shake, 5);
                         _fx.spawn(fx_kind::step_dust, e.attack_target, false, 2);
                     }
@@ -4185,7 +4217,7 @@ namespace
                         if(e.attack_tick == enemy_art::glob::active_start)
                         {
                             ++enemy_probe.glob_landings;
-                            bn::sound_items::sfx_boom.play(0.25, 1.3, 0);
+                            bn::sound_items::sfx_boom.play_optional(0.25, 1.3, 0);
                         }
                     }
                     break;
@@ -4252,7 +4284,7 @@ namespace
                     ++boss_probe.wall_staggers;
                     crash_debris(e);
                     _shake = bn::max(_shake, 8);
-                    bn::sound_items::sfx_boom.play(0.65, 0.8, 0);
+                    bn::sound_items::sfx_boom.play_optional(0.65, 0.8, 0);
                 }
 
                 bool hound_active = e.kind == enemy_kind::imp &&
@@ -4339,7 +4371,7 @@ namespace
                 {
                     if(is_boss(it->kind))
                     {
-                        bn::sound_items::sfx_boom.play(1);
+                        bn::sound_items::sfx_boom.play_optional(1);
                         _shake = 30;
                         if(it->kind == enemy_kind::thornhide)
                         {
@@ -4373,7 +4405,7 @@ namespace
             if(e.boss_phase == 1 && e.hp * 2 <= e.max_hp)
             {
                 e.boss_phase = 2;
-                bn::sound_items::sfx_boom.play(0.6, 0.7, 0);
+                bn::sound_items::sfx_boom.play_optional(0.6, 0.7, 0);
                 _shake = bn::max(_shake, 6);
             }
             switch(e.state)
@@ -4404,7 +4436,7 @@ namespace
                     e.state = 2;
                     e.timer = 36;
                     ++boss_probe.charges;
-                    bn::sound_items::sfx_dash.play(0.65, 0.75, 0);
+                    bn::sound_items::sfx_dash.play_optional(0.65, 0.75, 0);
                 }
                 break;
             case 2:
@@ -4414,7 +4446,7 @@ namespace
                     // Dig in and skid even when the charge misses the boundary.
                     crash_debris(e);
                     _shake = bn::max(_shake, 5);
-                    bn::sound_items::sfx_boom.play(0.5, 0.9, 0);
+                    bn::sound_items::sfx_boom.play_optional(0.5, 0.9, 0);
                     if(e.boss_combo > 0)
                     {
                         --e.boss_combo;
@@ -4494,7 +4526,7 @@ namespace
                         fire(e.pos, offset + bn::fixed(360 * i) / ring, enemy_speed(0.85));
                     }
 
-                    bn::sound_items::sfx_boom.play(0.7);
+                    bn::sound_items::sfx_boom.play_optional(0.7);
                     _shake = 14;
                 }
                 break;
@@ -4838,7 +4870,7 @@ namespace
                 if(it->life > 20 && d2 < 7 * 7)
                 {
                     add_embers(it->value);
-                    bn::sound_items::sfx_ember.play(0.4);
+                    bn::sound_items::sfx_ember.play_optional(0.4);
                     it = _pickups.erase(it);
                     refresh_hud();
                 }

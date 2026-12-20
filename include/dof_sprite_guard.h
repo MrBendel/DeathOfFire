@@ -2,18 +2,26 @@
 #define DOF_SPRITE_GUARD_H
 
 // Guards against running out of sprite palettes (the GBA has 16 of 16 colours;
-// running out stops the game with "BPP4 palette create failed").
+// running out stops the game with "BPP4 palette create failed") and sprite
+// tile memory (1024 tiles; running out stops it with "Sprite tiles allocate
+// failed").
 //
-// Decorative sprites (effects, leaves, motes) go through create_decor(): when
-// their palette isn't already loaded they only take a new one if that leaves
-// decor_reserve_palettes free, so gameplay sprites (enemies, pickups) always
-// have room. When there's no room the decoration is skipped, never a crash.
+// Decorative sprites (effects, leaves, motes) go through create_decor() or
+// check fx_fits() first: when their palette isn't already loaded they only
+// take a new one if that leaves decor_reserve_palettes free, and they only
+// take tiles if that leaves decor_reserve_tiles free, so gameplay sprites
+// (enemies, pickups) always have room. When there's no room the decoration is
+// skipped, never a crash.
 
 #include "bn_optional.h"
 #include "bn_sprite_item.h"
 #include "bn_sprite_palette_ptr.h"
 #include "bn_sprite_palettes.h"
 #include "bn_sprite_ptr.h"
+#include "bn_sprite_shape_size.h"
+#include "bn_sprite_tiles.h"
+#include "bn_sprite_tiles_ptr.h"
+#include "bn_sprites.h"
 
 namespace dof
 {
@@ -28,6 +36,7 @@ namespace dof
     extern palette_probe_t palette_probe;
 
     constexpr int decor_reserve_palettes = 2;
+    constexpr int decor_reserve_tiles = 96;     // about six enemies with shadows
 
     [[nodiscard]] inline bool decor_fits(const bn::sprite_item& item)
     {
@@ -39,12 +48,50 @@ namespace dof
         return bn::sprite_palettes::available_colors_count() >= 16 * (decor_reserve_palettes + 1);
     }
 
+    // Tiles a new sprite of this frame takes: none when that frame's tiles
+    // are already loaded (sprites showing the same frame share them), else
+    // one per 8x8 pixels.
+    [[nodiscard]] inline int sprite_tiles(const bn::sprite_item& item, int frame = 0)
+    {
+        if(bn::sprite_tiles_ptr::find(item.tiles_item(), frame))
+        {
+            return 0;
+        }
+
+        bn::sprite_shape_size size = item.shape_size();
+        return size.width() * size.height() / 64;
+    }
+
+    // Room for count sprites of this item, keeping the reserves free.
+    // The attack's own arc passes reserve 0: it only has to fit.
+    [[nodiscard]] inline bool fx_fits(const bn::sprite_item& item, int count = 1,
+                                      int reserve = decor_reserve_tiles, int frame = 0)
+    {
+        return bn::sprites::available_items_count() >= count + reserve / 12 &&
+               bn::sprite_tiles::available_tiles_count() >= sprite_tiles(item, frame) * count + reserve &&
+               (reserve > 0 ? decor_fits(item) :
+                bn::sprite_palette_ptr::find(item.palette_item()) ||
+                bn::sprite_palettes::available_colors_count() >= 16);
+    }
+
+    // fx_fits(), counting a skip for the play harness.
+    [[nodiscard]] inline bool fx_room(const bn::sprite_item& item, int count = 1,
+                                      int reserve = decor_reserve_tiles)
+    {
+        bool fits = fx_fits(item, count, reserve);
+        if(! fits)
+        {
+            ++palette_probe.decor_skipped;
+        }
+        return fits;
+    }
+
     [[nodiscard]] inline bn::optional<bn::sprite_ptr> create_decor(
             const bn::sprite_item& item, const bn::fixed_point& position, int frame = 0)
     {
         bn::optional<bn::sprite_ptr> sprite;
 
-        if(decor_fits(item))
+        if(fx_fits(item, 1, decor_reserve_tiles, frame))
         {
             sprite = item.create_sprite_optional(position, frame);
         }

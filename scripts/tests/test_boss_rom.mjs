@@ -57,7 +57,11 @@ for(let i=0;i<5000;i++){
  p=step(btn);
  if(p[26]>b[26]){
   assert.equal(b[1],2,'Debris is caused by a running impact');
-  assert.ok([1,3,5].includes(p[1]),'Crash ends the run or starts the second wind-up');
+  // The debris count is live, but the probe's state and timer are written
+  // earlier in the frame: a charge that ends on its timer still reads as
+  // charging (timer 1) for that frame. Look one frame on.
+  const after=p[1]===2&&p[2]<=1?step(0)[1]:p[1];
+  assert.ok([1,3,5].includes(after),'Crash ends the run or starts the second wind-up');
  }
  assert.ok(p[29]<=24,'Debris remains inside the shared projectile budget');
  if(p[29]>0&&!sawDebris){saveScreenshot(e,`${out}/crash-debris.png`,3);sawDebris=true;}
