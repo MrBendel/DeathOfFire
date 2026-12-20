@@ -19,21 +19,21 @@ namespace
     constexpr int cards_offset = 512;
 
     enum : uint8_t { common, uncommon, rare, epic, ultra };
-    enum : uint8_t { boons_sheet, relics_sheet };
 
     // The first set: ten basic stat cards, Common to Epic (docs/CARDS.md).
-    // Icons are stand-ins from the boon and relic sheets until card art.
+    // Each kind's icon is its frame in graphics/card_icons.bmp, so new kinds
+    // go at the end of this list (docs/art/CARD_ART.md).
     constexpr card_kind_def kinds[] = {
-        { "Swift Feet",   card_stat::move,          common, epic, { 3, 6, 10, 15, 0 },    boons_sheet, 1 },
-        { "Quick Dash",   card_stat::dash_speed,    common, epic, { 5, 10, 15, 20, 0 },   boons_sheet, 3 },
-        { "Long Dash",    card_stat::dash_length,   common, epic, { 8, 15, 22, 30, 0 },   boons_sheet, 4 },
-        { "Quick Breath", card_stat::dash_recharge, common, epic, { 8, 15, 22, 30, 0 },   boons_sheet, 5 },
-        { "Sharp Edge",   card_stat::damage,        common, epic, { 5, 10, 15, 25, 0 },   boons_sheet, 0 },
-        { "Keen Eye",     card_stat::crit,          common, epic, { 3, 6, 10, 15, 0 },    boons_sheet, 6 },
-        { "Thick Hide",   card_stat::max_hp,        common, epic, { 1, 1, 2, 3, 0 },      boons_sheet, 2 },
-        { "Iron Skin",    card_stat::block,         common, epic, { 4, 8, 12, 16, 0 },    relics_sheet, 5 },
-        { "Sure Throw",   card_stat::knife,         common, epic, { 25, 50, 75, 100, 0 }, boons_sheet, 7 },
-        { "Ember Sense",  card_stat::embers,        common, epic, { 5, 10, 15, 25, 0 },   boons_sheet, 8 },
+        { "Swift Feet",   card_stat::move,          common, epic, { 3, 6, 10, 15, 0 } },
+        { "Quick Dash",   card_stat::dash_speed,    common, epic, { 5, 10, 15, 20, 0 } },
+        { "Long Dash",    card_stat::dash_length,   common, epic, { 8, 15, 22, 30, 0 } },
+        { "Quick Breath", card_stat::dash_recharge, common, epic, { 8, 15, 22, 30, 0 } },
+        { "Sharp Edge",   card_stat::damage,        common, epic, { 5, 10, 15, 25, 0 } },
+        { "Keen Eye",     card_stat::crit,          common, epic, { 3, 6, 10, 15, 0 } },
+        { "Thick Hide",   card_stat::max_hp,        common, epic, { 1, 1, 2, 3, 0 } },
+        { "Iron Skin",    card_stat::block,         common, epic, { 4, 8, 12, 16, 0 } },
+        { "Sure Throw",   card_stat::knife,         common, epic, { 25, 50, 75, 100, 0 } },
+        { "Ember Sense",  card_stat::embers,        common, epic, { 5, 10, 15, 25, 0 } },
     };
 
     constexpr int kinds_count = int(sizeof(kinds) / sizeof(kinds[0]));

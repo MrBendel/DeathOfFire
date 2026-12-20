@@ -31,8 +31,9 @@ what was built). Numbers below are placeholders until playtesting.
   Code: `src/dof_hand_scene.cpp`.
 - **On a run** the hand is fixed. START shows it and the cards found.
 - **Run end:** "Cards found" and the best three.
-- **Stand-in art:** a ground card and a card face in the five tier colours
-  (`scripts/build_card_art.py`), with boon and relic icons in the middle.
+- **Placeholder art:** a ground card and a card face in the five tier
+  colours, and an icon per card (`npm run art:cards`). The brief for the
+  real art is `docs/art/CARD_ART.md`.
 - **Playtest chord:** R+START drops a card at your feet.
 - **Test:** `npm run test:cards` (drops, pickup, tiers, luck protection,
   saving, the hand screen: taking out, putting in, a full hand, the run

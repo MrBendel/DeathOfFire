@@ -75,6 +75,7 @@
 #include "bn_sprite_items_relics.h"
 #include "bn_sprite_items_card.h"
 #include "bn_sprite_items_card_face.h"
+#include "bn_sprite_items_card_icons.h"
 #include "bn_sprite_tiles.h"
 #include "bn_sprites.h"
 #include "bn_sprite_items_boons.h"
@@ -824,10 +825,7 @@ namespace
                bn::sprite_palettes::available_colors_count() >= 32)
             {
                 _card_face = bn::sprite_items::card_face.create_sprite(0, -44, card.tier);
-                const card_kind_def& def = card_kind(card.kind);
-                _card_icon = def.icon_sheet == 1 ?
-                    bn::sprite_items::relics.create_sprite(0, -45, def.icon_frame) :
-                    bn::sprite_items::boons.create_sprite(0, -45, def.icon_frame);
+                _card_icon = bn::sprite_items::card_icons.create_sprite(0, -45, card.kind);
                 for(bn::sprite_ptr* s : { &*_card_face, &*_card_icon })
                 {
                     s->set_bg_priority(0);

@@ -44,8 +44,7 @@ namespace dof
         uint8_t lowest_tier;
         uint8_t highest_tier;
         uint8_t values[card_tier_count];   // the stat at each tier
-        uint8_t icon_sheet;                // 0: boons sheet, 1: relics sheet
-        uint8_t icon_frame;
+        // The icon is frame <kind> of graphics/card_icons.bmp (card-list order).
     };
 
     struct card_id

@@ -20,8 +20,7 @@
 
 #include "bn_regular_bg_items_arena_camp.h"
 #include "bn_sprite_items_card_face.h"
-#include "bn_sprite_items_boons.h"
-#include "bn_sprite_items_relics.h"
+#include "bn_sprite_items_card_icons.h"
 #include "bn_sprite_items_ember.h"
 
 #include "dof_font.h"
@@ -125,11 +124,8 @@ scene hand_scene()
                 if(i < hand.size)
                 {
                     card_id card = hand.cards[i];
-                    const card_kind_def& def = card_kind(card.kind);
                     bn::sprite_ptr face = bn::sprite_items::card_face.create_sprite(x, slot_y, card.tier);
-                    bn::sprite_ptr icon = def.icon_sheet == 1 ?
-                        bn::sprite_items::relics.create_sprite(x, slot_y - 1, def.icon_frame) :
-                        bn::sprite_items::boons.create_sprite(x, slot_y - 1, def.icon_frame);
+                    bn::sprite_ptr icon = bn::sprite_items::card_icons.create_sprite(x, slot_y - 1, card.kind);
                     face.set_z_order(1);
                     icon.set_z_order(0);
                     faces.push_back(bn::move(face));
