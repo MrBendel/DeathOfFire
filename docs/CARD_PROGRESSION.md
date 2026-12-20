@@ -18,7 +18,8 @@ is built yet.
   per card (no random rolls): easier to balance, easier to draw.
 - **Gems** are a rare currency found on runs (elites, bosses, chests, more
   at higher Heat). Embers pay for levelling Common and Uncommon cards; Rare
-  and better also need gems. Gems make deep runs worth it.
+  and better also need gems. Gems make deep runs worth it. Gems are kept
+  when you die, like cards; only gold is partly lost on the way home.
 - **Some cards only come from merging,** especially at the top rarities.
   Every Ultra-rare is merge-only, and merging uses up its inputs.
 
@@ -126,6 +127,5 @@ Lightning, Magic) get their own recipes when they're added.
 
 ## Open questions
 
-1. **Are gems kept when you die,** like cards, or partly lost like gold?
-2. Level caps per rarity (for example Common 5, Epic 10) and the experience
+1. Level caps per rarity (for example Common 5, Epic 10) and the experience
    and gem cost curves.
