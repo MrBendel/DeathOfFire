@@ -22,6 +22,8 @@ namespace dof
         marsh = 2,
         cavern = 3,
         frost = 4,
+        desert = 5,
+        sanctum = 6,
     };
 
     class ambient_fx

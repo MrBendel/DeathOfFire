@@ -1395,6 +1395,14 @@ namespace dof
         {
             ak = ambient_kind::cavern;
         }
+        else if(_biome == 1)
+        {
+            ak = ambient_kind::desert;
+        }
+        else if(_biome == 2)
+        {
+            ak = ambient_kind::sanctum;
+        }
         else if(_biome == 0)
         {
             ak = ambient_kind::forest;

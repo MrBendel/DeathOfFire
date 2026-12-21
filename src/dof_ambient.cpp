@@ -186,6 +186,82 @@ void ambient_fx::start(ambient_kind kind)
             _motes.push_back(particle{ bn::move(s), p, bn::fixed_point(), _rand(0, 2048), _rand(85, 150), 6 });
         }
     }
+    else if(kind == ambient_kind::desert)
+    {
+        // Brisk wind-whipped golden sand streaks (7 sprites)
+        for(int i = 0; i < 7; ++i)
+        {
+            bn::fixed_point p(_rand(-half_w, half_w), _rand(-half_h, half_h));
+            int fr = (i % 3 == 0) ? 11 : 9;
+            bn::optional<bn::sprite_ptr> made = create_decor(bn::sprite_items::ambient_biome, p, fr);
+            if(! made)
+            {
+                break;
+            }
+            bn::sprite_ptr s = bn::move(*made);
+            s.set_bg_priority(2);
+            s.set_z_order(-10);
+            _leaves.push_back(particle{ bn::move(s), p,
+                                        bn::fixed_point(bn::fixed(-_rand(120, 195)) / 100, bn::fixed(_rand(38, 76)) / 100),
+                                        _rand(0, 2048), _rand(10, 18), fr });
+        }
+
+        // Translucent swirling desert sand dust puffs (6 sprites)
+        for(int i = 0; i < max_motes; ++i)
+        {
+            bn::fixed_point p(_rand(-half_w, half_w), _rand(-half_h, half_h));
+            bn::optional<bn::sprite_ptr> made = create_decor(bn::sprite_items::ambient_biome, p, 10);
+            if(! made)
+            {
+                break;
+            }
+            bn::sprite_ptr s = bn::move(*made);
+            s.set_bg_priority(2);
+            s.set_z_order(-10);
+            s.set_blending_enabled(true);
+            _motes.push_back(particle{ bn::move(s), p,
+                                       bn::fixed_point(bn::fixed(-_rand(55, 95)) / 100, bn::fixed(_rand(18, 42)) / 100),
+                                       _rand(0, 2048), _rand(12, 20), 10 });
+        }
+    }
+    else if(kind == ambient_kind::sanctum)
+    {
+        // Rising glowing volcanic embers swept up by thermal updrafts (8 sprites)
+        for(int i = 0; i < max_leaves; ++i)
+        {
+            bn::fixed_point p(_rand(-half_w, half_w), _rand(-half_h, half_h));
+            int fr = (i % 2 == 0) ? 12 : 13;
+            bn::optional<bn::sprite_ptr> made = create_decor(bn::sprite_items::ambient_biome, p, fr);
+            if(! made)
+            {
+                break;
+            }
+            bn::sprite_ptr s = bn::move(*made);
+            s.set_bg_priority(2);
+            s.set_z_order(-10);
+            _leaves.push_back(particle{ bn::move(s), p,
+                                        bn::fixed_point(bn::fixed(_rand(14, 34)) / 100, bn::fixed(-_rand(45, 92)) / 100),
+                                        _rand(0, 2048), _rand(45, 85), fr });
+        }
+
+        // Slow-drifting dark volcanic ash flecks (5 sprites)
+        for(int i = 0; i < 5; ++i)
+        {
+            bn::fixed_point p(_rand(-half_w, half_w), _rand(-half_h, half_h));
+            bn::optional<bn::sprite_ptr> made = create_decor(bn::sprite_items::ambient_biome, p, 14);
+            if(! made)
+            {
+                break;
+            }
+            bn::sprite_ptr s = bn::move(*made);
+            s.set_bg_priority(2);
+            s.set_z_order(-10);
+            s.set_blending_enabled(true);
+            _motes.push_back(particle{ bn::move(s), p,
+                                       bn::fixed_point(bn::fixed(_rand(10, 24)) / 100, bn::fixed(-_rand(16, 32)) / 100),
+                                       _rand(0, 2048), _rand(14, 24), 14 });
+        }
+    }
 }
 
 bn::fixed_point ambient_fx::sway(int tick) const
@@ -199,6 +275,18 @@ bn::fixed_point ambient_fx::sway(int tick) const
         // Surging alpine blizzard gusts
         return bn::fixed_point(wave(tick * 9) * bn::fixed(4.5) + wave(tick * 21 + 300) * bn::fixed(1.5),
                                wave(tick * 7 + 700) * bn::fixed(2.0));
+    }
+    if(_kind == ambient_kind::desert)
+    {
+        // Brisk surging golden sandstorm gusts
+        return bn::fixed_point(wave(tick * 7) * bn::fixed(3.8) + wave(tick * 17 + 200) * bn::fixed(1.2),
+                               wave(tick * 5 + 500) * bn::fixed(1.4));
+    }
+    if(_kind == ambient_kind::sanctum)
+    {
+        // Slow rising volcanic heat-convection sway
+        return bn::fixed_point(wave(tick * 5) * bn::fixed(2.2),
+                               wave(tick * 6 + 300) * bn::fixed(1.6));
     }
     if(_kind == ambient_kind::marsh)
     {
@@ -376,6 +464,64 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
             {
                 _show(mote, 6 + g);
             }
+        }
+        return;
+    }
+
+    if(_kind == ambient_kind::desert)
+    {
+        // Surging desert sandstorm gusts
+        bn::fixed gust = wave(tick * 5) * bn::fixed(0.45);
+        for(particle& sand : _leaves)
+        {
+            sand.phase += 28;
+            bn::fixed turb_x = gust + wave(sand.phase) * bn::fixed(0.30);
+            bn::fixed turb_y = wave(sand.phase + 512) * bn::fixed(0.16);
+            sand.pos += sand.vel + bn::fixed_point(turb_x, turb_y) - cam_delta * leaf_parallax;
+            wrap(sand.pos);
+            sand.sprite.set_position(sand.pos.x().round_integer(), sand.pos.y().round_integer());
+        }
+        for(particle& dust : _motes)
+        {
+            dust.phase += 16;
+            bn::fixed turb = wave(dust.phase) * bn::fixed(0.22) + gust * bn::fixed(0.45);
+            dust.pos += dust.vel + bn::fixed_point(turb, 0) - cam_delta;
+            wrap(dust.pos);
+            dust.sprite.set_position(dust.pos.x().round_integer(), dust.pos.y().round_integer());
+        }
+        return;
+    }
+
+    if(_kind == ambient_kind::sanctum)
+    {
+        // Rising glowing volcanic embers flickering bright & medium as they ascend
+        for(particle& ember : _leaves)
+        {
+            ember.phase += 18;
+            bn::fixed sway_x = wave(ember.phase) * bn::fixed(0.32);
+            ember.pos += ember.vel + bn::fixed_point(sway_x, 0) - cam_delta * leaf_parallax;
+            if(ember.pos.y() < -half_h)
+            {
+                ember.pos.set_y(half_h - 1);
+                ember.pos.set_x(_rand(-half_w, half_w));
+            }
+            wrap(ember.pos);
+            ember.sprite.set_position(ember.pos.x().round_integer(), ember.pos.y().round_integer());
+
+            int t = (tick + ember.phase) % ember.period;
+            int step = t * 6 / ember.period;
+            static constexpr int pulse[6] = { 0, 0, 1, 1, 0, 1 };
+            _show(ember, 12 + pulse[step]);
+        }
+
+        // Slow-drifting volcanic ash flecks
+        for(particle& ash : _motes)
+        {
+            ash.phase += 10;
+            bn::fixed sway_x = wave(ash.phase) * bn::fixed(0.20);
+            ash.pos += ash.vel + bn::fixed_point(sway_x, 0) - cam_delta;
+            wrap(ash.pos);
+            ash.sprite.set_position(ash.pos.x().round_integer(), ash.pos.y().round_integer());
         }
     }
 }
