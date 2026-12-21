@@ -1,0 +1,172 @@
+{
+  "name": "hero_wolf_sky_blue_se",
+  "source": "../../art/source/hero_wolf/v005-sky-blue/wolf-se.png",
+  "grid": [
+    8,
+    4
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "source_anchor": [
+    0.5,
+    0.90625
+  ],
+  "target_anchor": [
+    16,
+    29
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302830",
+    "#484048",
+    "#786870",
+    "#a89898",
+    "#e0d8c0",
+    "#183840",
+    "#386068",
+    "#503848",
+    "#785058",
+    "#684830",
+    "#b08860",
+    "#0078b8",
+    "#00a0f0",
+    "#60c8f8",
+    "#f0f0e0"
+  ],
+  "palette_note": "Wolf v005: two-handed forward guard; sampled #00A6F0 button blue snaps to #00A0F0 in RGB555. Translucent generated glow is thresholded; separate glow VFX would be required in production.",
+  "clips": [
+    {
+      "name": "idle_se",
+      "facing": "SE",
+      "cells": [
+        0,
+        1
+      ],
+      "ticks_60hz": [
+        24,
+        24
+      ],
+      "loop": true,
+      "poses": [
+        "rest",
+        "breath / mantle lift"
+      ]
+    },
+    {
+      "name": "run_se",
+      "facing": "SE",
+      "cells": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "ticks_60hz": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "loop": true,
+      "poses": [
+        "left contact",
+        "left compression",
+        "left passing / flight",
+        "right contact",
+        "right compression",
+        "right passing / flight"
+      ]
+    },
+    {
+      "name": "attack_se",
+      "facing": "SE",
+      "cells": [
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "ticks_60hz": [
+        3,
+        2,
+        1,
+        1,
+        2,
+        3,
+        3,
+        3
+      ],
+      "loop": false,
+      "poses": [
+        "ready",
+        "coil",
+        "blade raised",
+        "cut / impact",
+        "follow-through",
+        "recoil",
+        "recover",
+        "ready"
+      ],
+      "events": {
+        "hitbox_on": 3,
+        "hitbox_off": 5
+      }
+    },
+    {
+      "name": "death_se",
+      "facing": "SE",
+      "cells": [
+        24,
+        25,
+        26,
+        27,
+        28,
+        29
+      ],
+      "ticks_60hz": [
+        4,
+        5,
+        6,
+        8,
+        10,
+        30
+      ],
+      "loop": false,
+      "poses": [
+        "stagger",
+        "buckle",
+        "kneel",
+        "fall",
+        "settle",
+        "still"
+      ]
+    },
+    {
+      "name": "dash_se",
+      "facing": "SE",
+      "cells": [
+        30
+      ],
+      "ticks_60hz": [
+        8
+      ],
+      "loop": false,
+      "poses": [
+        "forward lean"
+      ]
+    }
+  ],
+  "display_name": "Wolf / two-handed sky-blue sword"
+}

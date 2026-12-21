@@ -1,0 +1,104 @@
+{
+  "name": "hero_rose_specials",
+  "source": "../../art/source/hero_rose/v004-spin-knife/specials.png",
+  "grid": [
+    4,
+    4
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "source_anchor": [
+    0.5,
+    0.92
+  ],
+  "target_anchor": [
+    16,
+    29
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302830",
+    "#503848",
+    "#886048",
+    "#c89068",
+    "#f0c898",
+    "#f0e0c0",
+    "#b8a888",
+    "#384858",
+    "#607088",
+    "#98a0b0",
+    "#684830",
+    "#b08848",
+    "#983050",
+    "#e05070",
+    "#f890a0"
+  ],
+  "palette_note": "Original swordswoman study: raspberry/coral/pink hair ramp, dusty indigo clothing, warm skin, ivory cloth/steel, leather; 15 opaque RGB555 colors.",
+  "clips": [
+    {
+      "name": "attack_spin",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "ticks_60hz": [
+        2,
+        3,
+        2,
+        2,
+        2,
+        2,
+        2,
+        4
+      ],
+      "loop": false,
+      "events": {
+        "hitbox_on": 2,
+        "hitbox_off": 7
+      }
+    },
+    {
+      "name": "attack_knife",
+      "cells": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "ticks_60hz": [
+        3,
+        3,
+        2,
+        1,
+        20,
+        3,
+        3,
+        4
+      ],
+      "loop": false,
+      "events": {
+        "projectile_release_pose": 3,
+        "projectile_release_tick": 8,
+        "recall_tick": 23,
+        "catch_tick": 33
+      }
+    }
+  ],
+  "display_name": "Swordswoman / spin and knife",
+  "scale": 0.1,
+  "preview_note": "Grounded sword spin and steel knife on a repeating chain, extends then recalls. Sword remains in left hand until catch."
+}
