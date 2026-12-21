@@ -21,7 +21,8 @@ function ints(name, n) {
 }
 const W = ['mode', 'kind', 'tier', 'selected', 'level', 'growth', 'spares', 'gems', 'embers', 'meter',
   'offered', 'holds', 'milestone_stops', 'holding', 'flight', 'button', 'free_tiles', 'free_sprites',
-  'chip_focus', 'chip'];
+  'chip_focus', 'chip', 'style_enhance', 'style_awaken', 'style_fuse', 'style_scrap'];
+// Button styles: 0 ready, 1/2 chosen, 3 can't be used, 4 chosen but can't be used.
 const ws = () => Object.fromEntries(ints('workshop_probe', W.length).map((v, i) => [W[i], v]));
 const cardProbe = () => { const v = ints('card_probe', 29); return { found_total: v[18], gems: v[24], enhanced: v[25], awakened: v[26], fused: v[27], scrapped: v[28] }; };
 
@@ -129,6 +130,7 @@ assert.equal(cardProbe().awakened, 1);
 press(BTN.DOWN, 10);
 assert.equal(ws().chip_focus, 0, 'Down goes back to the buttons');
 press(BTN.RIGHT);
+assert.equal(ws().style_awaken, 4, 'Awaken looks disabled while chosen: level 9 is a way off');
 press(BTN.A, 10);
 assert.equal(ws().gems, 2, 'The Awaken button also waits for level 9');
 press(BTN.LEFT);
@@ -171,6 +173,8 @@ assert.equal(cp.fused, 1, 'Fused');
 assert.deepEqual([w.kind, w.tier], [BLADESONG, ULTRA], 'Bladesong, Ultra-rare');
 assert.equal(w.level, 5, 'It keeps the stronger card\'s level');
 assert.equal(w.growth, 45, 'and its growth (Keen Eye had more)');
+assert.equal(w.spares, 0);
+assert.equal(w.style_enhance, 4, 'No spares: Enhance looks disabled even though it is chosen');
 saved = emu.sram();
 assert.equal(saved[count(KEEN, RARE)], 12 - 3 - 1, 'The trained Keen Eye was used up; its spares stay');
 assert.equal(saved[LEVEL(KEEN, RARE)], 1, 'and go back to level 1');

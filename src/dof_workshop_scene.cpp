@@ -486,6 +486,14 @@ scene workshop_scene(save_data& save)
         }
     };
 
+    // A button that can't be used looks dark even when chosen; the chosen
+    // one keeps a lavender rim so the cursor still shows.
+    auto button_style = [&](int b) -> int
+    {
+        bool chosen = b == button_at;
+        return action_ready(b) ? (chosen ? (b == enhance ? 1 : 2) : 0) : (chosen ? 4 : 3);
+    };
+
     auto draw_buttons = [&]()
     {
         labels.clear();
@@ -494,7 +502,8 @@ scene workshop_scene(save_data& save)
         for(int b = 0; b < button_count; ++b)
         {
             int x = -87 + b * 58;
-            int style = b == button_at ? (b == enhance ? 1 : 2) : action_ready(b) ? 0 : 3;
+            int style = button_style(b);
+            workshop_probe.button_styles[b] = style;
             for(int half = 0; half < 2; ++half)
             {
                 if(auto s = bn::sprite_items::card_ui_buttons.create_sprite_optional(x - 12 + half * 24, 66, style * 2 + half))
@@ -1145,6 +1154,17 @@ scene workshop_scene(save_data& save)
             info_dirty = false;
             draw_info();
             draw_meter();
+            // Spares, gems or level changed: a button may have become usable
+            // or not. Redraw them only then, to keep sprite memory steady.
+            bool stale = false;
+            for(int b = 0; b < button_count && current != mode::collection; ++b)
+            {
+                stale = stale || button_style(b) != workshop_probe.button_styles[b];
+            }
+            if(stale)
+            {
+                draw_buttons();
+            }
         }
 
         // Rarity shine: Rare and better cards glint now and then.

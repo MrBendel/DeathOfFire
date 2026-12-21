@@ -22,7 +22,9 @@ Enhance taking **only copies of the same card** (same kind and rarity).
   unlocks them. Up picks an icon and a pop-up with an arrow spells it out:
   what it does and how to get it ("Reach Lv5, then 1 gem", "A: awaken for
   3 gems"); A there awakens it when ready. Four buttons: Enhance, Awaken,
-  Fuse, Scrap. L/R go to the previous or next card.
+  Fuse, Scrap; one that can't be used right now (no spares, not enough
+  gems) is dark, and stays dark with a lavender rim when the cursor is on
+  it. L/R go to the previous or next card.
 - **Stat icons are placeholders** (`card_ui_stats`, drawn by
   `npm run art:workshop`) until Codex draws the real ones: 16x16, one per
   stat in card_stat order, plus dimmed copies and a small lock.

@@ -54,7 +54,9 @@ def save_sheet(name, frames, size, kind='sprite'):
 
 
 # Fill, edge, light, shadow: Codex's button, enhance, accent and disabled.
-STYLES = [(4, 6, 7, 1), (13, 14, 14, 12), (10, 11, 11, 9), (2, 4, 5, 1)]
+# Buttons: ready, chosen Enhance (mint), chosen (lavender), can't be used
+# (dark), and chosen but can't be used (dark with a lavender rim).
+STYLES = [(4, 6, 7, 1), (13, 14, 14, 12), (10, 11, 11, 9), (2, 4, 5, 1), (2, 11, 3, 1)]
 
 
 def buttons():
