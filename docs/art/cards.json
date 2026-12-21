@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "sources": {
+    "frames": {
+      "path": "../../art/source/cards/v001-painted/frames.png",
+      "grid": [
+        5,
+        2
+      ]
+    },
+    "artwork": {
+      "path": "../../art/source/cards/v001-painted/artwork.png",
+      "grid": [
+        5,
+        2
+      ],
+      "column_edges": [
+        0,
+        320,
+        608,
+        928,
+        1228,
+        1536
+      ]
+    }
+  },
+  "tiers": [
+    "Common",
+    "Uncommon",
+    "Rare",
+    "Epic",
+    "Ultra-rare"
+  ],
+  "cards": [
+    "Swift Feet",
+    "Quick Dash",
+    "Long Dash",
+    "Quick Breath",
+    "Sharp Edge",
+    "Keen Eye",
+    "Thick Hide",
+    "Iron Skin",
+    "Sure Throw",
+    "Ember Sense"
+  ],
+  "frame_palette": [
+    "#f800f8",
+    "#281828",
+    "#382838",
+    "#685868",
+    "#b8b8b0",
+    "#707078",
+    "#90c878",
+    "#408848",
+    "#70b8e0",
+    "#3868a0",
+    "#c088d8",
+    "#784898",
+    "#f0c858",
+    "#b08030",
+    "#f0e8d0",
+    "#908078"
+  ],
+  "art_palette": [
+    "#f800f8",
+    "#302028",
+    "#f0e8d0",
+    "#a0b8c0",
+    "#586880",
+    "#a8e8e8",
+    "#489098",
+    "#c08858",
+    "#684830",
+    "#e0c070",
+    "#a08040",
+    "#d09090",
+    "#804848",
+    "#a8b878",
+    "#587848",
+    "#a088b0"
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "card_box": [
+    5,
+    1,
+    27,
+    31
+  ],
+  "art_window": [
+    8,
+    7,
+    24,
+    23
+  ],
+  "icon_size": [
+    16,
+    16
+  ],
+  "icon_safe_size": [
+    14,
+    14
+  ],
+  "ground_size": [
+    16,
+    16
+  ],
+  "ground_box": [
+    3,
+    1,
+    13,
+    15
+  ],
+  "reveal": {
+    "back_hold_ticks": 8,
+    "turn_half_ticks": 8,
+    "show_ticks": 110
+  },
+  "shine": {
+    "frames": 8,
+    "ticks_per_frame": 3,
+    "period_ticks": 64
+  }
+}

@@ -1,0 +1,17 @@
+Use case: stylized-concept. A production sheet of TEN separate original fantasy RPG CARD ARTWORK ICONS, painted for a Game Boy Advance collectible-card action RPG.
+Strict FIVE-COLUMN TWO-ROW grid, one complete isolated artwork per cell. No frames, card bodies, borders, badges, writing or numbers. Prefer landscape 1536×1024. Each image occupies a SQUARE roughly 220×220 pixels, centered in its equal cell (307×512). Wide transparent gutters. Every subject is complete, not cropped. Camera is a readable three-quarter object view where appropriate.
+The artwork must remain unmistakable when reduced to 14×14 pixels: one bold subject and at most one motion/element accent. Chunky shapes, deliberate dark plum contour/shadow, matte warm painterly late-1990s fantasy RPG shading, cream highlights, soft earthy colors. Dark outlines are part of the subject, about one native pixel at final size. No fine hatching, tiny particles or detailed backgrounds.
+TOP ROW, left to right:
+1 Swift Feet: a brown leather ankle boot with one small pale cyan feathered wing at the heel, leaning into a run.
+2 Quick Dash: a bright cream-and-pale-gold lightning stroke, with one short muted cyan trailing streak; clearly a fast burst.
+3 Long Dash: a long cyan comet with a pale diamond-shaped head and a single sweeping tapered tail.
+4 Quick Breath: a small antique hourglass with sage-green sand, wrapped by ONE curved breath/wind stroke. Readable hourglass silhouette.
+5 Sharp Edge: a short silver dagger pointing diagonally up-right, ochre leather grip, ONE clean edge highlight. Distinct from the throwing knife.
+BOTTOM ROW, left to right:
+6 Keen Eye: a single stylized open eye with an amber iris and cream gleam, plum lids, no face.
+7 Thick Hide: a small broad red-brown leather breastplate/hide vest with a soft dusty-rose heart-shaped chest patch. One coherent armor silhouette.
+8 Iron Skin: a compact broad iron shield, blue-grey metal, cream rim highlights, one central rivet.
+9 Sure Throw: a slim balanced throwing knife flying diagonally up-right with one curved pale-cyan recall arc, darker slender grip; lighter and narrower than Sharp Edge.
+10 Ember Sense: a golden ember seed inside a small warm peach flame, a pale cream center, two earthy red-brown outer flame lobes.
+Colors across ALL TEN must fit a small shared family: deep plum, cream, blue-grey steel, pale cyan/teal, warm leather brown/ochre, antique gold, dusty rose/red-brown, sage green. No neon saturation, black sticker borders or modern vector icons. These are original painted miniature RPG illustrations, with consistent light from upper left.
+Fully transparent RGBA outside each subject. NO scenery, atmospheric glows, floating drop shadows, background panels, gradients, checkerboard, text, dividers or extra objects. Maintain exact row-major order above.

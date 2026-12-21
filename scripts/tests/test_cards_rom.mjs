@@ -47,7 +47,7 @@ for (let i = 0; i < drops; i++) {
   for (let f = 0; f < 40; f++) {
     step();
     if (pickedAt < 0 && probe().found_run === 1) pickedAt = emu.frame;
-    if (emu.frame === pickedAt + 12) saveScreenshot(emu, `${out}/card-flip.png`);   // fully flipped
+    if (emu.frame === pickedAt + 28) saveScreenshot(emu, `${out}/card-flip.png`);   // illustrated front, fully open
   }
 }
 p = probe();

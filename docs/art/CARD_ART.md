@@ -2,20 +2,22 @@
 
 Cards are the game's hook (`docs/CARDS.md`): you find them on runs, keep them
 forever, combine copies into rarer tiers and choose a hand of them at camp.
-Everything card-shaped in the game is currently a placeholder drawn in code
-by `scripts/build_card_art.py`. This brief is for replacing those placeholders
-with real art.
+The painted card pipeline now exports rarity backs, front templates, and
+separate artwork. See [CARD_PIPELINE.md](CARD_PIPELINE.md) for source files,
+regeneration, native previews, and palette rules. The old procedural drawing
+code has been retired.
 
-![Placeholders: every card face with every icon, and the ground cards](card-placeholders.png)
+![Painted rarity backs, front templates, artwork, and ground cards](card-art.png)
 
 ## What's needed
 
-Three sprite sheets. Keep the sizes, frame order and file names, and the game
-needs no code changes.
+Four sprite sheets. Keep the sizes, frame order and file names when replacing
+the art. The pickup reveal uses the rarity back, then the illustrated front.
 
 | File | Frame size | Frames | Shown |
 |---|---|---|---|
-| `graphics/card_face.bmp` | 32×32 | 5, one per tier | The card flipping over above the hero when picked up; the slots on the hand screen; later the collection book |
+| `graphics/card_back.bmp` | 32×32 | 5 tier bases + 24 shine frames | The rarity back before the pickup reveal |
+| `graphics/card_face.bmp` | 32×32 | 5 tier bases + 24 shine frames | The card flipping over above the hero when picked up; the slots on the hand screen; later the collection book |
 | `graphics/card_icons.bmp` | 16×16 | one per card kind (10 now) | Drawn over the middle of the face |
 | `graphics/card.bmp` | 16×16 | 5, one per tier | The card lying on the ground after a drop |
 
@@ -103,13 +105,13 @@ fusions. Leave room in the icon palette for them.
 
 ## Replacing the placeholders
 
-1. **Retire the drawing code first.** `npm run art:cards` runs
-   `scripts/build_card_art.py`, which draws all three sheets and the preview.
-   Once a sheet is real art, change the script so it no longer writes that
-   sheet. Otherwise the next run overwrites the art. It should keep making
-   the preview from whatever sheets exist.
+1. **Use the painted source pipeline.** `npm run art:cards` converts the
+   original source images registered in `docs/art/cards.json`. It exports
+   all four sheets and the preview. It does not draw placeholder replacements.
+   `npm run art:cards:preview` creates candidate exports without installing.
 2. **Check.**
    - `node scripts/build.mjs` builds the game.
+   - `npm run test:card-art` checks the native layers and the back-to-front reveal.
    - `npm run test:cards` drops 40 cards and saves `build/cards/card-flip.png`
      (the flip in the forest) and `build/cards/hand-choose.png` (the hand
      screen).
@@ -119,8 +121,6 @@ fusions. Leave room in the icon palette for them.
 
 ## Later (not needed yet)
 
-- **A card back,** so the pickup can flip from back to face (it scales the
-  face now).
 - **A larger card** for the collection book, up to 64×64.
 - **A combine effect** for three copies becoming one rarer card at camp
   (step 3 of `docs/CARDS.md`).

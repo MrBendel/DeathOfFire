@@ -149,6 +149,20 @@ namespace dof
     };
 
     extern card_probe_t card_probe;
+
+    // Visual reveal observations, separate from collection/save bookkeeping.
+    struct card_reveal_probe_t
+    {
+        int age = -1;
+        int side = 0;            // 0 inactive, 1 rarity back, 2 illustrated face
+        int icon_visible = 0;
+        int scale_x100 = 0;
+        int tier = -1;
+        int frame = -1;
+        int tiles_id = -1;
+        int tiles_count = 0;
+    };
+    extern card_reveal_probe_t card_reveal_probe;
 }
 
 #endif

@@ -20,6 +20,8 @@
 
 #include "bn_regular_bg_items_arena_camp.h"
 #include "bn_sprite_items_card_face.h"
+#include "dof_card_art.h"
+#include "dof_card_animation.h"
 #include "bn_sprite_items_card_icons.h"
 #include "bn_sprite_items_ember.h"
 
@@ -81,6 +83,7 @@ scene hand_scene()
     bn::vector<bn::sprite_ptr, max_hand_slots * 2> faces;
     bn::sprite_ptr cursor = bn::sprite_items::ember.create_sprite(-102, -12);   // marks the chosen row
 
+    int shine_tick = 0;
     int selected = 0;
     int top = 0;
     int message = 0;            // 1: hand full, for a little while
@@ -249,6 +252,12 @@ scene hand_scene()
             top = selected - visible_rows + 1;
         }
 
+        if(! hand_dirty)
+        {
+            for(int i = 0; i < hand.size; ++i)
+                set_card_frame(faces[i * 2], bn::sprite_items::card_face.tiles_item(), card_art::frame(hand.cards[i].tier, shine_tick));
+        }
+        ++shine_tick;
         bn::core::update();
     }
 }

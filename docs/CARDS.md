@@ -41,6 +41,26 @@ what was built). Numbers below are placeholders until playtesting.
 - **Not yet:** combining, Ultra-rare fusions, power-up cards, the
   collection book, more slots.
 
+## Latest progression direction: cards feed cards
+
+The new direction replaces rarity-specific XP wallets with spare cards as
+training material. Level raises the main percentage; rarity adds innate
+attributes. A trained Common can outperform a fresh Rare on its primary stat.
+Level milestones make abilities available, such as defense unlocking dodge.
+One shared gem type, earned from elites and bosses, awakens those attributes
+at levels 5 and 9. Rarer cards cost more gems; normal feeding and stat growth
+continue without gems. Costs and rewards are provisional in the browser demo.
+
+The interactive 240 x 160 `/card-menu` browser prototype now tests this flow,
+with separate training for each kind/rarity and illustrative level-5/9 traits.
+It also explores one provisional fusion: trained Sharp Edge + Keen Eye creates
+Bladesong, which cannot drop during play. Fusion rules are still open.
+See [the prototype notes](art/CARD_MENU_PROTOTYPE.md) for behavior and controls.
+
+These changes are implemented in the browser experiment only. The ROM and
+save format still use the earlier rules described below; the rarity numbers,
+copy-promotion costs and Ember fees below record that earlier design.
+
 ## Decisions
 
 - **Cards replace gear.** No weapons, armour, charms or rings.
@@ -304,8 +324,8 @@ for playtesting.
 - **Save data is small:** for each kind, a count at each of the 5 tiers.
   Room for 256 kinds is 1.25 KB of the cartridge's 32 KB save; fused
   Ultra-rares are stored as a pair of kinds, 2 bytes each.
-- **Card art:** a 32×32 card face: a frame tinted by tier through the
-  palette and a 16×16 icon in the middle. One icon per kind, plus one for its
+- **Card art:** a 32Ãƒâ€”32 card face: a frame tinted by tier through the
+  palette and a 16Ãƒâ€”16 icon in the middle. One icon per kind, plus one for its
   top-tier form; the five tiers reuse the same frame.
 - **Card effects reuse what's built:** stat cards map onto the gear stats that
   already work (damage, crit, max health, block, move speed, dash recharge,

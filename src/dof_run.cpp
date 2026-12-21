@@ -82,6 +82,7 @@
 #include "bn_sprite_items_relics.h"
 #include "bn_sprite_items_card.h"
 #include "bn_sprite_items_card_face.h"
+#include "bn_sprite_items_card_back.h"
 #include "bn_sprite_items_card_icons.h"
 #include "bn_sprite_tiles.h"
 #include "bn_sprites.h"
@@ -92,6 +93,8 @@
 #include "dof_font.h"
 #include "dof_gear.h"
 #include "dof_cards.h"
+#include "dof_card_art.h"
+#include "dof_card_animation.h"
 #include "dof_run_probe.h"
 #include "dof_pressure_probe.h"
 #include "dof_kill_streak.h"
@@ -129,6 +132,7 @@ ledge_probe_t ledge_probe;
 pressure_probe_t pressure_probe;
 kill_streak_t kill_streak;
 combo_probe_t combo_probe;
+card_reveal_probe_t card_reveal_probe;
 
 
 combat_probe_t combat_probe;
@@ -645,6 +649,7 @@ namespace
         bn::vector<bn::sprite_ptr, 24> _card_text;
         int _card_show = 0;
         bool _hud_retry = false;    // ember count waiting for sprite tiles
+        int _card_flip_tier = 0;
         int _kills = 0;
         int _walk_tick = 0;
         int _swing_tick = -1;
@@ -861,6 +866,7 @@ namespace
         void collect_card(card_id card)
         {
             keep_card(card);
+            card_reveal_probe = card_reveal_probe_t();
             _card_face.reset();
             _card_icon.reset();
             _card_text.clear();
@@ -873,26 +879,41 @@ namespace
                bn::sprite_tiles::available_tiles_count() >= 160 &&
                bn::sprite_palettes::available_colors_count() >= 32)
             {
-                _card_face = bn::sprite_items::card_face.create_sprite(0, -44, card.tier);
-                _card_icon = bn::sprite_items::card_icons.create_sprite(0, -45, card.kind);
-                for(bn::sprite_ptr* s : { &*_card_face, &*_card_icon })
+                _card_flip_tier = card.tier;
+                _card_face = bn::sprite_items::card_back.create_sprite_optional(0, -44, card.tier);
+                _card_icon = bn::sprite_items::card_icons.create_sprite_optional(0, -45, card.kind);
+                if(_card_face && _card_icon)
                 {
-                    s->set_bg_priority(0);
-                    s->set_horizontal_scale(bn::fixed(0.1));
+                    for(bn::sprite_ptr* s : { &*_card_face, &*_card_icon })
+                    {
+                        s->set_bg_priority(0);
+                        s->set_horizontal_scale(bn::fixed(1));
+                    }
+                    _card_face->set_z_order(-1001);
+                    _card_icon->set_z_order(-1002);
+                    _card_icon->set_visible(false);
+                    _text.set_center_alignment();
+                    _text.generate(0, -16, card_title(card), _card_text);
+                    bn::string<48> line = card_effect(card);
+                    line += "  ";
+                    line += card_progress(card);
+                    _text.generate(0, -2, line, _card_text);
+                    for(bn::sprite_ptr& s : _card_text)
+                    {
+                        s.set_bg_priority(0);
+                        s.set_visible(false);
+                    }
+                    _card_show = card_art::show_ticks;
+                    card_reveal_probe.age = 0;
+                    card_reveal_probe.side = 1;
+                    card_reveal_probe.scale_x100 = 100;
+                    card_reveal_probe.tier = card.tier;
                 }
-                _card_face->set_z_order(-1001);
-                _card_icon->set_z_order(-1002);
-                _text.set_center_alignment();
-                _text.generate(0, -16, card_title(card), _card_text);
-                bn::string<48> line = card_effect(card);
-                line += "  ";
-                line += card_progress(card);
-                _text.generate(0, -2, line, _card_text);
-                for(bn::sprite_ptr& s : _card_text)
+                else
                 {
-                    s.set_bg_priority(0);
+                    _card_face.reset();
+                    _card_icon.reset();
                 }
-                _card_show = 110;
             }
 
             bn::sound_items::sfx_select.play_optional(bn::fixed(0.55) + bn::fixed(card.tier) / 10, bn::fixed(1) + bn::fixed(card.tier) / 8, 0);
@@ -908,11 +929,20 @@ namespace
         {
             if(_card_show <= 0)
             {
+                card_reveal_probe = card_reveal_probe_t();
                 return;
             }
             --_card_show;
-            int age = 110 - _card_show;
-            bn::fixed scale = age < 9 ? bn::fixed(0.1) + bn::fixed(age) / 10 : bn::fixed(1);
+            int age = card_art::show_ticks - _card_show;
+            // Hold the rarity back briefly, turn edge-on, then reveal the art.
+            bn::fixed scale = age < card_art::back_hold_ticks ? bn::fixed(1) : age < card_art::reveal_tick ?
+                    bn::max(bn::fixed(0.08), bn::fixed(card_art::reveal_tick - age) / card_art::turn_half_ticks) :
+                    age < card_art::opened_tick ? bn::max(bn::fixed(0.08), bn::fixed(age - card_art::reveal_tick) / card_art::turn_half_ticks) : bn::fixed(1);
+            if(age == card_art::reveal_tick && _card_face)
+            {
+                if(_card_icon) _card_icon->set_visible(true);
+                for(bn::sprite_ptr& s : _card_text) s.set_visible(true);
+            }
             for(bn::optional<bn::sprite_ptr>* s : { &_card_face, &_card_icon })
             {
                 if(*s)
@@ -920,8 +950,23 @@ namespace
                     (*s)->set_horizontal_scale(scale);
                 }
             }
+            if(_card_face)
+            {
+                bool back = age < card_art::reveal_tick;
+                const auto& tiles = back ? bn::sprite_items::card_back.tiles_item() : bn::sprite_items::card_face.tiles_item();
+                int frame = card_art::frame(_card_flip_tier, back ? age : age - card_art::reveal_tick);
+                set_card_frame(*_card_face, tiles, frame);
+                card_reveal_probe.frame = frame;
+                card_reveal_probe.tiles_id = _card_face->tiles().id();
+                card_reveal_probe.tiles_count = _card_face->tiles().tiles_count();
+            }
+            card_reveal_probe.age = age;
+            card_reveal_probe.side = age < card_art::reveal_tick ? 1 : 2;
+            card_reveal_probe.icon_visible = _card_icon && _card_icon->visible();
+            card_reveal_probe.scale_x100 = (scale * 100).round_integer();
             if(_card_show == 0)
             {
+                card_reveal_probe = card_reveal_probe_t();
                 _card_face.reset();
                 _card_icon.reset();
                 _card_text.clear();
@@ -1483,6 +1528,7 @@ namespace
                 uint8_t tall_parts = 0;
                 if(is_tall_3part && _giant_tree_parts.size() + 2 <= _giant_tree_parts.max_size())
                 {
+                    // Stack middle & upper 64x64 sections directly on top (192px colossal towering scale!)
                     tall_off = int8_t(_giant_tree_parts.size());
                     // The middle of the stack is a narrow trunk: a 32px copy of frame 1
                     // (scripts/build_prop_trim.py) saves 32 sprite tiles.
@@ -1508,6 +1554,7 @@ namespace
 
             if(is_causeway)
             {
+                // Spawn Breakable Timber Barricade blocking the North Shortcut Bridge (2 HP)
                 bn::fixed_point bpos = _room.barricade_spot();
                 if(! _props.full())
                 {
@@ -1525,6 +1572,7 @@ namespace
                     _props.push_back(arena_prop{ bn::move(bspr), bn::move(bsh), bpos, false, -1, 0, 2, 0, false, false });
                     _room.add_solid(bpos, 14, false);
                 }
+                // Spawn Glowing Rune Switch overlooking the submerged Sunken Causeway!
                 bn::fixed_point rpos = _room.rune_switch_spot();
                 if(! _props.full())
                 {
@@ -1704,6 +1752,7 @@ namespace
             _shake = bn::max(_shake, 3);
             if(pr.hp == 0)
             {
+                // Hades-style pillar/barricade collapse: remove solid + AoE rubble shockwave!
                 pr.destroyed = true;
                 pr.sprite.set_visible(false);
                 pr.shadow.set_visible(false);
@@ -3988,6 +4037,8 @@ namespace
                     shatter_destructible(d);
                 }
             }
+
+            // Sword slash also cracks/collapses destructible pillars, barricades, and triggers Rune Switches!
             for(arena_prop& pr : _props)
             {
                 if(! pr.destroyed && (pr.hp > 0 || pr.is_rune_switch) && in_sweep(pr.pos, 22))

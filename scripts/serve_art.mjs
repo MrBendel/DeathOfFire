@@ -9,6 +9,23 @@ const port = portIndex >= 0 ? Number(process.argv[portIndex + 1]) : 8071;
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid port');
 const root = new URL('../build/', import.meta.url);
 const routes = new Map([
+  ['/card-menu', ['card-menu/index.html', 'text/html; charset=utf-8']],
+  ['/card-menu/app.mjs', ['card-menu/app.mjs', 'text/javascript; charset=utf-8']],
+  ['/card-menu/model.mjs', ['card-menu/model.mjs', 'text/javascript; charset=utf-8']],
+  ['/card-menu/data.json', ['card-menu/data.json', 'application/json']],
+  ['/card-menu/card_face.png', ['card-menu/card_face.png', 'image/png']],
+  ['/card-menu/card_back.png', ['card-menu/card_back.png', 'image/png']],
+  ['/card-menu/card_icons.png', ['card-menu/card_icons.png', 'image/png']],
+  ['/card-menu/font.png', ['card-menu/font.png', 'image/png']],
+  ['/card-menu/font_mask.png', ['card-menu/font_mask.png', 'image/png']],
+  ['/card-menu/background.png', ['card-menu/background.png', 'image/png']],
+  ['/cards', ['card-art/index.html', 'text/html; charset=utf-8']],
+  ['/cards/gallery.png', ['card-art/gallery.png', 'image/png']],
+  ['/cards/reveal.gif', ['card-art/reveal.gif', 'image/gif']],
+  ['/cards/card_back.png', ['card-art/card_back.png', 'image/png']],
+  ['/cards/card_face.png', ['card-art/card_face.png', 'image/png']],
+  ['/cards/card_icons.png', ['card-art/card_icons.png', 'image/png']],
+  ['/cards/background.png', ['card-art/background.png', 'image/png']],
   ['/run', ['vertical-run-art/index.html', 'text/html; charset=utf-8']],
   ['/run/vertical.gif', ['vertical-run-art/run.gif', 'image/gif']],
   ['/feedback', ['feedback-art/index.html', 'text/html; charset=utf-8']],
