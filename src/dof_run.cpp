@@ -349,12 +349,16 @@ namespace
     struct exit_door
     {
         bn::sprite_ptr sprite;
+        bn::optional<bn::sprite_ptr> shadow;
         bn::optional<bn::sprite_ptr> icon;
         bn::optional<bn::sprite_ptr> arrow;
         bn::fixed_point pos;
         reward_kind reward = reward_kind::cinder;
         room_shape next_shape = room_shape::forest_clearing;
         bool open = false;
+        bn::fixed drop_z = 0;
+        bn::fixed drop_vz = 0;
+        bool landed = true;
     };
 
     struct lightning_bolt
@@ -404,12 +408,25 @@ namespace
         int life = 0;
     };
 
+    enum class room_prize_kind : uint8_t
+    {
+        chest = 0,           // Most common (~55%): classic loot-fountain treasure chest
+        card_cache = 1,      // ~18%: guaranteed Arcana Card + bonus embers
+        relic_shrine = 2,    // ~15%: guaranteed Gear / Relic cache + bonus embers
+        hearth_fountain = 3, // ~12% (boosted when hurt): Vitality hearts or Ember jackpot
+    };
+
     struct room_chest
     {
         bn::sprite_ptr sprite;
         bn::sprite_ptr shadow;
         bn::fixed_point pos;
-        uint8_t state = 0;  // 0=locked, 1=unlocked shimmer, 2=open
+        uint8_t state = 0;  // 0=locked, 1=ready/claimable, 2=claimed/open
+        room_prize_kind kind = room_prize_kind::chest;
+        bn::fixed drop_z = 0;
+        bn::fixed drop_vz = 0;
+        bool landed = true;
+        uint8_t sub_frame = 0;
     };
 
     struct relic_def
@@ -702,41 +719,178 @@ namespace
             _biome_idx = procedural_room::biome_for_shape(shape);
             _room.generate(shape, _biome_idx, seed, _camera);
             spawn_props_for_biome(_biome_idx);
-            spawn_doors_for_biome(_biome_idx, boss_room);
-            spawn_chest_for_room(boss_room);
-        }
-
-        void spawn_chest_for_room(bool boss_room)
-        {
+            // Gates and room prize stay hidden during combat; they drop in near
+            // the player in the safest accessible area once the room is cleared!
+            _doors.clear();
             _chest.reset();
             _loot.clear();
             for(gear_item& g : _ground_gear) g = gear_item();
             for(card_id& c : _ground_cards) c = card_id();
-            if(boss_room)
+            (void) boss_room;
+        }
+
+        // Evaluate concentric rings around `center` and return the safest, most
+        // open walkable floor position that avoids walls, props, and `avoid`.
+        bn::fixed_point find_safe_drop_spot(const bn::fixed_point& center, int min_r, int max_r,
+                                            const bn::fixed_point* avoid, int avoid_n,
+                                            const bn::fixed_point& fallback, int solid_clear = 20) const
+        {
+            static constexpr int radii[5] = { 38, 54, 70, 88, 108 };
+            static constexpr int dir_x[16] = {
+                0, -1,  1, -2,  2, -3,  3, -4,  4, -3,  3, -2,  2, -1,  1,  0
+            };
+            static constexpr int dir_y[16] = {
+               -4, -4, -4, -3, -3, -2, -2,  0,  0,  2,  2,  3,  3,  4,  4,  4
+            };
+            static constexpr int halo_dx[8] = { 1, -1, 0, 0, 1, -1, 1, -1 };
+            static constexpr int halo_dy[8] = { 0, 0, 1, -1, 1, 1, -1, -1 };
+
+            bool found = false;
+            bn::fixed_point best = fallback;
+            int best_score = -1000000;
+
+            for(int ri = 0; ri < 5; ++ri)
             {
-                return;
+                int r = radii[ri];
+                if(r < min_r || r > max_r)
+                {
+                    continue;
+                }
+                for(int di = 0; di < 16; ++di)
+                {
+                    bn::fixed_point cand(center.x() + bn::fixed(dir_x[di] * r) / 4,
+                                         center.y() + bn::fixed(dir_y[di] * r) / 4);
+                    if(! _room.can_stand(cand, false))
+                    {
+                        continue;
+                    }
+                    bn::fixed_point pushed = _room.push_out_of_solids(cand, solid_clear, false);
+                    if(dist2(pushed, cand) > bn::fixed(4))
+                    {
+                        continue;
+                    }
+                    bool too_close = false;
+                    for(int a = 0; a < avoid_n; ++a)
+                    {
+                        if(dist2(cand, avoid[a]) < bn::fixed(58 * 58))
+                        {
+                            too_close = true;
+                            break;
+                        }
+                    }
+                    if(too_close)
+                    {
+                        continue;
+                    }
+
+                    int safe_inner = 0;
+                    int safe_outer = 0;
+                    for(int h = 0; h < 8; ++h)
+                    {
+                        bn::fixed_point p1(cand.x() + halo_dx[h] * 12, cand.y() + halo_dy[h] * 12);
+                        bn::fixed_point p2(cand.x() + halo_dx[h] * 22, cand.y() + halo_dy[h] * 22);
+                        if(_room.can_stand(p1, false))
+                        {
+                            ++safe_inner;
+                        }
+                        if(_room.can_stand(p2, false))
+                        {
+                            ++safe_outer;
+                        }
+                    }
+                    if(safe_inner < 6)
+                    {
+                        continue;
+                    }
+
+                    int score = safe_inner * 40 + safe_outer * 18 - r;
+                    if(dir_y[di] < 0)
+                    {
+                        score += 12;
+                    }
+                    if(! found || score > best_score)
+                    {
+                        found = true;
+                        best_score = score;
+                        best = cand;
+                    }
+                }
+                if(found && best_score >= 8 * 40 + 6 * 18 - r)
+                {
+                    return best;
+                }
             }
-            bn::fixed_point cp = _room.chest_spot();
-            bn::sprite_ptr spr = bn::sprite_items::chest.create_sprite(project(cp, 7), 0);
+            return found ? best : fallback;
+        }
+
+        room_prize_kind roll_prize_kind()
+        {
+            // Most commonly a treasure chest (~55%), with varied alternate prizes
+            // so each cleared level feels fresh!
+            int roll = _rng.get_int(100);
+            int hurt_bonus = (_hp < _max_hp) ? 10 : 0;
+            if(roll < 55 - hurt_bonus / 2)
+            {
+                return room_prize_kind::chest;
+            }
+            if(roll < 73 - hurt_bonus / 2)
+            {
+                return room_prize_kind::card_cache;
+            }
+            if(roll < 88 - hurt_bonus)
+            {
+                return room_prize_kind::relic_shrine;
+            }
+            return room_prize_kind::hearth_fountain;
+        }
+
+        void drop_prize_at(const bn::fixed_point& cp, room_prize_kind kind)
+        {
+            _chest.reset();
+            uint8_t sub_frame = 0;
+            bn::optional<bn::sprite_ptr> spr_opt;
+            if(kind == room_prize_kind::card_cache)
+            {
+                sub_frame = uint8_t(_rng.get_int(0, 3));
+                spr_opt = bn::sprite_items::card.create_sprite_optional(project(cp, 102), sub_frame);
+            }
+            else if(kind == room_prize_kind::relic_shrine)
+            {
+                static constexpr uint8_t relic_frames[4] = { 0, 1, 3, 5 };
+                sub_frame = relic_frames[_rng.get_int(0, 4)];
+                spr_opt = bn::sprite_items::relics.create_sprite_optional(project(cp, 102), sub_frame);
+            }
+            else if(kind == room_prize_kind::hearth_fountain)
+            {
+                sub_frame = (_hp < _max_hp) ? 0 : 1; // 0 = Vitality Heart, 1 = Ember Cache
+                spr_opt = (sub_frame == 0)
+                    ? bn::sprite_items::heart.create_sprite_optional(project(cp, 102), 0)
+                    : bn::sprite_items::ember.create_sprite_optional(project(cp, 102), 0);
+            }
+            else
+            {
+                spr_opt = bn::sprite_items::chest.create_sprite_optional(project(cp, 99), 1);
+            }
+            if(! spr_opt)
+            {
+                kind = room_prize_kind::chest;
+                spr_opt = bn::sprite_items::chest.create_sprite_optional(project(cp, 99), 1);
+                if(! spr_opt)
+                {
+                    return;
+                }
+            }
+            bn::sprite_ptr spr = bn::move(*spr_opt);
             bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(cp, 2));
             spr.set_camera(_camera);
             sh.set_camera(_camera);
             spr.set_z_order(depth_z(cp));
             sh.set_z_order(1000);
             sh.set_blending_enabled(true);
-            sh.set_scale(bn::fixed(1.1));
-            _chest.emplace(room_chest{ bn::move(spr), bn::move(sh), cp, 0 });
-        }
-
-        void unlock_chest()
-        {
-            if(! _chest || _chest->state != 0)
-            {
-                return;
-            }
-            _chest->state = 1;
-            set_frame(_chest->sprite, bn::sprite_items::chest, 1);
-            _fx.spawn(fx_kind::burst, _chest->pos, false, 3);
+            sh.set_scale(bn::fixed(0.45));
+            _chest.emplace(room_chest{
+                bn::move(spr), bn::move(sh), cp, 1, kind, bn::fixed(92), bn::fixed(0), false, sub_frame
+            });
         }
 
         void spawn_loot_arc(const bn::fixed_point& origin, loot_kind kind, uint8_t relic_id, bn::fixed angle, bn::fixed speed, bn::fixed vz0)
@@ -767,30 +921,91 @@ namespace
 
         void open_chest()
         {
-            if(! _chest || _chest->state != 1)
+            if(! _chest || _chest->state != 1 || ! _chest->landed)
             {
                 return;
             }
             _chest->state = 2;
-            set_frame(_chest->sprite, bn::sprite_items::chest, 2);
             _fx.spawn(fx_kind::burst, _chest->pos, false, 4);
             bn::sound_items::sfx_select.play_optional(0.8, 1.25, 0);
             _shake = bn::max(_shake, 6);
 
-            // Diablo-style loot fountain: 5 bouncing Embers + 1 Health Heart + 1 piece of gear
             bn::fixed base_ang = bn::fixed(_rng.get_int(0, 360));
-            for(int i = 0; i < 5; ++i)
-            {
-                bn::fixed a = base_ang + bn::fixed(i * 68 + _rng.get_int(-14, 15));
-                spawn_loot_arc(_chest->pos, loot_kind::ember, 0, a, bn::fixed(1.25) + bn::fixed(_rng.get_int(0, 6)) / 10, bn::fixed(2.2));
-            }
-            spawn_loot_arc(_chest->pos, loot_kind::heart, 0, base_ang + 34, bn::fixed(1.15), bn::fixed(2.7));
-            // Arc the gear high and toward the player so it never hides behind props
             bn::fixed to_hero = angle_between(_chest->pos, _pos);
-            // About one chest in four holds a card (docs/CARDS.md).
-            if(_gear_rng.get_int(100) < 25)
+
+            if(_chest->kind == room_prize_kind::chest)
             {
+                set_frame(_chest->sprite, bn::sprite_items::chest, 2);
+                // Classic loot fountain: 5 bouncing Embers + 1 Health Heart + 25% Card
+                for(int i = 0; i < 5; ++i)
+                {
+                    bn::fixed a = base_ang + bn::fixed(i * 68 + _rng.get_int(-14, 15));
+                    spawn_loot_arc(_chest->pos, loot_kind::ember, 0, a, bn::fixed(1.25) + bn::fixed(_rng.get_int(0, 6)) / 10, bn::fixed(2.2));
+                }
+                spawn_loot_arc(_chest->pos, loot_kind::heart, 0, base_ang + 34, bn::fixed(1.15), bn::fixed(2.7));
+                if(_gear_rng.get_int(100) < 25)
+                {
+                    drop_card(_chest->pos, to_hero);
+                }
+            }
+            else if(_chest->kind == room_prize_kind::card_cache)
+            {
+                _chest->sprite.set_visible(false);
+                _chest->shadow.set_visible(false);
+                // Guaranteed Arcana Card + 3 bonus Embers!
+                for(int i = 0; i < 3; ++i)
+                {
+                    bn::fixed a = base_ang + bn::fixed(i * 120);
+                    spawn_loot_arc(_chest->pos, loot_kind::ember, 0, a, bn::fixed(1.1), bn::fixed(2.2));
+                }
                 drop_card(_chest->pos, to_hero);
+            }
+            else if(_chest->kind == room_prize_kind::relic_shrine)
+            {
+                _chest->sprite.set_visible(false);
+                _chest->shadow.set_visible(false);
+                // Guaranteed Relic / Gear piece + 3 bonus Embers!
+                for(int i = 0; i < 3; ++i)
+                {
+                    bn::fixed a = base_ang + bn::fixed(i * 120);
+                    spawn_loot_arc(_chest->pos, loot_kind::ember, 0, a, bn::fixed(1.15), bn::fixed(2.3));
+                }
+                if(_rng.get_int(100) < 55)
+                {
+                    gear_item g = roll_gear(_gear_rng, roll_gear_rarity(_gear_rng, true));
+                    drop_gear(_chest->pos, g, to_hero);
+                }
+                else
+                {
+                    uint8_t rid = uint8_t(_rng.get_int(0, 5));
+                    spawn_loot_arc(_chest->pos, loot_kind::relic, rid, to_hero, bn::fixed(0.85), bn::fixed(3.0));
+                }
+            }
+            else
+            {
+                _chest->sprite.set_visible(false);
+                _chest->shadow.set_visible(false);
+                if(_chest->sub_frame == 0)
+                {
+                    // Vitality Fountain: 2 bouncing Health Hearts + 4 Embers
+                    spawn_loot_arc(_chest->pos, loot_kind::heart, 0, to_hero - 24, bn::fixed(0.95), bn::fixed(2.8));
+                    spawn_loot_arc(_chest->pos, loot_kind::heart, 0, to_hero + 24, bn::fixed(0.95), bn::fixed(2.8));
+                    for(int i = 0; i < 4; ++i)
+                    {
+                        bn::fixed a = base_ang + bn::fixed(i * 90);
+                        spawn_loot_arc(_chest->pos, loot_kind::ember, 0, a, bn::fixed(1.2), bn::fixed(2.2));
+                    }
+                }
+                else
+                {
+                    // Ember Cache Jackpot: 8 bouncing Embers + 1 Gem!
+                    for(int i = 0; i < 8; ++i)
+                    {
+                        bn::fixed a = base_ang + bn::fixed(i * 45 + _rng.get_int(-10, 11));
+                        spawn_loot_arc(_chest->pos, loot_kind::ember, 0, a, bn::fixed(1.15) + bn::fixed(_rng.get_int(0, 7)) / 10, bn::fixed(2.4));
+                    }
+                    find_gems(1);
+                }
             }
         }
 
@@ -1205,18 +1420,66 @@ namespace
                 _banner.clear();
             }
 
-            // Chest interaction: walk up & press A (or slash in update_slash) once unlocked!
+            // Prize sky-drop physics + gentle bobbing once landed
             if(_chest && _chest->state == 1)
             {
-                if(dist2(_pos, _chest->pos) < 34 * 34)
+                int base_lift = (_chest->kind == room_prize_kind::chest) ? 7 : 10;
+                if(! _chest->landed)
                 {
-                    if(_toast_timer == 0)
+                    _chest->drop_vz += bn::fixed(0.42);
+                    _chest->drop_z -= _chest->drop_vz;
+                    if(_chest->drop_z <= 0)
                     {
-                        show_banner("A: Open Chest");
+                        _chest->drop_z = 0;
+                        _chest->drop_vz = 0;
+                        _chest->landed = true;
+                        _chest->shadow.set_scale(_chest->kind == room_prize_kind::chest ? bn::fixed(1.1) : bn::fixed(0.75));
+                        _fx.spawn(fx_kind::burst, _chest->pos, false, 3);
+                        _fx.spawn(fx_kind::step_dust, _chest->pos, false, 2);
+                        bn::sound_items::sfx_hit.play_optional(0.6, 0.85, 0);
+                        _shake = bn::max(_shake, 4);
                     }
-                    if(bn::keypad::a_pressed())
+                    else
                     {
-                        open_chest();
+                        bn::fixed frac = bn::fixed(1) - (_chest->drop_z / 96);
+                        _chest->shadow.set_scale(bn::clamp(bn::fixed(0.4) + frac * bn::fixed(0.65), bn::fixed(0.4), bn::fixed(1.1)));
+                    }
+                    _chest->sprite.set_position(project(_chest->pos, base_lift + _chest->drop_z.round_integer()));
+                }
+                else
+                {
+                    int bob = (_chest->kind == room_prize_kind::chest)
+                        ? 0
+                        : (((_walk_tick / 10) % 4 == 1) ? 1 : ((_walk_tick / 10) % 4 == 2) ? 2 : ((_walk_tick / 10) % 4 == 3) ? 1 : 0);
+                    _chest->sprite.set_position(project(_chest->pos, base_lift + bob));
+
+                    // Prize interaction: walk up & press A (or slash in update_slash) once landed!
+                    // Don't steal A if the hero is standing closer to an exit gate.
+                    bn::fixed pd2 = dist2(_pos, _chest->pos);
+                    bool closer_to_door = false;
+                    for(const exit_door& d : _doors)
+                    {
+                        if(d.open && d.landed && dist2(_pos, d.pos) < pd2)
+                        {
+                            closer_to_door = true;
+                            break;
+                        }
+                    }
+                    if(pd2 < 34 * 34 && ! closer_to_door)
+                    {
+                        if(_toast_timer == 0)
+                        {
+                            const char* prompt =
+                                _chest->kind == room_prize_kind::chest ? "A: Open Chest" :
+                                _chest->kind == room_prize_kind::card_cache ? "A: Claim Card" :
+                                _chest->kind == room_prize_kind::relic_shrine ? "A: Claim Relic" :
+                                (_chest->sub_frame == 0 ? "A: Claim Vitality" : "A: Claim Embers");
+                            show_banner(prompt);
+                        }
+                        if(bn::keypad::a_pressed())
+                        {
+                            open_chest();
+                        }
                     }
                 }
             }
@@ -1331,28 +1594,39 @@ namespace
             }
         }
 
-        void spawn_doors_for_biome(int biome_idx, bool boss_room)
+        void drop_doors_and_prize(bool boss_room)
         {
             _doors.clear();
+            _chest.reset();
             if(boss_room)
             {
                 return;
             }
 
-            bn::fixed_point dspots[2];
-            bool hflips[2] = { false, false };
-            _room.fill_door_spots(dspots, hflips);
-            int b = biome_idx % 3;
+            // Track placed spots so the prize and both gates drop in clean,
+            // non-overlapping safe areas right near the player!
+            bn::fixed_point placed[3];
+            int placed_n = 0;
+
+            // 1) Drop the rolled Room Prize (most commonly a Treasure Chest!)
+            bn::fixed_point prize_pos = find_safe_drop_spot(_pos, 34, 88, placed, placed_n, _room.chest_spot());
+            placed[placed_n++] = prize_pos;
+            room_prize_kind pkind = roll_prize_kind();
+            drop_prize_at(prize_pos, pkind);
+
+            // 2) Drop 2 Exit Gates in the safest accessible spots nearby!
+            bn::fixed_point fallback_doors[2];
+            bool fallback_flips[2] = { false, false };
+            _room.fill_door_spots(fallback_doors, fallback_flips);
+
+            int b = _biome_idx % 3;
             const bn::sprite_item& door_item = door_item_for_biome(b);
 
-            // Two doors, each showing its reward & next room within the current World (Act):
-            // Three forest rooms lead to Thornhide in room 4; the Warden stays in room 8.
             reward_kind rewards[2];
             _book.roll_doors(_rng, _hp < _max_hp, rewards);
             room_shape next_shapes[2] = { room_shape::forest_ravine, room_shape::forest_shrine };
             if(_current_room_num == 1)
             {
-                // Stay in Act I (Whispering Woods): offer two distinct OTHER forest room layouts!
                 static constexpr room_shape forest_pool[6] = {
                     room_shape::forest_clearing, room_shape::forest_river,
                     room_shape::forest_ravine, room_shape::forest_shrine,
@@ -1371,76 +1645,88 @@ namespace
             }
             else if(_current_room_num == 3)
             {
-                // Act I Boss Zone (Grove Ring)
                 next_shapes[0] = room_shape::forest_boss;
                 next_shapes[1] = room_shape::forest_boss;
             }
             else if(_current_room_num >= 4 && _current_room_num < rooms_per_run - 1)
             {
-                // Act I finale -> transition into Act II (Sun-Bleached Ruins: Twin Bridges or Sunspire Chasm!)
                 next_shapes[0] = room_shape::sandstone_bridges;
                 next_shapes[1] = room_shape::sandstone_chasm;
             }
             else if(_current_room_num >= rooms_per_run - 1)
             {
-                // Act II finale -> transition into Act III (Ember Causeway or Sanctum Ring)
                 next_shapes[0] = room_shape::ember_causeway;
                 next_shapes[1] = room_shape::sanctum_ring;
             }
 
             for(int i = 0; i < 2; ++i)
             {
-                bn::sprite_ptr spr = door_item.create_sprite(project(dspots[i], 24), 0);
-                spr.set_horizontal_flip(hflips[i]);
+                bn::fixed_point dpos = find_safe_drop_spot(_pos, 52, 112, placed, placed_n, fallback_doors[i], 26);
+                placed[placed_n++] = dpos;
+                bool hflip = (dpos.x() > _pos.x());
+                bn::fixed start_z = bn::fixed(108 + i * 16);
+
+                bn::sprite_ptr spr = door_item.create_sprite(project(dpos, 24 + start_z.round_integer()), 1);
+                spr.set_horizontal_flip(hflip);
                 spr.set_camera(_camera);
-                spr.set_z_order(depth_z(dspots[i]) + 2);
-                _doors.push_back(exit_door{
-                    bn::move(spr), bn::nullopt, bn::nullopt, dspots[i], rewards[i], next_shapes[i], false
-                });
-            }
-        }
+                spr.set_z_order(depth_z(dpos) + 2);
 
-        void unlock_doors()
-        {
-            const bn::sprite_item& door_item = door_item_for_biome(_biome_idx);
-            for(exit_door& d : _doors)
-            {
-                if(d.open)
+                bn::optional<bn::sprite_ptr> dsh = bn::sprite_items::shadow.create_sprite_optional(project(dpos, 2));
+                if(dsh)
                 {
-                    continue;
+                    dsh->set_camera(_camera);
+                    dsh->set_z_order(1000);
+                    dsh->set_blending_enabled(true);
+                    dsh->set_scale(bn::fixed(0.5));
                 }
-                d.open = true;
-                set_frame(d.sprite, door_item, 1);
-                _fx.spawn(fx_kind::burst, d.pos, false, 3);
 
-                bn::fixed_point icon_pos = project(d.pos, 46);
-                if(d.reward == reward_kind::cinder || d.reward == reward_kind::spark || d.reward == reward_kind::stoke)
+                bn::fixed_point icon_pos = project(dpos, 46 + start_z.round_integer());
+                bn::optional<bn::sprite_ptr> icon;
+                if(rewards[i] == reward_kind::cinder || rewards[i] == reward_kind::spark || rewards[i] == reward_kind::stoke)
                 {
-                    int frame = d.reward == reward_kind::cinder ? 0 : d.reward == reward_kind::spark ? 1 : 3;
-                    d.icon = bn::sprite_items::flame_icons.create_sprite(icon_pos, frame);
+                    int frame = rewards[i] == reward_kind::cinder ? 0 : rewards[i] == reward_kind::spark ? 1 : 3;
+                    icon = bn::sprite_items::flame_icons.create_sprite_optional(icon_pos, frame);
                 }
-                else if(d.reward == reward_kind::hearth)
+                else if(rewards[i] == reward_kind::hearth)
                 {
-                    d.icon = bn::sprite_items::boons.create_sprite(icon_pos, 0);
+                    icon = bn::sprite_items::boons.create_sprite_optional(icon_pos, 0);
                 }
-                else if(d.reward == reward_kind::heal)
+                else if(rewards[i] == reward_kind::heal)
                 {
-                    d.icon = bn::sprite_items::heart.create_sprite(icon_pos, 0);
+                    icon = bn::sprite_items::heart.create_sprite_optional(icon_pos, 0);
                 }
                 else
                 {
-                    d.icon = bn::sprite_items::ember.create_sprite(icon_pos, 0);
+                    icon = bn::sprite_items::ember.create_sprite_optional(icon_pos, 0);
                 }
-                d.icon->set_camera(_camera);
-                d.icon->set_z_order(depth_z(d.pos) - 4);
+                if(icon)
+                {
+                    icon->set_camera(_camera);
+                    icon->set_z_order(depth_z(dpos) - 4);
+                    icon->set_visible(false);
+                }
 
-                // Screen-space directional chevron pointing to off-screen unlocked doors
-                d.arrow = bn::sprite_items::door_arrow.create_sprite(0, 0);
-                d.arrow->set_bg_priority(1);
-                d.arrow->set_z_order(-10);
-                d.arrow->set_visible(false);
+                bn::optional<bn::sprite_ptr> arrow = bn::sprite_items::door_arrow.create_sprite_optional(0, 0);
+                if(arrow)
+                {
+                    arrow->set_bg_priority(1);
+                    arrow->set_z_order(-10);
+                    arrow->set_visible(false);
+                }
+
+                _doors.push_back(exit_door{
+                    bn::move(spr), bn::move(dsh), bn::move(icon), bn::move(arrow),
+                    dpos, rewards[i], next_shapes[i], true, start_z, bn::fixed(0), false
+                });
             }
             bn::sound_items::sfx_select.play_optional(0.7, 1.15, 0);
+
+            const char* clear_msg =
+                pkind == room_prize_kind::chest ? "Chest & Gates Dropped!" :
+                pkind == room_prize_kind::card_cache ? "Arcana & Gates Dropped!" :
+                pkind == room_prize_kind::relic_shrine ? "Relic & Gates Dropped!" :
+                (_hp < _max_hp ? "Fountain & Gates Dropped!" : "Ember Cache & Gates!");
+            show_banner(clear_msg);
         }
 
         void spawn_props_for_biome(int biome_idx)
@@ -2340,10 +2626,8 @@ namespace
 
                 if(cleared && ! doors_unlocked && _pickups.empty())
                 {
-                    unlock_doors();
-                    unlock_chest();
+                    drop_doors_and_prize(boss_room);
                     doors_unlocked = true;
-                    show_banner("Chest & Doors Open!");
                     banner_timer = 90;
                 }
 
@@ -2356,6 +2640,37 @@ namespace
                     for(int i = 0; i < _doors.size(); ++i)
                     {
                         exit_door& d = _doors[i];
+                        if(! d.landed)
+                        {
+                            d.drop_vz += bn::fixed(0.45);
+                            d.drop_z -= d.drop_vz;
+                            if(d.drop_z <= 0)
+                            {
+                                d.drop_z = 0;
+                                d.drop_vz = 0;
+                                d.landed = true;
+                                if(d.shadow)
+                                {
+                                    d.shadow->set_scale(bn::fixed(1.25));
+                                }
+                                if(d.icon)
+                                {
+                                    d.icon->set_visible(true);
+                                }
+                                _fx.spawn(fx_kind::burst, d.pos, false, 3);
+                                _fx.spawn(fx_kind::step_dust, d.pos, false, 2);
+                                bn::sound_items::sfx_hit.play_optional(0.65, 0.78, 0);
+                                _shake = bn::max(_shake, 5);
+                            }
+                            else if(d.shadow)
+                            {
+                                bn::fixed frac = bn::fixed(1) - (d.drop_z / 124);
+                                d.shadow->set_scale(bn::clamp(bn::fixed(0.45) + frac * bn::fixed(0.8), bn::fixed(0.45), bn::fixed(1.25)));
+                            }
+                            d.sprite.set_position(project(d.pos, 24 + d.drop_z.round_integer()));
+                            continue;
+                        }
+
                         bn::fixed_point door_scr = project(d.pos, 24);
                         if(d.icon)
                         {
