@@ -37,6 +37,9 @@
 #include "bn_regular_bg_items_arena_sanctum.h"
 #include "bn_regular_bg_items_weather_sandstone.h"
 #include "bn_regular_bg_items_weather_sanctum.h"
+#include "bn_regular_bg_items_weather_frost.h"
+#include "bn_regular_bg_items_weather_marsh.h"
+#include "bn_regular_bg_items_weather_cavern.h"
 
 namespace dof
 {
@@ -1163,6 +1166,7 @@ namespace dof
             _under_bg->set_z_order(10);
             _under_hbe_deltas.fill(0);
             _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
+            _weather_bg = bn::regular_bg_items::weather_cavern.create_bg(0, 0);
             {
                 static constexpr int slab_pos[2][2] = { { 0, -16 }, { 32, 0 } };
                 for(const auto& sl : slab_pos)
@@ -1192,6 +1196,7 @@ namespace dof
             _under_bg->set_z_order(10);
             _under_hbe_deltas.fill(0);
             _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
+            _weather_bg = bn::regular_bg_items::weather_cavern.create_bg(0, 0);
             break;
         case room_shape::marsh_mist:
             _bg = bn::regular_bg_items::arena_marsh_mist.create_bg(0, 0);
@@ -1201,6 +1206,7 @@ namespace dof
             _under_bg->set_z_order(10);
             _under_hbe_deltas.fill(0);
             _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
+            _weather_bg = bn::regular_bg_items::weather_marsh.create_bg(0, 0);
             {
                 static constexpr int slab_pos[2][2] = { { -96, 32 }, { -64, 48 } };
                 for(const auto& sl : slab_pos)
@@ -1226,6 +1232,7 @@ namespace dof
             _under_bg->set_z_order(10);
             _under_hbe_deltas.fill(0);
             _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
+            _weather_bg = bn::regular_bg_items::weather_marsh.create_bg(0, 0);
             break;
         case room_shape::frost_span:
             _bg = bn::regular_bg_items::arena_frost_span.create_bg(0, 0);
@@ -1235,6 +1242,7 @@ namespace dof
             _under_bg->set_z_order(10);
             _under_hbe_deltas.fill(0);
             _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
+            _weather_bg = bn::regular_bg_items::weather_frost.create_bg(0, 0);
             {
                 static constexpr int slab_pos[2][2] = { { 0, -16 }, { 32, 0 } };
                 for(const auto& sl : slab_pos)
@@ -1260,6 +1268,7 @@ namespace dof
             _under_bg->set_z_order(10);
             _under_hbe_deltas.fill(0);
             _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
+            _weather_bg = bn::regular_bg_items::weather_frost.create_bg(0, 0);
             break;
         case room_shape::sanctum_ring:
             _bg = bn::regular_bg_items::arena_sanctum.create_bg(0, 0);
@@ -1365,14 +1374,32 @@ namespace dof
             _under_bg->put_below();
         }
 
-        // Overhead hardware-blended atmospheric weather haze on BG priority 2 (Sandstone & Sanctum)
+        // Overhead hardware-blended atmospheric weather haze on BG priority 2
         // (floats OVER world sprites/arena at priority 3, while staying BEHIND HUD/text at priority 1!)
         if(_weather_bg)
         {
             _weather_bg->set_priority(2);
             _weather_bg->set_blending_enabled(true);
         }
-        _ambient.start(_biome);
+
+        ambient_kind ak = ambient_kind::none;
+        if(_shape == room_shape::frost_span || _shape == room_shape::frost_boss)
+        {
+            ak = ambient_kind::frost;
+        }
+        else if(_shape == room_shape::marsh_mist || _shape == room_shape::marsh_boss)
+        {
+            ak = ambient_kind::marsh;
+        }
+        else if(_shape == room_shape::cavern_gorge || _shape == room_shape::cavern_boss)
+        {
+            ak = ambient_kind::cavern;
+        }
+        else if(_biome == 0)
+        {
+            ak = ambient_kind::forest;
+        }
+        _ambient.start(ak);
     }
 
     void procedural_room::check_spots() const
@@ -1471,10 +1498,28 @@ namespace dof
             _ambient.update(cam_pos, tick);
             return;
         }
-        // 1.15x foreground parallax + gentle biome-specific wind/mist drift
+        // 1.15x foreground parallax + biome-specific wind / blizzard / rolling mist drift
         bn::fixed wx = -cam_pos.x() * bn::fixed(1.15);
         bn::fixed wy = -cam_pos.y() * bn::fixed(1.15);
-        if(_biome == 1)
+        if(_shape == room_shape::frost_span || _shape == room_shape::frost_boss)
+        {
+            // Frostpeak: driving diagonal alpine snow blizzard
+            wx -= bn::fixed(tick) * bn::fixed(1.65);
+            wy += bn::fixed(tick) * bn::fixed(0.78);
+        }
+        else if(_shape == room_shape::marsh_mist || _shape == room_shape::marsh_boss)
+        {
+            // Sunken Marsh: slow, eerie rolling bog mist drifting across the water
+            wx += bn::fixed(tick) * bn::fixed(0.24);
+            wy -= bn::fixed(tick) * bn::fixed(0.05);
+        }
+        else if(_shape == room_shape::cavern_gorge || _shape == room_shape::cavern_boss)
+        {
+            // Subterranean Cavern: faint slow subterranean damp mist drift
+            wx += bn::fixed(tick) * bn::fixed(0.11);
+            wy += bn::fixed(tick) * bn::fixed(0.04);
+        }
+        else if(_biome == 1)
         {
             // Sandstone: brisk diagonal golden sand-haze wind
             wx -= bn::fixed(tick) * bn::fixed(0.45);

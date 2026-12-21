@@ -15,12 +15,21 @@
 
 namespace dof
 {
+    enum class ambient_kind : unsigned char
+    {
+        none = 0,
+        forest = 1,
+        marsh = 2,
+        cavern = 3,
+        frost = 4,
+    };
+
     class ambient_fx
     {
 
     public:
-        // biome 0 (Forest) gets swaying light, falling leaves and pollen motes.
-        void start(int biome);
+        // Start biome-specific ambient particles and weather-layer sway.
+        void start(ambient_kind kind);
 
         // Frees the sprites.
         void stop();
@@ -28,10 +37,10 @@ namespace dof
         // cam_pos: the camera; tick: frames since the room started.
         void update(const bn::fixed_point& cam_pos, int tick);
 
-        // Extra offset for the weather layer this frame: Forest light sways in the wind.
+        // Extra offset for the weather layer this frame (sway / blizzard gusts).
         [[nodiscard]] bn::fixed_point sway(int tick) const;
 
-        static constexpr int max_leaves = 5;
+        static constexpr int max_leaves = 8;
         static constexpr int max_motes = 6;
 
     private:
@@ -45,13 +54,13 @@ namespace dof
             int frame;              // tiles shown now, so they change only when needed
         };
 
-        static void _show(particle& p, int frame);
+        void _show(particle& p, int frame);
 
         bn::vector<particle, max_leaves> _leaves;
         bn::vector<particle, max_motes> _motes;
         bn::fixed_point _last_cam;
         bool _has_cam = false;
-        bool _active = false;
+        ambient_kind _kind = ambient_kind::none;
         unsigned _seed = 0x2f6b;
 
         int _rand(int lo, int hi);
