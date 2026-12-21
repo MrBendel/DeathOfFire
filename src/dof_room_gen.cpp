@@ -618,6 +618,74 @@ namespace dof
 
     int procedural_room::fill_prop_spots(bn::fixed_point* out_world, int max_count, unsigned seed) const
     {
+        // Unified passage-clearance validator: ensures a tree, column, spire, or
+        // monolith stands on solid open floor and NEVER pinches a corridor, bridge
+        // mouth, or doorway between walls or pits!
+        auto is_passage_clear = [&](const bn::fixed_point& w, int min_spawn_dist) -> bool
+        {
+            if(! can_stand(w, false))
+            {
+                return false;
+            }
+            // 1) Require an unobstructed 14px halo around the trunk/pillar base
+            static constexpr int halo_dx[8] = { 1, -1, 0, 0, 1, -1, 1, -1 };
+            static constexpr int halo_dy[8] = { 0, 0, 1, -1, 1, 1, -1, -1 };
+            for(int h = 0; h < 8; ++h)
+            {
+                if(! can_stand(bn::fixed_point(w.x() + halo_dx[h] * 14, w.y() + halo_dy[h] * 14), false))
+                {
+                    return false;
+                }
+            }
+
+            // 2) Reject narrow bottlenecks / bridge approaches on ALL 4 axes:
+            //    if BOTH opposite sides along any axis hit a wall or pit within 38px,
+            //    placing a solid column here would pinch the walkway!
+            static constexpr int ax_x[4] = { 1, 0, 1,  1 };
+            static constexpr int ax_y[4] = { 0, 1, 1, -1 };
+            for(int a = 0; a < 4; ++a)
+            {
+                bool blocked_pos = false;
+                bool blocked_neg = false;
+                const int step_scale = (ax_x[a] != 0 && ax_y[a] != 0) ? 7 : 10;
+                for(int s = 2; s <= 4; ++s)
+                {
+                    int ox = ax_x[a] * s * step_scale;
+                    int oy = ax_y[a] * s * step_scale;
+                    if(! can_stand(bn::fixed_point(w.x() + ox, w.y() + oy), false))
+                    {
+                        blocked_pos = true;
+                    }
+                    if(! can_stand(bn::fixed_point(w.x() - ox, w.y() - oy), false))
+                    {
+                        blocked_neg = true;
+                    }
+                }
+                if(blocked_pos && blocked_neg)
+                {
+                    return false;
+                }
+            }
+
+            // 3) Keep generous clearance around hero spawn AND never stand directly
+            //    south of spawn (where a 192px column/tree shaft would block the hero!)
+            bn::fixed_point sp = hero_spawn();
+            bn::fixed sdx = w.x() - sp.x();
+            bn::fixed sdy = w.y() - sp.y();
+            if(sdx * sdx + sdy * sdy < min_spawn_dist * min_spawn_dist)
+            {
+                return false;
+            }
+            bn::fixed scr_dx = sdx - sdy;
+            bn::fixed scr_dy = (sdx + sdy) / 2;
+            if(scr_dx > -36 && scr_dx < 36 && scr_dy > 0 && scr_dy < 130)
+            {
+                return false;
+            }
+
+            return true;
+        };
+
         if(_shape == room_shape::forest_boss)
         {
             // Wide open rectangular boss arena: zero internal obstacles for clean charge lanes!
@@ -629,28 +697,64 @@ namespace dof
             static constexpr int corner_scr[4][2] = {
                 { -136, -32 }, { 136, -32 }, { -136, 48 }, { 136, 48 },
             };
-            int n = bn::min(max_count, 4);
-            for(int i = 0; i < n; ++i)
+            int count = 0;
+            for(int i = 0; i < 4 && count < max_count; ++i)
             {
-                out_world[i] = screen_to_world(corner_scr[i][0], corner_scr[i][1]);
+                bn::fixed_point w = screen_to_world(corner_scr[i][0], corner_scr[i][1]);
+                if(is_passage_clear(w, 48))
+                {
+                    out_world[count++] = w;
+                }
             }
-            return n;
+            return count;
         }
         if(_shape == room_shape::forest_causeway || _shape == room_shape::sandstone_chasm || _shape == room_shape::ember_causeway || _shape == room_shape::cavern_gorge || _shape == room_shape::marsh_mist || _shape == room_shape::frost_span)
         {
-            static constexpr int pillar_scr[5][2] = {
-                { -212, -16 }, { -164, 32 }, { -128, -32 },
-                { 120, 12 },   { 216, 20 },
+            // Terrace-framing landmark candidates kept well clear of spawn (-180,0),
+            // the sightline directly south of spawn, bridge approaches, rune switch, and barricade!
+            static constexpr int pillar_scr[][2] = {
+                { -260, -14 }, { -268,  38 }, { -104, -50 },
+                {  144, -44 }, {  228,  34 }, {  256, -16 },
+                {  176,  58 },
             };
-            int n = bn::min(max_count, 5);
-            for(int i = 0; i < n; ++i)
+            constexpr int n_c = int(sizeof(pillar_scr) / sizeof(pillar_scr[0]));
+            bn::fixed_point rsw = rune_switch_spot();
+            bn::fixed_point bar = barricade_spot();
+            int count = 0;
+            int target = bn::min(max_count, 5);
+            for(int i = 0; i < n_c && count < target; ++i)
             {
-                out_world[i] = screen_to_world(pillar_scr[i][0], pillar_scr[i][1]);
+                bn::fixed_point w = screen_to_world(pillar_scr[i][0], pillar_scr[i][1]);
+                if(! is_passage_clear(w, 58))
+                {
+                    continue;
+                }
+                // Keep clear of rune switch & barricade approaches
+                bn::fixed rdx = w.x() - rsw.x(), rdy = w.y() - rsw.y();
+                bn::fixed bdx = w.x() - bar.x(), bdy = w.y() - bar.y();
+                if(rdx * rdx + rdy * rdy < 44 * 44 || bdx * bdx + bdy * bdy < 48 * 48)
+                {
+                    continue;
+                }
+                bool too_close = false;
+                for(int j = 0; j < count; ++j)
+                {
+                    bn::fixed px = w.x() - out_world[j].x();
+                    bn::fixed py = w.y() - out_world[j].y();
+                    if(px * px + py * py < 74 * 74)
+                    {
+                        too_close = true;
+                        break;
+                    }
+                }
+                if(! too_close)
+                {
+                    out_world[count++] = w;
+                }
             }
-            return n;
+            return count;
         }
         int count = 0;
-        bn::fixed_point spawn = hero_spawn();
 
         // Biome-specific architectural anchor pools (32x32 grid, 16px per cell):
         // - Forest Glade: organic grove framing the clearing + 2-3 mid-ground cover trees
@@ -787,10 +891,8 @@ namespace dof
             bn::fixed sy = (gy - 16) * 16 + 8;
             bn::fixed_point w = screen_to_world(sx, sy);
 
-            // Keep generous clearance around hero spawn so combat starts cleanly
-            bn::fixed dx = w.x() - spawn.x();
-            bn::fixed dy = w.y() - spawn.y();
-            if(dx * dx + dy * dy < 52 * 52)
+            // Guarantee unobstructed passageways (no wall/pit bottlenecks or spawn crowding)
+            if(! is_passage_clear(w, 56))
             {
                 continue;
             }
@@ -801,7 +903,7 @@ namespace dof
             {
                 bn::fixed px = w.x() - out_world[j].x();
                 bn::fixed py = w.y() - out_world[j].y();
-                if(px * px + py * py < 70 * 70)
+                if(px * px + py * py < 74 * 74)
                 {
                     too_close = true;
                     break;
