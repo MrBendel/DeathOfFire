@@ -24,7 +24,7 @@ const pal = emu.symbols.addr('dof::palette_probe');
 const i32 = (a, i) => new DataView(emu.readBytes(a + i * 4, 4).buffer).getInt32(0, true);
 // room_shape order (include/dof_room_gen.h); add a name when adding an arena.
 const NAMES = ['clearing', 'sandstone', 'sanctum', 'ravine', 'shrine', 'river', 'boss',
-               'brook', 'causeway', 'chasm', 'ember', 'gorge', 'desert boss', 'cavern boss', 'marsh', 'marsh boss'];
+               'brook', 'causeway', 'chasm', 'ember', 'gorge', 'desert boss', 'cavern boss', 'marsh', 'marsh boss', 'frost', 'frost boss'];
 const BOSS = 6;
 const run = (n, b = 0) => { for (let i = 0; i < n; i++) { emu.setButtons(b); emu.step(); } };
 const tap = b => { run(2, b); run(2); };
