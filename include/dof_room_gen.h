@@ -40,7 +40,9 @@ namespace dof
         cavern_gorge = 11,
         desert_boss = 12,
         cavern_boss = 13,
-        count = 14,
+        marsh_mist = 14,
+        marsh_boss = 15,
+        count = 16,
     };
 
     // Self-check of a room's spots against its collision mask, read by
