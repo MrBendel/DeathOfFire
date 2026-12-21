@@ -38,8 +38,12 @@ what was built). Numbers below are placeholders until playtesting.
 - **Test:** `npm run test:cards` (drops, pickup, tiers, luck protection,
   saving, the hand screen: taking out, putting in, a full hand, the run
   using the chosen hand, and the choice surviving a restart).
-- **Not yet:** combining, Ultra-rare fusions, power-up cards, the
-  collection book, more slots.
+- **The card workshop (step 3):** Enhance with spare copies of the same
+  card, levels, rarity attributes, gems and Awaken, Scrap for Embers and the
+  Bladesong fusion. See [CARD_PROGRESSION.md](CARD_PROGRESSION.md); it
+  replaces the copy-promotion rules and per-tier numbers further down.
+- **Not yet:** Ascend, more fusions, power-up cards, the collection book,
+  more slots.
 
 ## Latest progression direction: cards feed cards
 

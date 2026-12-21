@@ -33,6 +33,8 @@
     "prototype:cards": "python scripts/build_card_menu_preview.py",
     "test:card-menu": "node scripts/tests/test_card_menu.mjs",
     "test:card-art": "python scripts/tests/test_card_art.py && node scripts/tests/test_card_art_rom.mjs",
+    "art:workshop": "python scripts/build_card_workshop_ui.py",
+    "test:workshop": "node scripts/tests/test_workshop_rom.mjs",
     "art:thorns": "python scripts/build_thorn_art.py",
     "art:props": "python scripts/build_prop_trim.py",
     "test:sprite-memory": "node scripts/tests/test_sprite_memory_rom.mjs",

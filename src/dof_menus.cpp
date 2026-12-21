@@ -251,6 +251,15 @@ scene title_scene(save_data& save)
             return scene::bestiary;
         }
 
+        // L: the card workshop (Enhance, Awaken, Fuse, Scrap).
+        if(bn::keypad::l_pressed() && cards().found_total > 0)
+        {
+            bn::sound_items::sfx_select.play(0.6);
+            fade_to_black();
+            workshop_back = scene::title;
+            return scene::workshop;
+        }
+
         // Press START anywhere in camp for quick-depart on an expedition
         // (by way of the hand of cards).
         if(bn::keypad::start_pressed())
@@ -345,7 +354,7 @@ scene title_scene(save_data& save)
             }
             else
             {
-                text.generate(0, 54, "START: Depart  R: Preview Camp", prompt);
+                text.generate(0, 54, "START: Depart  L: Cards  R: Camp", prompt);
             }
         }
 
@@ -529,7 +538,13 @@ void result_scene(save_data& save, const run_result& result)
     }
 
     text.generate(0, 4, number_line("Embers carried home  ", result.embers), lines);
-    text.generate(0, 18, number_line("Cards found  ", result.cards_found), lines);
+    bn::string<40> found = number_line("Cards found  ", result.cards_found);
+    if(result.gems > 0)
+    {
+        found += "   Gems  ";
+        found += bn::to_string<4>(result.gems);
+    }
+    text.generate(0, 18, found, lines);
     for(int i = 0; i < result.best_count; ++i)
     {
         text.generate(0, 30 + i * 11, card_title(card_id{ result.best_kind[i], result.best_tier[i] }), lines);

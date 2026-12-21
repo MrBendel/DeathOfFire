@@ -43,7 +43,11 @@ class CardArtTests(unittest.TestCase):
             with Image.open(ROOT/f'graphics/{name}.bmp')as im:
                 self.assertEqual(len({im.crop((0,t*size,size,(t+1)*size)).tobytes()for t in range(5)}),5)
         spec=json.loads((ROOT/'docs/art/cards.json').read_text())
-        names=re.findall(r'\{ "([^"]+)",\s+card_stat::',(ROOT/'src/dof_cards.cpp').read_text())
+        # Kinds that drop have an icon in card_icons; fusion-only kinds
+        # (the last field true) have their own sheet.
+        source=(ROOT/'src/dof_cards.cpp').read_text()
+        kinds=re.findall(r'\{ "([^"]+)",\s+(?:card_stat|cs)::.*?\}, (true|false) \},',source,re.S)
+        names=[name for name,fusion in kinds if fusion=='false']
         self.assertEqual(spec['cards'],names)
 
     def test_higher_tiers_have_shine_without_another_palette(self):

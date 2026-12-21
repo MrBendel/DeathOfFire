@@ -548,6 +548,7 @@ namespace
         void fill_card_result(run_result& result) const
         {
             result.cards_found = _found_cards.size();
+            result.gems = _run_gems;
             result.best_count = 0;
             for(int tier = card_tier_count - 1; tier >= 0; --tier)
             {
@@ -653,6 +654,7 @@ namespace
         bn::vector<bn::sprite_ptr, 24> _card_text;
         int _card_show = 0;
         bool _hud_retry = false;    // ember count waiting for sprite tiles
+        int _run_gems = 0;          // gems found this run, kept at once
         int _card_flip_tier = 0;
         int _kills = 0;
         int _walk_tick = 0;
@@ -2457,6 +2459,18 @@ namespace
             return s;
         }
 
+        // Gems awaken card attributes at camp (docs/CARD_PROGRESSION.md).
+        void find_gems(int gems)
+        {
+            add_gems(gems);
+            _run_gems += gems;
+            if(gems == 1)
+            {
+                show_banner("Gem +1");
+                _toast_timer = 70;
+            }
+        }
+
         void show_banner(const bn::string_view& text)
         {
             _banner.clear();
@@ -2588,7 +2602,9 @@ namespace
         {
             _boss_bar.clear();
             _boss_name.clear();
-            show_banner(forest_boss ? "Thornhide falls" : "The Warden falls");
+            show_banner(forest_boss ? "Thornhide falls  +3 gems" : "The Warden falls  +3 gems");
+            find_gems(3);
+            _toast_timer = 0;
             if(! forest_boss)
             {
                 // The run ends here, so the Warden's cards go straight home.
@@ -4474,6 +4490,8 @@ namespace
                                         drop_card(e.pos, bn::fixed(_gear_rng.get_int(360)));
                                     }
                                     ++pressure_probe.elite_kills;
+                                    // Elites carry a gem: kept at once, even if you burn out.
+                                    find_gems(1);
                                     hit_pause(8);
                                     _shake = bn::max(_shake, 6);
                                 }

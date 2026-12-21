@@ -94,21 +94,40 @@ const order = ownedOrder(sram);
 assert.ok(order.length >= 5, 'Forty drops found at least five kinds');
 assert.deepEqual(p.hand_kinds.slice(0, 3), order.slice(0, 3), 'The best hand is the top of the list');
 
-// 5. Choose a hand: take the top card out, put the fourth in, try a fifth
-//    (the hand is full), then set out.
-press(BTN.A);                                   // row 0: take out
+// 5. Choose a hand. The list shows every card you own, each rarity of a
+//    kind on its own (rarest first, then card-list order), one per kind in
+//    the hand: A takes a card out, puts it in, or swaps in another rarity of
+//    a kind already there. Take the top card out, act on row 3 and row 4
+//    (one may meet a full hand), then set out.
+function ownedList(sram) {
+  const list = [];
+  for (let tier = 4; tier >= 0; tier--) for (let k = 0; k < 10; k++) if (sram[512 + 8 + k * 5 + tier]) list.push({ k, tier });
+  return list;
+}
+const list = ownedList(sram);
+let simHand = p.hand_kinds.slice(0, 3).map((k, i) => ({ k, tier: tiers[i] }));
+let wasFull = false;
+function simA(row) {
+  const c = list[row], at = simHand.findIndex(h => h.k === c.k);
+  if (at >= 0 && simHand[at].tier !== c.tier) simHand[at] = c;
+  else if (at >= 0) simHand.splice(at, 1);
+  else if (simHand.length < 3) simHand.push(c);
+  else wasFull = true;
+}
+press(BTN.A); simA(0);                          // row 0: take out
 assert.equal(probe().hand_size, 3, 'Nothing is saved until you leave');
 press(BTN.DOWN); press(BTN.DOWN); press(BTN.DOWN);
-press(BTN.A);                                   // row 3: put in
+press(BTN.A); simA(3);                          // row 3
 press(BTN.DOWN);
-press(BTN.A);                                   // row 4: hand full
+press(BTN.A); simA(4);                          // row 4
 saveScreenshot(emu, `${out}/hand-full.png`);
 press(BTN.START, 60);
 p = probe();
-const chosen = [order[1], order[2], order[3]];
+const chosen = simHand.map(h => h.k);
 assert.equal(p.found_run, 0, 'A new run has found nothing yet');
-assert.deepEqual(p.hand_kinds.slice(0, 3), chosen, 'The run uses the chosen hand');
-assert.equal(p.hand_size, 3, 'The full hand turned the fifth card away');
+assert.deepEqual(p.hand_kinds.slice(0, simHand.length), chosen, 'The run uses the chosen hand');
+assert.deepEqual(p.hand_tiers.slice(0, simHand.length), simHand.map(h => h.tier), 'at the chosen rarities');
+assert.equal(p.hand_size, simHand.length, wasFull ? 'The full hand turned a card away' : 'The hand has what was chosen');
 
 // 6. The hand's stats: a hand with Thick Hide has more health.
 const THICK_HIDE = 6;
@@ -121,9 +140,9 @@ step(BTN.B); step();
 // 7. The choice is saved: after another restart the hand screen opens with it.
 restart(emu.sram().slice());
 p = probe();
-assert.deepEqual(p.hand_kinds.slice(0, 3), chosen, 'The chosen hand was saved');
+assert.deepEqual(p.hand_kinds.slice(0, chosen.length), chosen, 'The chosen hand was saved');
 press(BTN.START, 60);
-assert.deepEqual(probe().hand_kinds.slice(0, 3), chosen, 'And the next run uses it');
+assert.deepEqual(probe().hand_kinds.slice(0, chosen.length), chosen, 'And the next run uses it');
 
 const result = { first_run: probe(), hand_tiers: tiers, hp: hp(), base_hp: baseHp };
 fs.writeFileSync(`${out}/results.json`, JSON.stringify(result, null, 1));

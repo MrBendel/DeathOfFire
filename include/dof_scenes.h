@@ -14,7 +14,35 @@ namespace dof
         lab,
         bestiary,
         hand,       // choose the hand of cards, then set out
+        workshop,   // the card workshop: Enhance, Awaken, Fuse, Scrap
     };
+
+    // Where the workshop goes back to (the camp, or the hand screen).
+    extern scene workshop_back;
+
+    // Read by the test harness (scripts/tests/test_workshop_rom.mjs).
+    struct workshop_probe_t
+    {
+        int mode;           // 0 collection, 1 card, 2 fuse, 3 scrap
+        int kind;
+        int tier;
+        int selected;
+        int level;          // as the meter shows it
+        int growth;
+        int spares;
+        int gems;
+        int embers;
+        int meter_pixels;
+        int offered;        // copies sent flying by Enhance
+        int holds;          // Enhance presses
+        int milestone_stops;
+        int holding;
+        int flight;
+        int button;
+        int free_tiles;
+        int free_sprites;
+    };
+    extern workshop_probe_t workshop_probe;
 
     struct run_result
     {
@@ -22,6 +50,7 @@ namespace dof
         int room = 1;
         int embers = 0;
         int cards_found = 0;        // cards picked up on the run (already saved)
+        int gems = 0;               // gems found on the run (already saved)
         int best_count = 0;         // the best few, for the run-end screen
         unsigned char best_kind[3] = {};
         unsigned char best_tier[3] = {};
@@ -36,6 +65,7 @@ namespace dof
     scene lab_scene();
     scene bestiary_scene();
     scene hand_scene();
+    scene workshop_scene(save_data& save);
     run_result run_scene(const save_data& save);
     void result_scene(save_data& save, const run_result& result);
 

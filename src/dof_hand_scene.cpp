@@ -1,6 +1,7 @@
 // Choosing the hand (docs/CARDS.md): on the way out of camp, pick which of
-// your cards fill the hand's slots. Each card plays at the best tier you own,
-// and the hand stays fixed for the whole run.
+// your cards fill the hand's slots, one of each kind: each rarity of a kind
+// is its own card with its own level. The hand stays fixed for the whole run.
+// SELECT opens the card workshop and comes back here.
 
 #include "dof_scenes.h"
 
@@ -23,6 +24,7 @@
 #include "dof_card_art.h"
 #include "dof_card_animation.h"
 #include "bn_sprite_items_card_icons.h"
+#include "bn_sprite_items_card_bladesong.h"
 #include "bn_sprite_items_ember.h"
 
 #include "dof_font.h"
@@ -55,8 +57,8 @@ namespace
 
 scene hand_scene()
 {
-    card_id owned[max_card_kinds];
-    int count = owned_cards(owned);
+    card_id owned[max_owned_cards];
+    int count = owned_card_list(owned);
 
     if(count == 0)
     {
@@ -128,7 +130,9 @@ scene hand_scene()
                 {
                     card_id card = hand.cards[i];
                     bn::sprite_ptr face = bn::sprite_items::card_face.create_sprite(x, slot_y, card.tier);
-                    bn::sprite_ptr icon = bn::sprite_items::card_icons.create_sprite(x, slot_y - 1, card.kind);
+                    bool fused = card_kind(card.kind).fusion_only;
+                    bn::sprite_ptr icon = fused ? bn::sprite_items::card_bladesong.create_sprite(x, slot_y - 1) :
+                                                  bn::sprite_items::card_icons.create_sprite(x, slot_y - 1, card.kind);
                     face.set_z_order(1);
                     icon.set_z_order(0);
                     faces.push_back(bn::move(face));
@@ -159,13 +163,17 @@ scene hand_scene()
                 int i = top + r;
                 int y = -12 + r * 12;
                 text.set_left_alignment();
-                text.generate(-94, y, card_title(owned[i]), rows);
+                bn::string<40> row = card_title(owned[i]);
+                row += "  Lv";
+                row += bn::to_string<4>(card_level(owned[i]));
+                text.generate(-94, y, row, rows);
                 if(i == selected)
                 {
                     cursor.set_y(y);
                 }
 
-                if(hand_index(hand, owned[i].kind) >= 0)
+                int at = hand_index(hand, owned[i].kind);
+                if(at >= 0 && hand.cards[at].tier == owned[i].tier)
                 {
                     text.set_right_alignment();
                     text.generate(108, y, "in hand", rows);
@@ -184,10 +192,12 @@ scene hand_scene()
             }
             else
             {
-                text.generate(0, 54, hand_index(hand, owned[selected].kind) >= 0 ?
-                                     "A: take out of hand" : "A: put in hand", footer);
+                int at = hand_index(hand, owned[selected].kind);
+                text.generate(0, 54, at < 0 ? "A: put in hand" :
+                                     hand.cards[at].tier == owned[selected].tier ? "A: take out of hand" :
+                                     "A: swap into hand", footer);
             }
-            text.generate(0, 68, "START: set out   B: camp", footer);
+            text.generate(0, 68, "START: set out  SELECT: cards  B: camp", footer);
         }
 
         if(message_timer > 0 && --message_timer == 0)
@@ -210,7 +220,12 @@ scene hand_scene()
         {
             int at = hand_index(hand, owned[selected].kind);
 
-            if(at >= 0)
+            if(at >= 0 && hand.cards[at].tier != owned[selected].tier)
+            {
+                hand.cards[at] = owned[selected];       // another rarity of the same kind
+                bn::sound_items::sfx_ember.play(0.6);
+            }
+            else if(at >= 0)
             {
                 for(int i = at; i < hand.size - 1; ++i)
                 {
@@ -233,6 +248,14 @@ scene hand_scene()
 
             dirty = true;
             hand_dirty = true;
+        }
+        else if(bn::keypad::select_pressed())
+        {
+            choose_hand(hand);
+            bn::sound_items::sfx_select.play(0.6);
+            fade_to_black(8);
+            workshop_back = scene::hand;
+            return scene::workshop;
         }
         else if(bn::keypad::start_pressed() || bn::keypad::b_pressed())
         {

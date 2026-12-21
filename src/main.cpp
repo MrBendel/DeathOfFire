@@ -40,6 +40,10 @@ int main()
             next = dof::hand_scene();
             break;
 
+        case dof::scene::workshop:
+            next = dof::workshop_scene(save);
+            break;
+
         default:
         {
             dof::run_result result = dof::run_scene(save);
