@@ -38,6 +38,7 @@
 #include "bn_sprite_items_kiln_hound.h"
 #include "bn_sprite_items_censer_wisp.h"
 #include "bn_sprite_items_ember_glob.h"
+#include "bn_sprite_items_brood_glob.h"
 #include "bn_sprite_items_bramblebeak.h"
 #include "bn_sprite_items_thorn_shard.h"
 #include "bn_sprite_items_thorn_patch.h"
@@ -198,6 +199,7 @@ namespace
         mauler,
         hurler,
         thornhide,
+        brood_glob,
     };
 
     bool is_boss(enemy_kind kind)
@@ -212,6 +214,7 @@ namespace
         case enemy_kind::imp: return bn::sprite_items::kiln_hound;
         case enemy_kind::wraith: return bn::sprite_items::censer_wisp;
         case enemy_kind::glob: return bn::sprite_items::ember_glob;
+        case enemy_kind::brood_glob: return bn::sprite_items::brood_glob;
         case enemy_kind::bramble: return bn::sprite_items::bramblebeak;
         case enemy_kind::mauler: return bn::sprite_items::mossback_mauler;
         case enemy_kind::hurler: return bn::sprite_items::cairn_hurler;
@@ -224,6 +227,7 @@ namespace
     {
         return kind == enemy_kind::imp ? enemy_art::hound::death_duration :
                kind == enemy_kind::glob ? enemy_art::glob::death_duration :
+               kind == enemy_kind::brood_glob ? enemy_art::brood_glob::death_duration :
                kind == enemy_kind::bramble ? enemy_art::bramble::death_duration :
                kind == enemy_kind::mauler ? enemy_art::mauler::death_duration :
                kind == enemy_kind::hurler ? enemy_art::hurler::death_duration :
@@ -234,6 +238,7 @@ namespace
     {
         return kind == enemy_kind::imp ? enemy_art::hound::attack_duration :
                kind == enemy_kind::glob ? enemy_art::glob::attack_duration :
+               kind == enemy_kind::brood_glob ? enemy_art::brood_glob::attack_duration :
                kind == enemy_kind::bramble ? enemy_art::bramble::attack_duration :
                kind == enemy_kind::mauler ? enemy_art::mauler::attack_duration :
                kind == enemy_kind::hurler ? enemy_art::hurler::attack_duration : enemy_art::wisp::attack_duration;
@@ -2344,6 +2349,7 @@ namespace
         {
             return kind == enemy_kind::imp || kind == enemy_kind::bramble ? 5 : kind == enemy_kind::wraith ? 7 :
                    kind == enemy_kind::glob ? 6 : kind == enemy_kind::mauler || kind == enemy_kind::hurler ? 11 :
+                   kind == enemy_kind::brood_glob ? 15 :
                    kind == enemy_kind::thornhide ? 20 : 14;
         }
 
@@ -2439,7 +2445,12 @@ namespace
                     wave = waves;
                     cleared = false;
                     clear_stones();
-                    if(bn::keypad::b_held()) add_enemy(enemy_kind::hurler, random_spawn());
+                    if(bn::keypad::right_held() && bn::keypad::up_held())
+                    {
+                        add_enemy(enemy_kind::brood_glob, random_spawn());
+                        show_banner("Brood Glob Mini-Boss!");
+                    }
+                    else if(bn::keypad::b_held()) add_enemy(enemy_kind::hurler, random_spawn());
                     else if(bn::keypad::a_held()) add_enemy(enemy_kind::wraith, random_spawn());
                     else if(bn::keypad::left_held()) add_enemy(enemy_kind::imp, random_spawn());
                     else if(bn::keypad::right_held()) add_enemy(enemy_kind::glob, random_spawn());
@@ -2448,7 +2459,10 @@ namespace
                         if(! bn::keypad::up_held()) add_enemy(enemy_kind::bramble, random_spawn());
                         if(! bn::keypad::down_held()) add_enemy(enemy_kind::mauler, random_spawn());
                     }
-                    show_banner("Forest challengers");
+                    if(! (bn::keypad::right_held() && bn::keypad::up_held()))
+                    {
+                        show_banner("Forest challengers");
+                    }
                     banner_timer = 75;
                 }
                 else if(bn::keypad::l_pressed())
@@ -2826,6 +2840,7 @@ namespace
 
             const bn::sprite_item& item = enemy_item(kind);
             int base_hp = kind == enemy_kind::imp || kind == enemy_kind::glob || kind == enemy_kind::bramble ? 3 :
+                          kind == enemy_kind::brood_glob ? 16 :
                           kind == enemy_kind::mauler ? 8 : kind == enemy_kind::hurler ? 6 : kind == enemy_kind::wraith ? 4 :
                           kind == enemy_kind::thornhide ? 30 : 40;
             int hp = scaled_hp(base_hp, ! is_boss(kind));
@@ -2863,6 +2878,11 @@ namespace
                 e.shadow.set_scale(1.6);
                 e.timer = 40;
             }
+            if(kind == enemy_kind::brood_glob)
+            {
+                e.shadow.set_scale(bn::fixed(2.0), bn::fixed(1.6));
+                e.timer = 75;
+            }
 
             if(kind == enemy_kind::warden)
             {
@@ -2899,6 +2919,7 @@ namespace
                 if(i == 1 && (wave > 0 || room > 1)) kind = enemy_kind::bramble;
                 if(i == imps - 1 && room >= 2) kind = enemy_kind::mauler;
                 if(i == imps - 1 && room >= 3 && wave % 2 == 0) kind = enemy_kind::hurler;
+                if(i == imps - 1 && room >= 3 && wave == 1) kind = enemy_kind::brood_glob;
                 int before = _enemies.size();
                 add_enemy(kind, random_spawn());
                 if(room >= 2 && wave == 1 && i == (imps > 3 ? 2 : 0) && _enemies.size() > before)   // a small one, not the Mauler
@@ -4701,8 +4722,47 @@ namespace
             }
         }
 
+        void spawn_mini_globs_from(const bn::fixed_point& origin, int want_count)
+        {
+            // Cap active mini Ember Globs at 4 so the Brood Glob creates exciting
+            // swarm pressure without ever flooding the arena or overflowing sprites.
+            int active_globs = 0;
+            for(const enemy& other : _enemies)
+            {
+                if(other.kind == enemy_kind::glob && other.hp > 0)
+                {
+                    ++active_globs;
+                }
+            }
+            int can_spawn = bn::min(want_count, bn::max(0, 4 - active_globs));
+            static constexpr int off_x[4] = { -22, 22, 0, 0 };
+            static constexpr int off_y[4] = { 0, 0, -20, 20 };
+            int spawned = 0;
+            for(int k = 0; k < 4 && spawned < can_spawn && ! _enemies.full(); ++k)
+            {
+                bn::fixed_point p(origin.x() + off_x[k], origin.y() + off_y[k]);
+                if(! _room.can_stand(p, false))
+                {
+                    p = origin;
+                }
+                p = _room.push_out_of_solids(p, 8, false);
+                add_enemy(enemy_kind::glob, p);
+                if(! _enemies.empty())
+                {
+                    // Snappy pop-in right out of the Brood Glob's splash!
+                    _enemies.back().spawn = 14;
+                    _enemies.back().sprite.set_visible(true);
+                    _enemies.back().timer = 32;
+                    _fx.spawn(fx_kind::burst, p, false, 2);
+                }
+                ++spawned;
+            }
+        }
+
         void update_enemies()
         {
+            bn::vector<bn::fixed_point, 4> brood_spawns;
+            int brood_spawn_counts[4] = { 0, 0, 0, 0 };
             int nearest_target = 2147483647;
             enemy_probe.target_kind = -1;
             if(_spawn_sfx_wait > 0)
@@ -4748,6 +4808,7 @@ namespace
                     int flash_frame = e.kind == enemy_kind::imp ? enemy_art::hound::flash_frame :
                             e.kind == enemy_kind::wraith ? enemy_art::wisp::flash_frame :
                             e.kind == enemy_kind::glob ? enemy_art::glob::flash_frame :
+                            e.kind == enemy_kind::brood_glob ? enemy_art::brood_glob::flash_frame :
                             e.kind == enemy_kind::bramble ? enemy_art::bramble::flash_frame :
                             e.kind == enemy_kind::mauler ? enemy_art::mauler::flash_frame :
                             e.kind == enemy_kind::hurler ? enemy_art::hurler::flash_frame :
@@ -4794,7 +4855,21 @@ namespace
                             if(e.kind == enemy_kind::mauler) enemy_probe.mauler_marker = 0;
                             if(! is_boss(e.kind))
                             {
-                                drop_embers(e.pos, e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? 3 : e.kind == enemy_kind::wraith ? 2 : 1);
+                                drop_embers(e.pos, e.kind == enemy_kind::brood_glob ? 5 :
+                                                   e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? 3 :
+                                                   e.kind == enemy_kind::wraith ? 2 : 1);
+                                if(e.kind == enemy_kind::brood_glob)
+                                {
+                                    // Giant Brood Glob splits into 2 final mini Ember Globs on death!
+                                    if(! brood_spawns.full())
+                                    {
+                                        brood_spawn_counts[brood_spawns.size()] = 2;
+                                        brood_spawns.push_back(e.pos);
+                                    }
+                                    _fx.spawn(fx_kind::burst, e.pos, false, 4);
+                                    bn::sound_items::sfx_boom.play_optional(0.75, 0.9, 0);
+                                    _shake = bn::max(_shake, 8);
+                                }
                                 ++enemy_probe.deaths_started;
                                 if(e.elite)
                                 {
@@ -4966,6 +5041,49 @@ namespace
                     }
                     break;
 
+                case enemy_kind::brood_glob:
+                    if(e.attack_tick < 0)
+                    {
+                        if(e.timer > 0) --e.timer;
+                        int phase = combat_art::pose_at(e.anim % enemy_art::brood_glob::move_duration, enemy_art::brood_glob::move_ticks);
+                        if(phase == 2)
+                        {
+                            // Heavy forward hop toward the hero
+                            e.pos += from_angle(to_hero, enemy_speed(0.85));
+                        }
+                        else if(phase == 1)
+                        {
+                            e.attack_angle = to_hero;
+                        }
+                        if(e.timer <= 0 && (d2 < 120 * 120 || e.timer <= -30))
+                        {
+                            e.attack_tick = 0;
+                            e.attack_angle = to_hero;
+                        }
+                    }
+                    else
+                    {
+                        if(e.attack_tick == 12)
+                        {
+                            // Windup swell telegraph dust
+                            _fx.spawn(fx_kind::step_dust, e.pos, false, 2);
+                        }
+                        if(e.attack_tick == enemy_art::brood_glob::impact_tick)
+                        {
+                            // Brood Slam! Shockwave + spawn 2 mini Ember Globs!
+                            _fx.spawn(fx_kind::burst, e.pos, false, 3);
+                            _fx.spawn(fx_kind::step_dust, e.pos, false, 2);
+                            bn::sound_items::sfx_boom.play_optional(0.65, 0.95, 0);
+                            _shake = bn::max(_shake, 6);
+                            if(! brood_spawns.full())
+                            {
+                                brood_spawn_counts[brood_spawns.size()] = 2;
+                                brood_spawns.push_back(e.pos);
+                            }
+                        }
+                    }
+                    break;
+
                 case enemy_kind::imp:
                     if(e.attack_tick < 0)
                     {
@@ -5015,7 +5133,7 @@ namespace
                 }
 
                 if(e.elite && e.attack_tick < 0) e.pos += (e.pos - prev_epos) / 3;
-                if(e.kind != enemy_kind::thornhide) e.pos += e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? e.knock / 4 : e.knock;
+                if(e.kind != enemy_kind::thornhide) e.pos += (e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler || e.kind == enemy_kind::brood_glob) ? e.knock / 4 : e.knock;
                 e.knock = bn::fixed_point(e.knock.x() * bn::fixed(0.75), e.knock.y() * bn::fixed(0.75));
                 bool can_float = (e.kind == enemy_kind::wraith);
                 bn::fixed_point desired = e.pos;
@@ -5042,8 +5160,13 @@ namespace
                 int touch = radius(e.kind) + 4 + (hound_active ? 8 : 0);
                 bool glob_active = e.kind == enemy_kind::glob && e.attack_tick >= enemy_art::glob::active_start &&
                                    e.attack_tick < enemy_art::glob::active_end;
+                bool brood_active = e.kind == enemy_kind::brood_glob && e.attack_tick >= enemy_art::brood_glob::active_start &&
+                                    e.attack_tick < enemy_art::brood_glob::active_end;
                 if(e.kind == enemy_kind::glob) touch = enemy_art::glob::splash_radius + 4;
-                bool can_hurt = e.kind == enemy_kind::imp ? hound_active : e.kind == enemy_kind::glob ? glob_active : true;
+                if(e.kind == enemy_kind::brood_glob) touch = brood_active ? enemy_art::brood_glob::splash_radius + 4 : radius(e.kind) + 2;
+                bool can_hurt = e.kind == enemy_kind::imp ? hound_active :
+                                e.kind == enemy_kind::glob ? glob_active :
+                                e.kind == enemy_kind::brood_glob ? (brood_active || e.attack_tick < 0) : true;
                 if(e.kind == enemy_kind::bramble)
                 {
                     can_hurt = e.attack_tick >= enemy_art::bramble::active_start && e.attack_tick < enemy_art::bramble::active_end;
@@ -5097,14 +5220,21 @@ namespace
                         e.attack_tick = -1;
                         e.timer = e.kind == enemy_kind::imp ? bn::max(18, 36 - heat() * 2) :
                                 e.kind == enemy_kind::glob ? bn::max(16, 30 - heat() * 2) :
+                                e.kind == enemy_kind::brood_glob ? bn::max(95, 135 - heat() * 4) :
                                 e.kind == enemy_kind::bramble ? bn::max(30, 48 - heat() * 2) :
                                 e.kind == enemy_kind::mauler ? bn::max(36, 60 - heat() * 2) :
                                 e.kind == enemy_kind::hurler ? bn::max(60, 85 - heat() * 2) :
                                 bn::max(45, 130 - heat() * 8) + _rng.get_int(40);
                         if(e.elite) e.timer = e.timer * 3 / 5;
-                        if(e.kind == enemy_kind::glob) e.anim = 0;
+                        if(e.kind == enemy_kind::glob || e.kind == enemy_kind::brood_glob) e.anim = 0;
                     }
                 }
+            }
+
+            // Spawn any mini Ember Globs released by Brood Glob slams or death splits
+            for(int bi = 0; bi < brood_spawns.size(); ++bi)
+            {
+                spawn_mini_globs_from(brood_spawns[bi], brood_spawn_counts[bi]);
             }
 
             for(auto it = _enemies.begin(); it != _enemies.end();)
@@ -5478,7 +5608,7 @@ namespace
                 e.shadow.set_position(project(e.pos));
                 return;
             }
-            int lift = e.kind == enemy_kind::warden || e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? warden_lift :
+            int lift = e.kind == enemy_kind::warden || e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler || e.kind == enemy_kind::brood_glob ? warden_lift :
                        e.kind == enemy_kind::wraith ? wraith_lift : imp_lift;
 
             e.sprite.set_position(project(e.pos, lift));
@@ -5486,7 +5616,7 @@ namespace
             e.shadow.set_position(project(e.pos));
             if(e.crest)
             {
-                int top = e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? 44 : 30;
+                int top = e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler || e.kind == enemy_kind::brood_glob ? 44 : 30;
                 e.crest->set_position(project(e.pos, top + (e.anim / 10) % 2));
                 e.crest->set_z_order(depth_z(e.pos) - 1);
                 e.crest->set_visible(e.sprite.visible() && e.hp > 0);
@@ -5644,6 +5774,14 @@ namespace
                         e.flash ? enemy_art::glob::flash_frame :
                         e.attack_tick >= 0 ? enemy_art::glob::attack_start + combat_art::pose_at(e.attack_tick, enemy_art::glob::attack_ticks) :
                         enemy_art::glob::move_start + combat_art::pose_at(e.anim % enemy_art::glob::move_duration, enemy_art::glob::move_ticks);
+                break;
+
+            case enemy_kind::brood_glob:
+                item = &bn::sprite_items::brood_glob;
+                frame = e.death_tick >= 0 ? enemy_art::brood_glob::death_start + combat_art::pose_at(e.death_tick, enemy_art::brood_glob::death_ticks) :
+                        e.flash ? enemy_art::brood_glob::flash_frame :
+                        e.attack_tick >= 0 ? enemy_art::brood_glob::attack_start + combat_art::pose_at(e.attack_tick, enemy_art::brood_glob::attack_ticks) :
+                        enemy_art::brood_glob::move_start + combat_art::pose_at(e.anim % enemy_art::brood_glob::move_duration, enemy_art::brood_glob::move_ticks);
                 break;
 
             case enemy_kind::imp:

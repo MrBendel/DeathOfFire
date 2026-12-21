@@ -115,5 +115,22 @@ namespace dof::enemy_art
         constexpr int flight_ticks = 40;
         constexpr int splash_radius = 18;
     }
+    namespace brood_glob {
+        constexpr int move_start = 0;
+        constexpr int move_duration = 34;
+        constexpr int move_ticks[] = { 9, 7, 10, 8 };
+        constexpr int attack_start = 4;
+        constexpr int attack_duration = 56;
+        constexpr int attack_ticks[] = { 12, 14, 10, 10, 10 };
+        constexpr int death_start = 9;
+        constexpr int death_duration = 35;
+        constexpr int death_ticks[] = { 6, 8, 9, 12 };
+        constexpr int flash_frame = 13;
+        constexpr int frame_size = 64;
+        constexpr int impact_tick = 26;
+        constexpr int active_start = 26;
+        constexpr int active_end = 36;
+        constexpr int splash_radius = 24;
+    }
 }
 #endif
