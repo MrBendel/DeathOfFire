@@ -71,10 +71,12 @@
 #include "bn_sprite_items_prop_pillar.h"
 #include "bn_sprite_items_prop_stalagmite.h"
 #include "bn_sprite_items_prop_cypress.h"
+#include "bn_sprite_items_prop_icespire.h"
 #include "bn_sprite_items_prop_monolith.h"
 #include "bn_sprite_items_destructibles.h"
 #include "bn_sprite_items_destructible_crystal.h"
 #include "bn_sprite_items_destructible_spore.h"
+#include "bn_sprite_items_destructible_frost.h"
 #include "bn_sprite_items_vfx_lightning.h"
 #include "bn_sprite_items_vfx_knife.h"
 #include "bn_sprite_items_thief_knife.h"
@@ -1448,14 +1450,18 @@ namespace
                                       _room.current_shape() == room_shape::sandstone_chasm ||
                                       _room.current_shape() == room_shape::ember_causeway ||
                                       _room.current_shape() == room_shape::cavern_gorge ||
-                                      _room.current_shape() == room_shape::marsh_mist);
+                                      _room.current_shape() == room_shape::marsh_mist ||
+                                      _room.current_shape() == room_shape::frost_span);
             const bool is_cavern_room = (_room.current_shape() == room_shape::cavern_gorge ||
                                          _room.current_shape() == room_shape::cavern_boss);
             const bool is_marsh_room = (_room.current_shape() == room_shape::marsh_mist ||
                                         _room.current_shape() == room_shape::marsh_boss);
+            const bool is_frost_room = (_room.current_shape() == room_shape::frost_span ||
+                                        _room.current_shape() == room_shape::frost_boss);
             const bn::sprite_item& obs_item =
                 is_cavern_room       ? bn::sprite_items::prop_stalagmite :
                 is_marsh_room        ? bn::sprite_items::prop_cypress :
+                is_frost_room        ? bn::sprite_items::prop_icespire :
                 (biome_idx % 3) == 2 ? bn::sprite_items::prop_monolith :
                 is_causeway          ? bn::sprite_items::prop_pillar :
                 (biome_idx % 3) == 1 ? bn::sprite_items::prop_pillar :
@@ -1478,7 +1484,7 @@ namespace
                 const bn::fixed_point& p = spots[i];
                 // Forest rooms mix a landmark (a Giant Canopy Oak, or Colossal 192px
                 // Redwoods) with Classic Broadleaf Oaks.
-                bool is_forest = (! is_causeway) && (! is_marsh_room) && ((biome_idx % 3) == 0);
+                bool is_forest = (! is_causeway) && (! is_marsh_room) && (! is_frost_room) && ((biome_idx % 3) == 0);
                 bool is_giant_tree = is_forest && giant_room && (i == 0);
                 bool is_redwood = is_forest && ! giant_room && (i == 0 || i == 1 || i == 3);
                 bool is_brazier = (! is_causeway) && (i >= 6) && ((biome_idx % 3) != 0);
@@ -1520,7 +1526,8 @@ namespace
                     (&cur_item == &bn::sprite_items::prop_redwood ||
                      &cur_item == &bn::sprite_items::prop_pillar ||
                      &cur_item == &bn::sprite_items::prop_stalagmite ||
-                     &cur_item == &bn::sprite_items::prop_cypress);
+                     &cur_item == &bn::sprite_items::prop_cypress ||
+                     &cur_item == &bn::sprite_items::prop_icespire);
                 bn::sprite_ptr spr = is_brazier
                     ? bn::sprite_items::props.create_sprite(project(p, prop_lift), 0)
                     : cur_item.create_sprite(project(p, obs_lift), 0);
@@ -1567,10 +1574,13 @@ namespace
                 {
                     const bool is_cavern = (_room.current_shape() == room_shape::cavern_gorge);
                     const bool is_marsh = (_room.current_shape() == room_shape::marsh_mist);
+                    const bool is_frost = (_room.current_shape() == room_shape::frost_span);
                     bn::sprite_ptr bspr = is_cavern
                         ? bn::sprite_items::destructible_crystal.create_sprite(project(bpos, 13), 0)
                         : is_marsh
                         ? bn::sprite_items::destructible_spore.create_sprite(project(bpos, 13), 0)
+                        : is_frost
+                        ? bn::sprite_items::destructible_frost.create_sprite(project(bpos, 13), 0)
                         : bn::sprite_items::destructibles.create_sprite(project(bpos, 13), 0);
                     bn::sprite_ptr bsh = bn::sprite_items::shadow.create_sprite(project(bpos, 2));
                     bspr.set_camera(_camera);
@@ -1606,7 +1616,9 @@ namespace
                                          _room.current_shape() == room_shape::cavern_boss);
             const bool is_marsh_dest = (_room.current_shape() == room_shape::marsh_mist ||
                                         _room.current_shape() == room_shape::marsh_boss);
-            uint8_t b_id = is_cavern_dest ? 3 : (is_marsh_dest ? 4 : uint8_t(biome_idx % 3));
+            const bool is_frost_dest = (_room.current_shape() == room_shape::frost_span ||
+                                        _room.current_shape() == room_shape::frost_boss);
+            uint8_t b_id = is_cavern_dest ? 3 : (is_marsh_dest ? 4 : (is_frost_dest ? 5 : uint8_t(biome_idx % 3)));
             constexpr int dest_lift = 13;  // 32x32 anchored on row 29
 
             for(int i = 0; i < dn; ++i)
@@ -1616,6 +1628,8 @@ namespace
                     ? bn::sprite_items::destructible_crystal.create_sprite(project(p, dest_lift), 0)
                     : is_marsh_dest
                     ? bn::sprite_items::destructible_spore.create_sprite(project(p, dest_lift), 0)
+                    : is_frost_dest
+                    ? bn::sprite_items::destructible_frost.create_sprite(project(p, dest_lift), 0)
                     : bn::sprite_items::destructibles.create_sprite(project(p, dest_lift), b_id * 4);
                 bn::sprite_ptr sh = bn::sprite_items::shadow.create_sprite(project(p));
                 spr.set_camera(_camera);
@@ -1646,6 +1660,10 @@ namespace
             else if(d.biome == 4)
             {
                 set_frame(d.sprite, bn::sprite_items::destructible_spore, 1);
+            }
+            else if(d.biome == 5)
+            {
+                set_frame(d.sprite, bn::sprite_items::destructible_frost, 1);
             }
             else
             {
@@ -1682,6 +1700,10 @@ namespace
                         else if(d.biome == 4)
                         {
                             set_frame(d.sprite, bn::sprite_items::destructible_spore, 1);
+                        }
+                        else if(d.biome == 5)
+                        {
+                            set_frame(d.sprite, bn::sprite_items::destructible_frost, 1);
                         }
                         else
                         {
@@ -1739,6 +1761,10 @@ namespace
                         else if(d.biome == 4)
                         {
                             set_frame(d.sprite, bn::sprite_items::destructible_spore, 1);
+                        }
+                        else if(d.biome == 5)
+                        {
+                            set_frame(d.sprite, bn::sprite_items::destructible_frost, 1);
                         }
                         else
                         {
@@ -2166,9 +2192,9 @@ namespace
                 }
                 else if(bn::keypad::select_pressed())
                 {
-                    // Cycle through all 16 themed arenas in World order:
-                    // Act I Woods -> Act II Desert -> Sunken Marsh -> Cavern -> Act III Ember Sanctum
-                    static constexpr room_shape order[16] = {
+                    // Cycle through all 18 themed arenas in World order:
+                    // Act I Woods -> Act II Desert -> Sunken Marsh -> Cavern -> Frostpeak -> Act III Ember Sanctum
+                    static constexpr room_shape order[18] = {
                         room_shape::forest_clearing,
                         room_shape::forest_river,
                         room_shape::forest_ravine,
@@ -2183,11 +2209,13 @@ namespace
                         room_shape::marsh_boss,
                         room_shape::cavern_gorge,
                         room_shape::cavern_boss,
+                        room_shape::frost_span,
+                        room_shape::frost_boss,
                         room_shape::ember_causeway,
                         room_shape::sanctum_ring,
                     };
                     int cur = 0;
-                    for(int i = 0; i < 16; ++i)
+                    for(int i = 0; i < 18; ++i)
                     {
                         if(order[i] == _room.current_shape())
                         {
@@ -2195,7 +2223,7 @@ namespace
                             break;
                         }
                     }
-                    room_shape next_s = order[(cur + 1) % 16];
+                    room_shape next_s = order[(cur + 1) % 18];
                     load_room_layout(next_s, unsigned(_rng.get_int(0, 65535)));
                     _pos = _room.hero_spawn();
                     _last_safe_pos = _pos;
