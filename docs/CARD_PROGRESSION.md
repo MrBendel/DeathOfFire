@@ -15,10 +15,17 @@ Enhance taking **only copies of the same card** (same kind and rarity).
   there). Code: `src/dof_workshop_scene.cpp`.
 - **Collection:** every card you own, twelve to a page, rarest first; each
   rarity of a kind is its own card with its own level. A opens a card.
-- **Card screen:** the card large, level and main stat, the next level's
-  stat, a growth meter, spare copies and the attributes (locked ones show a
-  lock). Four buttons: Enhance, Awaken, Fuse, Scrap. L/R go to the previous
-  or next card.
+- **Card screen:** the card large with the rarity in the header; its name,
+  "Lv 5 -> 6" and "+13% -> +15% damage" with arrows; a growth meter and the
+  spare copies. The attributes are a row of stat icons with their numbers
+  underneath; locked ones are dimmed, with a lock and the level that
+  unlocks them. Up picks an icon and a pop-up with an arrow spells it out:
+  what it does and how to get it ("Reach Lv5, then 1 gem", "A: awaken for
+  3 gems"); A there awakens it when ready. Four buttons: Enhance, Awaken,
+  Fuse, Scrap. L/R go to the previous or next card.
+- **Stat icons are placeholders** (`card_ui_stats`, drawn by
+  `npm run art:workshop`) until Codex draws the real ones: 16x16, one per
+  stat in card_stat order, plus dimmed copies and a small lock.
 - **Enhance:** hold A. Spare copies fly into the card, each one sooner than
   the last (29 frames apart down to 16, a little longer after a level-up).
   Letting go stops it; the copy in flight still lands. It also stops when

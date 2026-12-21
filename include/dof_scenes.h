@@ -41,6 +41,8 @@ namespace dof
         int button;
         int free_tiles;
         int free_sprites;
+        int chip_focus;     // the attribute icons are chosen (pop-up shown)
+        int chip;
     };
     extern workshop_probe_t workshop_probe;
 

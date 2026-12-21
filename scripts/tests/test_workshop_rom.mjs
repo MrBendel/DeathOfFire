@@ -1,4 +1,5 @@
 // The card workshop (docs/CARD_PROGRESSION.md), through the buttons only:
+// (attributes show as icons; Up picks one and a pop-up explains it)
 // an older save gains training without losing its cards; L at camp opens the
 // collection; holding A Enhances with spare copies of the same card, faster
 // and faster, and stops at level 5 to wait for an awakening; letting go stops
@@ -19,7 +20,8 @@ function ints(name, n) {
   return Array.from({ length: n }, (_, i) => v.getInt32(i * 4, true));
 }
 const W = ['mode', 'kind', 'tier', 'selected', 'level', 'growth', 'spares', 'gems', 'embers', 'meter',
-  'offered', 'holds', 'milestone_stops', 'holding', 'flight', 'button', 'free_tiles', 'free_sprites'];
+  'offered', 'holds', 'milestone_stops', 'holding', 'flight', 'button', 'free_tiles', 'free_sprites',
+  'chip_focus', 'chip'];
 const ws = () => Object.fromEntries(ints('workshop_probe', W.length).map((v, i) => [W[i], v]));
 const cardProbe = () => { const v = ints('card_probe', 29); return { found_total: v[18], gems: v[24], enhanced: v[25], awakened: v[26], fused: v[27], scrapped: v[28] }; };
 
@@ -108,17 +110,31 @@ assert.equal(w.holding, 0, 'Releasing A stopped the stream');
 assert.equal(w.flight, -1, 'The last copy landed');
 assert.equal(w.growth, 40, 'Growth carries over within the level');
 
-// 5. Awaken: one gem for a Common's level-5 attribute.
-press(BTN.RIGHT);
+// 5. The attributes are icons: Up picks one and a pop-up spells it out. A
+//    Common has only its level-5 and level-9 attributes. A on the level-9
+//    one does nothing yet; A on the level-5 one awakens it for one gem.
+press(BTN.UP, 10);
+assert.equal(ws().chip_focus, 1, 'Up picks the attribute icons');
+assert.equal(ws().chip, 0);
+press(BTN.RIGHT, 10);
+assert.equal(ws().chip, 1, 'Right moves the pop-up to the level-9 icon');
+saveScreenshot(emu, `${out}/attribute-popup.png`, 2);
+press(BTN.A, 10);
+assert.equal(ws().gems, 3, 'The level-9 attribute waits for level 9');
+press(BTN.LEFT, 10);
 press(BTN.A, 30);
 saveScreenshot(emu, `${out}/awakened.png`, 2);
-assert.equal(ws().gems, 2, 'Awakening spent a gem');
+assert.equal(ws().gems, 2, 'Awakening from the icon spent a gem');
 assert.equal(cardProbe().awakened, 1);
+press(BTN.DOWN, 10);
+assert.equal(ws().chip_focus, 0, 'Down goes back to the buttons');
+press(BTN.RIGHT);
 press(BTN.A, 10);
-assert.equal(ws().gems, 2, 'The level-9 attribute waits for level 9');
+assert.equal(ws().gems, 2, 'The Awaken button also waits for level 9');
+press(BTN.LEFT);
 
 // 6. Scrap: asks first, then trades a spare for an Ember.
-press(BTN.RIGHT); press(BTN.RIGHT);
+press(BTN.LEFT);                                       // Enhance wraps round to Scrap
 const spares = ws().spares, embers = ws().embers;
 press(BTN.A, 10);
 assert.equal(ws().mode, 3, 'Scrap asks first');
@@ -184,4 +200,4 @@ const h = hand();
 assert.ok(h.kinds.slice(0, h.size).includes(BLADESONG), `The best hand includes Bladesong (${h.kinds})`);
 
 console.log(`ROM workshop: older save kept, collection order, hold-to-Enhance (gaps ${spacing.join(',')} frames, stops at ` +
-  `level 5, release stops it), Awaken, Scrap, Bladesong fusion, saved across a restart, used in the hand.`);
+  `level 5, release stops it), attribute icons with a pop-up, Awaken, Scrap, Bladesong fusion, saved across a restart, used in the hand.`);
