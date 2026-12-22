@@ -59,9 +59,9 @@ namespace dof
         unsigned char best_tier[3] = {};
     };
 
-    // Two four-room acts: Thornhide at the forest gate, then the Warden.
+    // Six escalating biome acts: Woods -> Marsh -> Desert -> Cavern -> Frostpeak -> Sanctum.
     constexpr int first_boss_room = 4;
-    constexpr int rooms_per_run = 8;
+    constexpr int rooms_per_run = 16;
 
     scene title_scene(save_data& save);
     scene hearth_scene(save_data& save);

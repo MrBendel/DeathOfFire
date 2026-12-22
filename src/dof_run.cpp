@@ -16,6 +16,7 @@
 #include "bn_optional.h"
 #include "bn_camera_ptr.h"
 #include "bn_sprite_ptr.h"
+#include "bn_sprite_palette_item.h"
 #include "bn_sprite_tiles.h"
 #include "bn_sprite_tiles_ptr.h"
 #include "bn_sprite_affine_mat_ptr.h"
@@ -207,6 +208,69 @@ namespace
         return kind == enemy_kind::warden || kind == enemy_kind::thornhide;
     }
 
+    // Sequential 6-World Biome Progression helpers:
+    // World 1 Woods (1-4: Thornhide) -> World 2 Marsh (5-6: Mire Matriarch) ->
+    // World 3 Desert (7-9: Sunstone Warden) -> World 4 Cavern (10-11: Crystal Behemoth) ->
+    // World 5 Frostpeak (12-13: Glacier Sovereign) -> World 6 Sanctum (14-16: The Warden)
+    constexpr bool is_boss_room_num(int r)
+    {
+        return r == 4 || r == 6 || r == 9 || r == 11 || r == 13 || r == rooms_per_run;
+    }
+
+    constexpr room_shape boss_shape_for_room(int r)
+    {
+        return r == 4  ? room_shape::forest_boss :
+               r == 6  ? room_shape::marsh_boss :
+               r == 9  ? room_shape::desert_boss :
+               r == 11 ? room_shape::cavern_boss :
+               r == 13 ? room_shape::frost_boss :
+                         room_shape::sanctum_ring;
+    }
+
+    constexpr const char* boss_title_for_room(int r)
+    {
+        return r == 4  ? "Thornhide, the Rootbreaker" :
+               r == 6  ? "Mire Matriarch" :
+               r == 9  ? "Sunstone Warden" :
+               r == 11 ? "Crystal Behemoth" :
+               r == 13 ? "Glacier Sovereign" :
+                         "The Warden";
+    }
+
+    constexpr bn::string_view boss_short_name_for_room(int r)
+    {
+        return r == 4  ? bn::string_view("Thornhide") :
+               r == 6  ? bn::string_view("Matriarch") :
+               r == 9  ? bn::string_view("Sunstone") :
+               r == 11 ? bn::string_view("Behemoth") :
+               r == 13 ? bn::string_view("Glacier") :
+                         bn::string_view("Warden");
+    }
+
+    // Biome-specific 16-color OBJ palettes for Ember Glob & Brood Glob (0 extra VRAM tiles!)
+    // Matches ember_glob.bmp's exact index ramp: 0=key, 1..2=eyes, 7..9=body, 11..12=highlight, 13..15=core/splash.
+    constexpr bn::color marsh_glob_colors[16] = {
+        bn::color(31,  0, 31), bn::color( 3,  5,  4), bn::color( 6,  9,  7), bn::color( 5,  8,  6),
+        bn::color( 6, 10,  7), bn::color( 9, 15, 10), bn::color(14, 21, 14), bn::color( 7, 13,  8),
+        bn::color(11, 20, 11), bn::color(18, 27, 14), bn::color(16, 24, 14), bn::color(23, 29, 20),
+        bn::color(28, 31, 24), bn::color( 6, 16,  9), bn::color(13, 25, 11), bn::color(24, 31, 16),
+    };
+    constexpr bn::color cavern_glob_colors[16] = {
+        bn::color(31,  0, 31), bn::color( 3,  4,  7), bn::color( 5,  7, 11), bn::color( 5,  7, 10),
+        bn::color( 6,  9, 14), bn::color( 9, 14, 20), bn::color(14, 20, 26), bn::color( 6, 11, 16),
+        bn::color( 9, 18, 24), bn::color(15, 25, 29), bn::color(14, 23, 27), bn::color(22, 29, 31),
+        bn::color(27, 31, 31), bn::color( 6, 13, 21), bn::color(11, 22, 29), bn::color(21, 30, 31),
+    };
+    constexpr bn::color frost_glob_colors[16] = {
+        bn::color(31,  0, 31), bn::color( 4,  5,  8), bn::color( 7,  9, 13), bn::color( 7,  9, 12),
+        bn::color( 9, 12, 17), bn::color(13, 18, 23), bn::color(19, 24, 28), bn::color(10, 15, 21),
+        bn::color(15, 22, 27), bn::color(22, 28, 31), bn::color(20, 26, 30), bn::color(26, 30, 31),
+        bn::color(30, 31, 31), bn::color(10, 17, 25), bn::color(17, 25, 30), bn::color(26, 31, 31),
+    };
+    constexpr bn::sprite_palette_item marsh_glob_palette(marsh_glob_colors, bn::bpp_mode::BPP_4);
+    constexpr bn::sprite_palette_item cavern_glob_palette(cavern_glob_colors, bn::bpp_mode::BPP_4);
+    constexpr bn::sprite_palette_item frost_glob_palette(frost_glob_colors, bn::bpp_mode::BPP_4);
+
     const bn::sprite_item& enemy_item(enemy_kind kind)
     {
         switch(kind)
@@ -389,6 +453,13 @@ namespace
         bn::fixed_point pos;
         int life = 120;
         int tick_cd = 0;
+    };
+
+    struct arena_hazard
+    {
+        bn::sprite_ptr mark;
+        bn::fixed_point pos;
+        int timer = 52;   // telegraph countdown before eruption
     };
 
     enum class loot_kind : uint8_t
@@ -623,6 +694,8 @@ namespace
         bn::vector<ember_pool, 10> _flames;
         bn::vector<loot_drop, 12> _loot;
         bn::optional<room_chest> _chest;
+        bn::optional<arena_hazard> _hazard;
+        int _hazard_cd = 150;
         int _toast_timer = 0;
         int _lightning_lvl = 0;
         int _lightning_cd = 0;
@@ -1630,8 +1703,17 @@ namespace
             reward_kind rewards[2];
             _book.roll_doors(_rng, _hp < _max_hp, rewards);
             room_shape next_shapes[2] = { room_shape::forest_ravine, room_shape::forest_shrine };
-            if(_current_room_num == 1)
+            int next_r = _current_room_num + 1;
+            if(is_boss_room_num(next_r))
             {
+                // Final room of each World leads directly into that World's dedicated Boss Arena!
+                room_shape bs = boss_shape_for_room(next_r);
+                next_shapes[0] = bs;
+                next_shapes[1] = bs;
+            }
+            else if(next_r <= 3)
+            {
+                // World 1 (Whispering Woods): stay within forest layouts until Thornhide
                 static constexpr room_shape forest_pool[6] = {
                     room_shape::forest_clearing, room_shape::forest_river,
                     room_shape::forest_ravine, room_shape::forest_shrine,
@@ -1648,20 +1730,35 @@ namespace
                     }
                 }
             }
-            else if(_current_room_num == 3)
+            else if(next_r == 5)
             {
-                next_shapes[0] = room_shape::forest_boss;
-                next_shapes[1] = room_shape::forest_boss;
+                // World 2 (Sunken Marsh)
+                next_shapes[0] = room_shape::marsh_mist;
+                next_shapes[1] = room_shape::marsh_mist;
             }
-            else if(_current_room_num >= 4 && _current_room_num < rooms_per_run - 1)
+            else if(next_r == 7 || next_r == 8)
             {
+                // World 3 (Sun-Bleached Ruins)
                 next_shapes[0] = room_shape::sandstone_bridges;
                 next_shapes[1] = room_shape::sandstone_chasm;
             }
-            else if(_current_room_num >= rooms_per_run - 1)
+            else if(next_r == 10)
             {
+                // World 4 (Subterranean Cavern)
+                next_shapes[0] = room_shape::cavern_gorge;
+                next_shapes[1] = room_shape::cavern_gorge;
+            }
+            else if(next_r == 12)
+            {
+                // World 5 (Frostpeak Citadel)
+                next_shapes[0] = room_shape::frost_span;
+                next_shapes[1] = room_shape::frost_span;
+            }
+            else
+            {
+                // World 6 (Ember Sanctum)
                 next_shapes[0] = room_shape::ember_causeway;
-                next_shapes[1] = room_shape::sanctum_ring;
+                next_shapes[1] = room_shape::ember_causeway;
             }
 
             for(int i = 0; i < 2; ++i)
@@ -2016,26 +2113,36 @@ namespace
                             drop_embers(d.pos, 1);
                         }
 
-                        // Sanctum Ember Urn erupts in an AoE blast that damages nearby enemies!
-                        if(d.biome == 2)
+                        // Interactive Biome Breakables!
+                        // 2 = Sanctum Ember Urn (fiery blast), 3 = Cavern Crystal Geode (shard burst + bonus ember),
+                        // 4 = Marsh Spore Pod (toxic spore cloud), 5 = Frostpeak Obelisk (frost-nova shockwave)!
+                        if(d.biome >= 2)
                         {
+                            int blast_r = (d.biome == 5) ? 52 : (d.biome == 4) ? 48 : (d.biome == 3) ? 44 : 46;
+                            bn::fixed blast_kb = (d.biome == 5) ? bn::fixed(5.5) : (d.biome == 4) ? bn::fixed(4.5) : bn::fixed(4);
+                            bn::fixed pitch = (d.biome == 5) ? bn::fixed(1.45) : (d.biome == 3) ? bn::fixed(1.35) : (d.biome == 4) ? bn::fixed(0.85) : bn::fixed(1.1);
                             _fx.spawn(fx_kind::burst, d.pos, false, 4);
-                            bn::sound_items::sfx_boom.play_optional(0.75, 1.1, 0);
+                            _fx.spawn(fx_kind::step_dust, d.pos, false, 2);
+                            bn::sound_items::sfx_boom.play_optional(0.75, pitch, 0);
                             _shake = bn::max(_shake, 8);
+                            if(d.biome == 3)
+                            {
+                                drop_embers(d.pos, 1);  // Crystal Geodes shed an extra ember shard!
+                            }
                             for(enemy& e : _enemies)
                             {
                                 if(e.spawn > 0 || e.hp <= 0)
                                 {
                                     continue;
                                 }
-                                if(dist2(d.pos, e.pos) < 46 * 46)
+                                if(dist2(d.pos, e.pos) < blast_r * blast_r)
                                 {
                                     e.hp -= (_damage + 2);
                                     e.flash = 8;
-                                    if(e.kind != enemy_kind::warden)
+                                    if(! is_boss(e.kind))
                                     {
                                         bn::fixed a = angle_between(d.pos, e.pos);
-                                        e.knock = from_angle(a, 4);
+                                        e.knock = from_angle(a, blast_kb);
                                     }
                                 }
                             }
@@ -2361,12 +2468,20 @@ namespace
             ++run_probe.rooms_entered;
             _current_room_num = room;
             bool forest_boss = room == first_boss_room;
-            bool boss_room = forest_boss || room == rooms_per_run;
-            room_shape shape = forest_boss ? room_shape::forest_boss : boss_room ? room_shape::sanctum_ring :
-                               (_next_shape >= 0 ? static_cast<room_shape>(_next_shape) :
-                                (room <= 3 ? room_shape::forest_clearing : room_shape::sandstone_bridges));
+            bool boss_room = is_boss_room_num(room);
+            room_shape default_shape =
+                room <= 3  ? room_shape::forest_clearing :
+                room <= 6  ? room_shape::marsh_mist :
+                room <= 9  ? room_shape::sandstone_bridges :
+                room <= 11 ? room_shape::cavern_gorge :
+                room <= 13 ? room_shape::frost_span :
+                             room_shape::ember_causeway;
+            room_shape shape = boss_room ? boss_shape_for_room(room) :
+                               (_next_shape >= 0 ? static_cast<room_shape>(_next_shape) : default_shape);
             _next_shape = -1;
             load_room_layout(shape, unsigned(_rng.get_int(0, 65535)), boss_room);
+            _hazard.reset();
+            _hazard_cd = 150;
             if(forest_boss)
             {
                 _props.clear();
@@ -2422,8 +2537,7 @@ namespace
             bool doors_unlocked = false;
             int hovered_door = -1;
 
-            if(forest_boss) show_banner("Thornhide, the Rootbreaker");
-            else if(boss_room) show_banner("The Warden");
+            if(boss_room) show_banner(boss_title_for_room(room));
             else show_banner(room_label(room));
             fade_from_black();
             int banner_timer = 90;
@@ -2578,7 +2692,7 @@ namespace
 
                         if(boss_room)
                         {
-                            return finish_boss(forest_boss);
+                            return finish_boss(room);
                         }
 
                         _run_embers += room * 2;
@@ -2626,6 +2740,7 @@ namespace
                     update_powerups();
                     update_loot_and_chest();
                     update_flames();
+                    update_arena_hazard(cleared);
                     update_camera();
                 }
 
@@ -2649,7 +2764,7 @@ namespace
                 {
                     int bob = ((_walk_tick / 10) % 4 == 1) ? 1 : ((_walk_tick / 10) % 4 == 2) ? 2 : ((_walk_tick / 10) % 4 == 3) ? 1 : 0;
                     int near_idx = -1;
-                    bool next_is_boss = (room + 1) == first_boss_room || (room + 1) == rooms_per_run;
+                    bool next_is_boss = is_boss_room_num(room + 1);
 
                     for(int i = 0; i < _doors.size(); ++i)
                     {
@@ -2733,8 +2848,7 @@ namespace
                             bn::string<32> prompt = "A: ";
                             prompt += reward_name(d.reward);
                             prompt += " - ";
-                            prompt += (room + 1) == first_boss_room ? bn::string_view("Thornhide") :
-                                      next_is_boss ? bn::string_view("Warden") : procedural_room::shape_short_name(d.next_shape);
+                            prompt += next_is_boss ? boss_short_name_for_room(room + 1) : procedural_room::shape_short_name(d.next_shape);
                             show_banner(prompt);
                             banner_timer = 0;
                         }
@@ -2883,6 +2997,23 @@ namespace
                 e.shadow.set_scale(bn::fixed(2.0), bn::fixed(1.6));
                 e.timer = 75;
             }
+            if(kind == enemy_kind::glob || kind == enemy_kind::brood_glob)
+            {
+                // Biome-specific palette swap (0 extra VRAM tiles, 0 extra OBJ palettes!)
+                room_shape cs = _room.current_shape();
+                if(cs == room_shape::marsh_mist || cs == room_shape::marsh_boss)
+                {
+                    e.sprite.set_palette(marsh_glob_palette);
+                }
+                else if(cs == room_shape::cavern_gorge || cs == room_shape::cavern_boss)
+                {
+                    e.sprite.set_palette(cavern_glob_palette);
+                }
+                else if(cs == room_shape::frost_span || cs == room_shape::frost_boss)
+                {
+                    e.sprite.set_palette(frost_glob_palette);
+                }
+            }
 
             if(kind == enemy_kind::warden)
             {
@@ -2900,9 +3031,26 @@ namespace
                     add_enemy(enemy_kind::thornhide, _room.boss_spawn());
                     return;
                 }
-                add_enemy(enemy_kind::warden, bn::fixed_point(-16, -16));
+                if(room == 6 || room == 11 || room == 13)
+                {
+                    // Biome Boss Encounters: Mire Matriarch (Marsh), Crystal Behemoth (Cavern), Glacier Sovereign (Frostpeak)
+                    add_enemy(enemy_kind::brood_glob, _room.boss_spawn());
+                    if(! _enemies.empty())
+                    {
+                        _enemies.back().hp += 10 + room;
+                        _enemies.back().max_hp = _enemies.back().hp;
+                        make_elite(_enemies.back());
+                    }
+                    if(room == 11) add_enemy(enemy_kind::hurler, random_spawn());
+                    if(room == 13) add_enemy(enemy_kind::mauler, random_spawn());
+                    add_enemy(enemy_kind::glob, random_spawn());
+                    add_enemy(enemy_kind::glob, random_spawn());
+                    return;
+                }
+                // World 3 Sunstone Warden (room 9) & World 6 Final Warden (room 16)
+                add_enemy(enemy_kind::warden, _room.boss_spawn());
 
-                for(int i = 0; i < heat() / 2 && i < 3; ++i)
+                for(int i = 0; i < (room == 9 ? 2 : heat() / 2) && i < 3; ++i)
                 {
                     add_enemy(enemy_kind::imp, random_spawn());
                 }
@@ -2934,23 +3082,105 @@ namespace
             }
         }
 
-        bool finish_boss(bool forest_boss)
+        void update_arena_hazard(bool cleared)
         {
+            // Interactive periodic arena hazards in Marsh (Spore Vent), Cavern (Stalactite),
+            // Frostpeak (Glacial Geyser), and Ember Sanctum (Lava Geyser).
+            room_shape cs = _room.current_shape();
+            bool has_hazard = (cs == room_shape::marsh_mist || cs == room_shape::marsh_boss ||
+                               cs == room_shape::cavern_gorge || cs == room_shape::cavern_boss ||
+                               cs == room_shape::frost_span || cs == room_shape::frost_boss ||
+                               cs == room_shape::ember_causeway || cs == room_shape::sanctum_ring);
+            if(! has_hazard || cleared || _enemies.empty())
+            {
+                _hazard.reset();
+                return;
+            }
+
+            if(! _hazard)
+            {
+                if(--_hazard_cd <= 0)
+                {
+                    _hazard_cd = 175 + _rng.get_int(0, 65);
+                    // Spawn on clear floor near the hero/combat so you can dodge OR lure foes in!
+                    bn::fixed ang = bn::fixed(_rng.get_int(0, 360));
+                    bn::fixed_point cand = _pos + from_angle(ang, bn::fixed(24 + _rng.get_int(0, 36)));
+                    if(_room.can_stand(cand, false))
+                    {
+                        bn::optional<bn::sprite_ptr> mk = bn::sprite_items::mauler_mark.create_sprite_optional(project(cand), 0);
+                        if(mk)
+                        {
+                            mk->set_camera(_camera);
+                            mk->set_z_order(995);
+                            mk->set_blending_enabled(true);
+                            _hazard.emplace(arena_hazard{ bn::move(*mk), cand, 54 });
+                        }
+                    }
+                }
+                return;
+            }
+
+            --_hazard->timer;
+            // Pulse warning ring faster as eruption approaches
+            int period = (_hazard->timer < 18) ? 3 : 6;
+            _hazard->mark.set_visible((_hazard->timer / period) % 2 == 0);
+            if(_hazard->timer <= 0)
+            {
+                bn::fixed_point hp_pos = _hazard->pos;
+                _hazard.reset();
+                _fx.spawn(fx_kind::burst, hp_pos, false, 4);
+                _fx.spawn(fx_kind::step_dust, hp_pos, false, 2);
+                bn::sound_items::sfx_boom.play_optional(0.6, 1.05, 0);
+                _shake = bn::max(_shake, 5);
+
+                // Damages BOTH enemies lured into the vent AND an unwary hero!
+                constexpr int r = 24;
+                for(enemy& e : _enemies)
+                {
+                    if(e.spawn > 0 || e.hp <= 0)
+                    {
+                        continue;
+                    }
+                    if(dist2(hp_pos, e.pos) < r * r)
+                    {
+                        e.hp -= 3;
+                        e.flash = 8;
+                        if(! is_boss(e.kind))
+                        {
+                            e.knock = from_angle(angle_between(hp_pos, e.pos), bn::fixed(3.5));
+                        }
+                    }
+                }
+                if(_invuln == 0 && ! _motor.dashing() && dist2(hp_pos, _pos) < (r - 4) * (r - 4))
+                {
+                    hurt_hero();
+                }
+            }
+        }
+
+        bool finish_boss(int room)
+        {
+            bool final_boss = (room == rooms_per_run);
+            _hazard.reset();
             _boss_bar.clear();
             _boss_name.clear();
-            show_banner(forest_boss ? "Thornhide falls  +3 gems" : "The Warden falls  +3 gems");
+            bn::string<36> msg;
+            msg += boss_short_name_for_room(room);
+            msg += " falls  +3 gems";
+            show_banner(msg);
             find_gems(3);
             _toast_timer = 0;
-            if(! forest_boss)
+            if(final_boss)
             {
                 // The run ends here, so the Warden's cards go straight home.
                 keep_card(roll_card(_gear_rng, _current_room_num, _hand, 2));
                 keep_card(roll_card(_gear_rng, _current_room_num, _hand));
             }
-            _run_embers += (forest_boss ? 15 : 10) + heat() * 3;
-            if(forest_boss)
+            _run_embers += (final_boss ? 10 : 15) + heat() * 3;
+            if(! final_boss)
             {
-                // Bosses give 2 cards, the first at least Rare.
+                // Mid-run biome bosses reward 2 cards (first Rare+) and +1 HP before the next World!
+                _hp = bn::min(_hp + 1, _max_hp);
                 drop_card(_pos, 0, 2);
                 drop_card(_pos, 180);
                 ++boss_probe.reward_drops;
