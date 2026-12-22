@@ -4989,10 +4989,47 @@ namespace
             }
         }
 
+        void spawn_boss_miniboss(const bn::fixed_point& boss_pos, enemy_kind kind)
+        {
+            if(_enemies.full() || ! fx_fits(enemy_item(kind), 1, 0))
+            {
+                return;
+            }
+            // Pick a clean open floor spot flanking the mega-boss
+            bn::fixed side = angle_between(boss_pos, _pos) + (_rng.get_int(2) == 0 ? 85 : -85);
+            bn::fixed_point p = boss_pos;
+            for(int r = 56; r >= 24; r -= 8)
+            {
+                bn::fixed_point q = clamp_to_arena(boss_pos + from_angle(side, r), 16);
+                if(_room.can_stand(q, false))
+                {
+                    p = _room.push_out_of_solids(q, 12, false);
+                    break;
+                }
+            }
+            add_enemy(kind, p);
+            if(! _enemies.empty())
+            {
+                _enemies.back().spawn = spawn_reveal;
+                _enemies.back().sprite.set_visible(true);
+            }
+            _fx.spawn(fx_kind::burst, p, false, 4);
+            _fx.spawn(fx_kind::step_dust, p, false, 2);
+            bn::sound_items::sfx_boom.play_optional(0.7, 0.85, 0);
+            _shake = bn::max(_shake, 8);
+            const char* label = kind == enemy_kind::brood_glob ? "Brood Glob Summoned!" :
+                                kind == enemy_kind::hurler ? "Cairn Hurler Summoned!" :
+                                "Mauler Summoned!";
+            show_banner(label);
+            _toast_timer = 75;
+        }
+
         void update_enemies()
         {
             bn::vector<bn::fixed_point, 4> brood_spawns;
             int brood_spawn_counts[4] = { 0, 0, 0, 0 };
+            bn::vector<bn::fixed_point, 2> boss_miniboss_pos;
+            enemy_kind boss_miniboss_kind[2] = { enemy_kind::hurler, enemy_kind::brood_glob };
             int nearest_target = 2147483647;
             enemy_probe.target_kind = -1;
             if(_spawn_sfx_wait > 0)
@@ -5310,6 +5347,18 @@ namespace
                                 brood_spawn_counts[brood_spawns.size()] = 2;
                                 brood_spawns.push_back(e.pos);
                             }
+                            // Biome Mega-Bosses (Mire Matriarch, Crystal Behemoth, Glacier Sovereign)
+                            // summon a mini-boss lieutenant at 50% HP!
+                            if(e.elite && is_boss_room_num(_current_room_num) && e.boss_phase == 0 && e.hp * 2 <= e.max_hp)
+                            {
+                                e.boss_phase = 1;
+                                if(! boss_miniboss_pos.full())
+                                {
+                                    enemy_kind mb = (_current_room_num == 6) ? enemy_kind::mauler : enemy_kind::hurler;
+                                    boss_miniboss_kind[boss_miniboss_pos.size()] = mb;
+                                    boss_miniboss_pos.push_back(e.pos);
+                                }
+                            }
                         }
                     }
                     break;
@@ -5359,6 +5408,30 @@ namespace
 
                 default:
                     update_warden(e, d2, to_hero);
+                    // Mega-Boss (Sunstone Warden / The Warden) summons mini-bosses at 65% & 35% HP!
+                    if(e.kind == enemy_kind::warden && e.hp > 0)
+                    {
+                        if(e.boss_phase == 0 && e.hp * 100 <= e.max_hp * 65)
+                        {
+                            e.boss_phase = 1;
+                            if(! boss_miniboss_pos.full())
+                            {
+                                enemy_kind mb = (_current_room_num == 9) ? enemy_kind::hurler : enemy_kind::brood_glob;
+                                boss_miniboss_kind[boss_miniboss_pos.size()] = mb;
+                                boss_miniboss_pos.push_back(e.pos);
+                            }
+                        }
+                        else if(e.boss_phase == 1 && e.hp * 100 <= e.max_hp * 35)
+                        {
+                            e.boss_phase = 2;
+                            if(! boss_miniboss_pos.full())
+                            {
+                                enemy_kind mb = (_current_room_num == 9) ? enemy_kind::brood_glob : enemy_kind::hurler;
+                                boss_miniboss_kind[boss_miniboss_pos.size()] = mb;
+                                boss_miniboss_pos.push_back(e.pos);
+                            }
+                        }
+                    }
                     break;
                 }
 
@@ -5466,6 +5539,11 @@ namespace
             {
                 spawn_mini_globs_from(brood_spawns[bi], brood_spawn_counts[bi]);
             }
+            // Spawn any mini-bosses summoned by Mega-Boss phase transitions
+            for(int mi = 0; mi < boss_miniboss_pos.size(); ++mi)
+            {
+                spawn_boss_miniboss(boss_miniboss_pos[mi], boss_miniboss_kind[mi]);
+            }
 
             for(auto it = _enemies.begin(); it != _enemies.end();)
             {
@@ -5477,6 +5555,17 @@ namespace
                     {
                         bn::sound_items::sfx_boom.play_optional(1);
                         _shake = 30;
+                        if(it->kind == enemy_kind::warden)
+                        {
+                            // Summoned mini-bosses / adds fall when the Mega-Boss is defeated!
+                            for(enemy& other : _enemies)
+                            {
+                                if(&other != &(*it) && ! is_boss(other.kind) && other.hp > 0)
+                                {
+                                    other.hp = 0;
+                                }
+                            }
+                        }
                         if(it->kind == enemy_kind::thornhide)
                         {
                             ++boss_probe.defeats;
