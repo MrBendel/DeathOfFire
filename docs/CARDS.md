@@ -23,12 +23,15 @@ what was built). Numbers below are placeholders until playtesting.
 - **Saved at once** to SRAM (after the old save, so nobody lost Embers or
   Heat). Cards are kept when you die.
 - **Choosing the hand (step 2):** leaving camp (the gate, or START) opens
-  the hand screen: your slots on top, then every card you own at its best
-  tier, best first. A puts a card in or takes it out; a full hand says so.
-  START sets out, B goes back to camp; either way the choice is saved and
+  the hand screen: your slots on top, then every card you own in a row,
+  rarest first, six to a page (L/R), and what the chosen one does. A puts a
+  card in, takes it out, or replaces the rarity of that kind already there;
+  a full hand says so. START sets out, SELECT opens the card workshop, B
+  goes back to camp; either way the choice is saved and
   the next run starts with it. Until you've chosen, the hand is your best
   three. With no cards yet, the screen is skipped.
-  Code: `src/dof_hand_scene.cpp`.
+  Code: `src/dof_hand_scene.cpp`. The cursor, help bar and colours are
+  shared with the workshop: `include/dof_menu.h`. Test: `npm run test:hand`.
 - **On a run** the hand is fixed. START shows it and the cards found.
 - **Run end:** "Cards found" and the best three.
 - **Placeholder art:** a ground card and a card face in the five tier

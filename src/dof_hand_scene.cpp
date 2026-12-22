@@ -1,7 +1,13 @@
 // Choosing the hand (docs/CARDS.md): on the way out of camp, pick which of
 // your cards fill the hand's slots, one of each kind: each rarity of a kind
 // is its own card with its own level. The hand stays fixed for the whole run.
-// SELECT opens the card workshop and comes back here.
+//
+// The hand is on top, your cards in a row under it (six to a page), and what
+// the chosen one does under that. A puts it in, takes it out, or swaps it
+// for the rarity of that kind already there; the slot it would touch lifts.
+// SELECT opens the card workshop and comes back here, START sets out.
+//
+// The look and feel are the workshop's (include/dof_menu.h).
 
 #include "dof_scenes.h"
 
@@ -10,6 +16,7 @@
 #include "bn_colors.h"
 #include "bn_string.h"
 #include "bn_vector.h"
+#include "bn_optional.h"
 #include "bn_sprite_ptr.h"
 #include "bn_regular_bg_ptr.h"
 #include "bn_bg_palettes.h"
@@ -19,27 +26,37 @@
 #include "bn_sprite_tiles.h"
 #include "bn_sound_items.h"
 
-#include "bn_regular_bg_items_arena_camp.h"
+#include "bn_regular_bg_items_card_hand_bg.h"
 #include "bn_sprite_items_card_face.h"
-#include "dof_card_art.h"
-#include "dof_card_animation.h"
-#include "bn_sprite_items_card_icons.h"
-#include "bn_sprite_items_card_bladesong.h"
-#include "bn_sprite_items_ember.h"
+#include "bn_sprite_items_card_ui_badges.h"
+#include "bn_sprite_items_card_ui_pills.h"
+#include "bn_sprite_items_card_ui_slot.h"
+#include "bn_sprite_items_card_ui_stats.h"
 
 #include "dof_font.h"
 #include "dof_cards.h"
+#include "dof_card_art.h"
+#include "dof_card_animation.h"
+#include "dof_menu.h"
 
 namespace dof
 {
 
+hand_probe_t hand_probe;
+
 namespace
 {
-    using text_sprites = bn::vector<bn::sprite_ptr, 64>;
+    using namespace menu;
 
-    constexpr int visible_rows = 4;
-    constexpr int slot_y = -40;
-    constexpr int slot_gap = 36;
+    constexpr int page_size = 6;
+    constexpr int slot_y = -35;
+    constexpr int row_y = 4;
+    constexpr int gap = 36;
+    constexpr int row_x = -90;
+    constexpr int title_y = 30;
+    constexpr int effect_y = 43;
+    constexpr int lift = 2;             // the slot A would touch rises
+    constexpr int flight_frames = 10;
 
     int hand_index(const card_hand& hand, int kind)
     {
@@ -57,6 +74,8 @@ namespace
 
 scene hand_scene()
 {
+    hand_probe = hand_probe_t();
+
     card_id owned[max_owned_cards];
     int count = owned_card_list(owned);
 
@@ -72,158 +91,242 @@ scene hand_scene()
     // wait for it (the screen is black) before drawing anything.
     bn::core::update();
 
-    bn::regular_bg_ptr bg = bn::regular_bg_items::arena_camp.create_bg(0, 0);
+    bn::regular_bg_ptr bg = bn::regular_bg_items::card_hand_bg.create_bg(8, 48);
     bn::bg_palettes::set_fade(bn::colors::black, 0);
     bn::sprite_palettes::set_fade(bn::colors::black, 0);
-    dim_bg(0.6);
 
+    menu::fonts fonts;
     bn::sprite_text_generator text(dof::sprite_font);
-    text_sprites header;
-    text_sprites rows;
-    text_sprites footer;
-    text_sprites slot_text;
-    bn::vector<bn::sprite_ptr, max_hand_slots * 2> faces;
-    bn::sprite_ptr cursor = bn::sprite_items::ember.create_sprite(-102, -12);   // marks the chosen row
+    bn::vector<bn::sprite_ptr, 24> header;
+    bn::vector<bn::sprite_ptr, 40> detail;          // the chosen card's two lines
+    bn::vector<bn::sprite_ptr, 6> detail_icons;
+    help_bar help;
 
-    int shine_tick = 0;
+    // A card is two sprites, face then icon.
+    bn::vector<bn::sprite_ptr, max_hand_slots> empty_slots;
+    bn::vector<bn::sprite_ptr, max_hand_slots * 2> hand_cards;
+    bn::vector<bn::sprite_ptr, page_size * 2> row_cards;
+    bn::vector<bn::sprite_ptr, page_size> ticks;
+    bn::vector<bn::sprite_ptr, 2> flyer;            // a card on its way in or out
+    int flight = -1;
+    int flight_from_x = 0, flight_to_x = 0;
+    bool flight_in = false;
+
     int selected = 0;
-    int top = 0;
-    int message = 0;            // 1: hand full, for a little while
-    int message_timer = 0;
-    bool dirty = true;          // header, list and footer to redraw
-    bool hand_dirty = true;     // the slots to redraw
-    bool dirty_cleared = false;
-    bool hand_cleared = false;
+    int shine = 0;
+    direction_keys keys;
+    hand_cursor cursor(row_x - 17, row_y + 4);
+
+    bool new_page = true;       // the row: dropped one frame, drawn the next
+    bool page_cleared = false;
+
+    auto slot_x = [&](int i) { return i * gap - (slots - 1) * gap / 2; };
+    auto column_x = [&](int index) { return row_x + (index % page_size) * gap; };
+
+    auto make_card = [&](int x, int y, card_id card, int z, bn::ivector<bn::sprite_ptr>& to) -> void
+    {
+        bn::optional<bn::sprite_ptr> face = bn::sprite_items::card_face.create_sprite_optional(x, y, card.tier);
+        bn::optional<bn::sprite_ptr> icon = icon_item(card.kind).create_sprite_optional(x, y - 1, icon_frame(card.kind));
+        if(face && icon)
+        {
+            face->set_z_order(z + 1);
+            icon->set_z_order(z);
+            to.push_back(bn::move(*face));
+            to.push_back(bn::move(*icon));
+        }
+    };
+
+    auto draw_header = [&]()
+    {
+        header.clear();
+        plain_text(text);
+        text.set_left_alignment();
+        bool pages = count > page_size;
+        bn::string<16> title = "Hand ";
+        title += bn::to_string<4>(hand.size);
+        title += "/";
+        title += bn::to_string<4>(slots);
+        int x = pages ? -94 : -108;
+        (void) text.generate_optional(x, header_y, title, header);
+        (void) text.generate_optional(20, header_y, "Cards", header);
+        (void) text.generate_optional(94, header_y, "Go", header);
+        auto add = [&](const bn::sprite_item& item, int at, int frame)
+        {
+            if(auto sprite = item.create_sprite_optional(at, header_y, frame))
+            {
+                header.push_back(bn::move(*sprite));
+            }
+        };
+        if(pages)
+        {
+            add(bn::sprite_items::card_ui_keys, -105, key_l);
+            add(bn::sprite_items::card_ui_keys, x + text.width(title) + 12, key_r);
+        }
+        add(bn::sprite_items::card_ui_pills, 1, 0);
+        add(bn::sprite_items::card_ui_pills, 77, 1);
+    };
+
+    auto draw_hand = [&]()
+    {
+        hand_cards.clear();
+        for(int i = 0; i < hand.size; ++i)
+        {
+            make_card(slot_x(i), slot_y, hand.cards[i], 1, hand_cards);
+        }
+    };
+
+    auto draw_ticks = [&]()
+    {
+        ticks.clear();
+        int first = selected / page_size * page_size;
+        for(int i = first; i < count && i < first + page_size; ++i)
+        {
+            int at = hand_index(hand, owned[i].kind);
+            if(at >= 0 && hand.cards[at].tier == owned[i].tier)
+            {
+                if(auto tick = bn::sprite_items::card_ui_badges.create_sprite_optional(
+                       column_x(i) + 10, row_y - 10, in_hand_badge))
+                {
+                    tick->set_z_order(-1);
+                    ticks.push_back(bn::move(*tick));
+                }
+            }
+        }
+    };
+
+    // The chosen card: its name and level, what it does, and the attributes
+    // it has unlocked.
+    auto draw_detail = [&]()
+    {
+        card_id card = owned[selected];
+        detail.clear();
+        detail_icons.clear();
+        text.set_left_alignment();
+        color_text(text, fonts.tiers[card.tier]);
+        bn::string<32> title = card_title(card);
+        (void) text.generate_optional(-108, title_y, title, detail);
+        plain_text(text);
+        bn::string<16> level = "Lv ";
+        level += bn::to_string<4>(card_level(card));
+        (void) text.generate_optional(-108 + text.width(title) + 10, title_y, level, detail);
+
+        auto add_icon = [&](int x, card_stat stat)
+        {
+            if(auto icon = bn::sprite_items::card_ui_stats.create_sprite_optional(x, effect_y, int(stat)))
+            {
+                detail_icons.push_back(bn::move(*icon));
+            }
+        };
+        bn::string<32> effect = card_effect(card);
+        add_icon(-101, card_kind(card.kind).stat);
+        (void) text.generate_optional(-90, effect_y, effect, detail);
+        hand_probe.detail_width = bn::max(hand_probe.detail_width, text.width(effect));
+        card_attribute attributes[5];
+        int n = card_attributes(card, attributes);
+        int x = 106;
+        for(int i = n - 1; i >= 0; --i)
+        {
+            if(! attributes[i].locked)
+            {
+                add_icon(x, attributes[i].trait.stat);
+                x -= 18;
+            }
+        }
+
+        bn::string<40> line;
+        bool works = true;
+        int at = hand_index(hand, card.kind);
+        if(at < 0)
+        {
+            works = hand.size < slots;
+            line = works ? "Put in hand" : "Hand full: take one out";
+        }
+        else if(hand.cards[at].tier == card.tier)
+        {
+            line = "Take out of hand";
+        }
+        else
+        {
+            line = "Replace ";
+            line += card_tier_name(hand.cards[at].tier);
+            line += " Lv ";
+            line += bn::to_string<4>(card_level(hand.cards[at]));
+        }
+        help.draw(text, line, works);
+        hand_probe.help_width = help.widest;
+        cursor.point_at(column_x(selected) - 17, row_y + 4);
+    };
+
+    for(int i = 0; i < slots; ++i)
+    {
+        if(auto slot = bn::sprite_items::card_ui_slot.create_sprite_optional(slot_x(i), slot_y))
+        {
+            slot->set_z_order(3);
+            empty_slots.push_back(bn::move(*slot));
+        }
+    }
+    draw_header();
+    draw_hand();
+    fade_from_black(8);
 
     while(true)
     {
-        // Redraw in two steps: drop the old sprites, then draw the new ones
-        // once there's room. Memory let go this frame only comes back on the
-        // next update, so a busy frame draws one frame later, never crashes.
-        if(hand_dirty && ! hand_cleared)
+        // A page is drawn the frame after the old one is dropped: sprite
+        // memory let go this frame only comes back on the next update.
+        if(new_page && ! page_cleared)
         {
-            faces.clear();
-            slot_text.clear();
-            hand_cleared = true;
+            row_cards.clear();
+            ticks.clear();
+            detail.clear();
+            detail_icons.clear();
+            help.clear();
+            page_cleared = true;
         }
-        if(dirty && ! dirty_cleared)
+        else if(new_page)
         {
-            header.clear();
-            rows.clear();
-            footer.clear();
-            dirty_cleared = true;
-        }
-        bool room = bn::sprite_tiles::available_tiles_count() >= 480 &&
-                    bn::sprites::available_items_count() >= 72;
-
-        if(hand_dirty && room)
-        {
-            hand_dirty = false;
-            hand_cleared = false;
-            text.set_center_alignment();
-
-            for(int i = 0; i < slots; ++i)
+            new_page = false;
+            page_cleared = false;
+            int first = selected / page_size * page_size;
+            for(int i = first; i < count && i < first + page_size; ++i)
             {
-                int x = i * slot_gap - (slots - 1) * slot_gap / 2;
+                make_card(column_x(i), row_y, owned[i], 1, row_cards);
+            }
+            draw_ticks();
+            draw_detail();
+        }
 
-                if(i < hand.size)
-                {
-                    card_id card = hand.cards[i];
-                    bn::sprite_ptr face = bn::sprite_items::card_face.create_sprite(x, slot_y, card.tier);
-                    bool fused = card_kind(card.kind).fusion_only;
-                    bn::sprite_ptr icon = fused ? bn::sprite_items::card_bladesong.create_sprite(x, slot_y - 1) :
-                                                  bn::sprite_items::card_icons.create_sprite(x, slot_y - 1, card.kind);
-                    face.set_z_order(1);
-                    icon.set_z_order(0);
-                    faces.push_back(bn::move(face));
-                    faces.push_back(bn::move(icon));
-                }
-                else
-                {
-                    text.generate(x, slot_y, "empty", slot_text);
-                }
+        keys.update();
+        int page = selected / page_size;
+        int moved = selected;
+        if(keys.left) moved = bn::max(selected - 1, 0);
+        else if(keys.right) moved = bn::min(selected + 1, count - 1);
+        else if(keys.up || bn::keypad::l_pressed()) moved = bn::max(selected - page_size, 0);
+        else if(keys.down || bn::keypad::r_pressed()) moved = bn::min(selected + page_size, count - 1);
+
+        if(moved != selected)
+        {
+            selected = moved;
+            bn::sound_items::sfx_select.play(0.3);
+            if(selected / page_size != page)
+            {
+                new_page = true;
+                page_cleared = false;
+            }
+            else if(! new_page)
+            {
+                draw_detail();
             }
         }
-
-        if(dirty && room)
+        else if(bn::keypad::a_pressed() && ! new_page)
         {
-            dirty = false;
-            dirty_cleared = false;
+            card_id card = owned[selected];
+            int at = hand_index(hand, card.kind);
+            bool in = true;
+            bool changed = true;
 
-            text.set_left_alignment();
-            text.generate(-108, -68, "Choose your hand", header);
-            text.set_right_alignment();
-            bn::string<16> filled = bn::to_string<4>(hand.size);
-            filled += "/";
-            filled += bn::to_string<4>(slots);
-            text.generate(108, -68, filled, header);
-
-            for(int r = 0; r < visible_rows && top + r < count; ++r)
+            if(at >= 0 && hand.cards[at].tier != card.tier)
             {
-                int i = top + r;
-                int y = -12 + r * 12;
-                text.set_left_alignment();
-                bn::string<40> row = card_title(owned[i]);
-                row += "  Lv";
-                row += bn::to_string<4>(card_level(owned[i]));
-                text.generate(-94, y, row, rows);
-                if(i == selected)
-                {
-                    cursor.set_y(y);
-                }
-
-                int at = hand_index(hand, owned[i].kind);
-                if(at >= 0 && hand.cards[at].tier == owned[i].tier)
-                {
-                    text.set_right_alignment();
-                    text.generate(108, y, "in hand", rows);
-                }
-            }
-
-            text.set_center_alignment();
-            bn::string<64> detail = card_effect(owned[selected]);
-            detail += "   ";
-            detail += card_progress(owned[selected]);
-            text.generate(0, 40, detail, footer);
-
-            if(message == 1)
-            {
-                text.generate(0, 54, "Hand full: take one out first", footer);
-            }
-            else
-            {
-                int at = hand_index(hand, owned[selected].kind);
-                text.generate(0, 54, at < 0 ? "A: put in hand" :
-                                     hand.cards[at].tier == owned[selected].tier ? "A: take out of hand" :
-                                     "A: swap into hand", footer);
-            }
-            text.generate(0, 68, "START: set out  SELECT: cards  B: camp", footer);
-        }
-
-        if(message_timer > 0 && --message_timer == 0)
-        {
-            message = 0;
-            dirty = true;
-        }
-
-        if(bn::keypad::up_pressed() && count > 1)
-        {
-            selected = (selected + count - 1) % count;
-            dirty = true;
-        }
-        else if(bn::keypad::down_pressed() && count > 1)
-        {
-            selected = (selected + 1) % count;
-            dirty = true;
-        }
-        else if(bn::keypad::a_pressed())
-        {
-            int at = hand_index(hand, owned[selected].kind);
-
-            if(at >= 0 && hand.cards[at].tier != owned[selected].tier)
-            {
-                hand.cards[at] = owned[selected];       // another rarity of the same kind
-                bn::sound_items::sfx_ember.play(0.6);
+                hand.cards[at] = card;          // another rarity of the same kind
             }
             else if(at >= 0)
             {
@@ -232,22 +335,45 @@ scene hand_scene()
                     hand.cards[i] = hand.cards[i + 1];
                 }
                 --hand.size;
-                bn::sound_items::sfx_select.play(0.5);
+                in = false;
             }
             else if(hand.size < slots)
             {
-                hand.cards[hand.size++] = owned[selected];
-                bn::sound_items::sfx_ember.play(0.6);
+                at = hand.size;
+                hand.cards[hand.size++] = card;
             }
             else
             {
-                message = 1;
-                message_timer = 90;
-                bn::sound_items::sfx_hurt.play(0.3);
+                changed = false;
+                bn::sound_items::sfx_hurt.play(0.3);    // the help bar says why
             }
 
-            dirty = true;
-            hand_dirty = true;
+            if(changed)
+            {
+                // The card flies between the row and its slot. The hand
+                // itself has already changed: nothing waits for the flight.
+                if(in)
+                {
+                    bn::sound_items::sfx_ember.play(0.6);
+                }
+                else
+                {
+                    bn::sound_items::sfx_select.play(0.5);
+                }
+                if(! in || flight >= 0)
+                {
+                    draw_hand();
+                }
+                flyer.clear();
+                flight = 0;
+                flight_in = in;
+                flight_from_x = in ? column_x(selected) : slot_x(at);
+                flight_to_x = in ? slot_x(at) : column_x(selected);
+                make_card(flight_from_x, in ? row_y : slot_y, card, -3, flyer);
+                draw_header();
+                draw_ticks();
+                draw_detail();
+            }
         }
         else if(bn::keypad::select_pressed())
         {
@@ -266,21 +392,61 @@ scene hand_scene()
             return depart ? scene::run : scene::title;
         }
 
-        if(selected < top)
+        if(flight >= 0)
         {
-            top = selected;
-        }
-        else if(selected >= top + visible_rows)
-        {
-            top = selected - visible_rows + 1;
+            ++flight;
+            int t = ease_out(bn::min(flight, flight_frames), flight_frames);
+            int from_y = flight_in ? row_y : slot_y;
+            int to_y = flight_in ? slot_y : row_y;
+            for(int i = 0; i < flyer.size(); ++i)
+            {
+                flyer[i].set_position(flight_from_x + (flight_to_x - flight_from_x) * t / 256,
+                                      from_y + (to_y - from_y) * t / 256 - i);
+            }
+            if(flight >= flight_frames)
+            {
+                flight = -1;
+                flyer.clear();
+                if(flight_in)
+                {
+                    draw_hand();
+                }
+            }
         }
 
-        if(! hand_dirty)
+        // The card in the hand that A would take out or swap lifts a little.
+        int touched = hand_index(hand, owned[selected].kind);
+        for(int i = 0; i * 2 + 1 < hand_cards.size(); ++i)
         {
-            for(int i = 0; i < hand.size; ++i)
-                set_card_frame(faces[i * 2], bn::sprite_items::card_face.tiles_item(), card_art::frame(hand.cards[i].tier, shine_tick));
+            int y = slot_y - (i == touched ? lift : 0);
+            hand_cards[i * 2].set_y(y);
+            hand_cards[i * 2 + 1].set_y(y - 1);
+            if(i < hand.size && flight < 0)
+            {
+                set_card_frame(hand_cards[i * 2], bn::sprite_items::card_face.tiles_item(),
+                               card_art::frame(hand.cards[i].tier, shine));
+            }
         }
-        ++shine_tick;
+        int first = selected / page_size * page_size;
+        for(int i = 0; i * 2 < row_cards.size() && ! new_page; ++i)
+        {
+            set_card_frame(row_cards[i * 2], bn::sprite_items::card_face.tiles_item(),
+                           card_art::frame(owned[first + i].tier, shine));
+        }
+        ++shine;
+        cursor.update();
+
+        hand_probe.selected = selected;
+        hand_probe.count = count;
+        hand_probe.size = hand.size;
+        hand_probe.slots = slots;
+        for(int i = 0; i < max_hand_slots; ++i)
+        {
+            hand_probe.kinds[i] = i < hand.size ? hand.cards[i].kind : -1;
+            hand_probe.tiers[i] = i < hand.size ? hand.cards[i].tier : -1;
+        }
+        hand_probe.free_tiles = bn::sprite_tiles::available_tiles_count();
+        hand_probe.free_sprites = bn::sprites::available_items_count();
         bn::core::update();
     }
 }

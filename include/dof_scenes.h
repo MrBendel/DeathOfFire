@@ -52,6 +52,22 @@ namespace dof
     };
     extern workshop_probe_t workshop_probe;
 
+    // The hand screen, for the tests.
+    struct hand_probe_t
+    {
+        int selected;       // in the owned list
+        int count;
+        int size;           // cards in the hand
+        int slots;
+        int kinds[6];       // the hand on screen, saved only on leaving
+        int tiers[6];
+        int help_width;     // widest help line drawn so far, in pixels
+        int detail_width;   // widest effect line
+        int free_tiles;
+        int free_sprites;
+    };
+    extern hand_probe_t hand_probe;
+
     struct run_result
     {
         bool won = false;

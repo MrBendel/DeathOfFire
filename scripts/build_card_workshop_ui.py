@@ -7,7 +7,9 @@ stretching a panel's rounded rim:
   card_ui_symbols  16x16  gem, spark, arrow, lock (Codex's, unchanged)
   card_ui_hand     16x16  the menu cursor
   card_ui_keys     16x16  the console's A, B, L and R for the help bar
-  card_ui_badges   16x16  on a card: can be enhanced, can be awakened
+  card_ui_badges   16x16  on a card: can be enhanced, can be awakened, in hand
+  card_ui_pills    32x16  SELECT and START, for the hand screen's header
+  card_ui_slot     32x32  an empty place in the hand
   card_ui_meter    8x8    growth meter: left cap, right cap, then a middle
                           segment with 0..8 pixels of mint fill, then the same
                           in lavender (the level-up flash)
@@ -19,7 +21,7 @@ stretching a panel's rounded rim:
                           Placeholders until Codex draws the real ones.
   card_ui_bubble   64x32  the pop-up: left end, middle (repeats), right end
   card_ui_pointer  16x8   the pop-up's arrow, pointing up at its icon
-  card_workshop_bg, card_workshop_card_bg  256x256 regular BGs: the windows
+  card_workshop_bg, card_workshop_card_bg, card_hand_bg  256x256 regular BGs: the windows
 
 Run: python scripts/build_card_workshop_ui.py
 """
@@ -103,7 +105,46 @@ def badges():
     d.polygon([(8, 2), (13, 7), (8, 14), (3, 7)], fill=10, outline=1)
     d.line((8, 4, 5, 7), fill=11)
     d.line((8, 5, 6, 7), fill=8)
-    save_sheet('card_ui_badges', [up, gem], (16, 16))
+    tick = blank((16, 16))      # on the hand screen: this card is in the hand
+    d = ImageDraw.Draw(tick)
+    d.ellipse((2, 2, 13, 13), fill=13, outline=1)
+    d.line((5, 8, 7, 10), fill=1, width=2)
+    d.line((7, 10, 11, 5), fill=1, width=2)
+    save_sheet('card_ui_badges', [up, gem, tick], (16, 16))
+
+
+def pills():
+    # START and SELECT, for the hand screen's header.
+    font = {'S': ['###', '#..', '###', '..#', '###'], 'T': ['###', '.#.', '.#.', '.#.', '.#.'],
+            'A': ['###', '#.#', '###', '#.#', '#.#'], 'R': ['##.', '#.#', '##.', '#.#', '#.#'],
+            'E': ['###', '#..', '##.', '#..', '###'], 'L': ['#..', '#..', '#..', '#..', '###'],
+            'C': ['###', '#..', '#..', '#..', '###']}
+    frames = []
+    for word in ('SELECT', 'START'):
+        im = blank((32, 16))
+        d = ImageDraw.Draw(im)
+        width = len(word) * 4 - 1
+        left = (32 - width) // 2
+        d.rounded_rectangle((left - 4, 3, left + width + 3, 12), radius=4, fill=7, outline=8)
+        for i, ch in enumerate(word):
+            for y, row in enumerate(font[ch]):
+                for x, dot in enumerate(row):
+                    if dot == '#':
+                        im.putpixel((left + i * 4 + x, 5 + y), 1)
+        frames.append(im)
+    save_sheet('card_ui_pills', frames, (32, 16))
+
+
+def slot():
+    # An empty place in the hand, the size of a card.
+    im = blank((32, 32))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((5, 1, 26, 30), radius=3, fill=1, outline=4)
+    d.line((13, 15, 18, 15), fill=5)
+    d.line((13, 16, 18, 16), fill=5)
+    d.line((15, 13, 15, 18), fill=5)
+    d.line((16, 13, 16, 18), fill=5)
+    save_sheet('card_ui_slot', [im], (32, 32))
 
 
 def meter():
@@ -130,15 +171,16 @@ def meter():
 
 
 def backdrop():
-    # Two screens of windows drawn at their real size: the collection, and
-    # the card screen (card, commands under it, the card's numbers). Both have
-    # a header strip and a help bar.
+    # Screens of windows drawn at their real size: the collection, the card
+    # screen (card, commands under it, the card's numbers) and the hand screen
+    # (the hand, the cards to pick from). All have a header and a help bar.
     def window(d, box, fill, rim, light):
         d.rounded_rectangle(box, radius=4, fill=fill, outline=rim)
         d.line((box[0] + 4, box[1] + 1, box[2] - 4, box[1] + 1), fill=light)
 
     for name, boxes in (('card_workshop_bg', [(4, 26, 235, 133)]),
-                        ('card_workshop_card_bg', [(4, 26, 83, 91), (4, 94, 83, 133), (86, 26, 235, 133)])):
+                        ('card_workshop_card_bg', [(4, 26, 83, 91), (4, 94, 83, 133), (86, 26, 235, 133)]),
+                        ('card_hand_bg', [(4, 26, 235, 63), (4, 66, 235, 133)])):
         im = blank((256, 256))
         d = ImageDraw.Draw(im)
         d.rectangle((0, 0, 255, 255), fill=1)
@@ -264,6 +306,8 @@ def main():
     hand()
     keys()
     badges()
+    pills()
+    slot()
     meter()
     backdrop()
     print('card workshop UI sheets written to graphics/')

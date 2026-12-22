@@ -94,11 +94,12 @@ const order = ownedOrder(sram);
 assert.ok(order.length >= 5, 'Forty drops found at least five kinds');
 assert.deepEqual(p.hand_kinds.slice(0, 3), order.slice(0, 3), 'The best hand is the top of the list');
 
-// 5. Choose a hand. The list shows every card you own, each rarity of a
+// 5. Choose a hand. The row shows every card you own, each rarity of a
 //    kind on its own (rarest first, then card-list order), one per kind in
 //    the hand: A takes a card out, puts it in, or swaps in another rarity of
-//    a kind already there. Take the top card out, act on row 3 and row 4
-//    (one may meet a full hand), then set out.
+//    a kind already there. Take the top card out, act on cards 3 and 4
+//    (one may meet a full hand), then set out. (test_hand_rom.mjs covers the
+//    screen itself.)
 function ownedList(sram) {
   const list = [];
   for (let tier = 4; tier >= 0; tier--) for (let k = 0; k < 10; k++) if (sram[512 + 8 + k * 5 + tier]) list.push({ k, tier });
@@ -114,12 +115,12 @@ function simA(row) {
   else if (simHand.length < 3) simHand.push(c);
   else wasFull = true;
 }
-press(BTN.A); simA(0);                          // row 0: take out
+press(BTN.A); simA(0);                          // card 0: take out
 assert.equal(probe().hand_size, 3, 'Nothing is saved until you leave');
-press(BTN.DOWN); press(BTN.DOWN); press(BTN.DOWN);
-press(BTN.A); simA(3);                          // row 3
-press(BTN.DOWN);
-press(BTN.A); simA(4);                          // row 4
+press(BTN.RIGHT); press(BTN.RIGHT); press(BTN.RIGHT);
+press(BTN.A); simA(3);                          // card 3
+press(BTN.RIGHT);
+press(BTN.A); simA(4);                          // card 4
 saveScreenshot(emu, `${out}/hand-full.png`);
 press(BTN.START, 60);
 p = probe();

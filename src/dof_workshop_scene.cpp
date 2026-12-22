@@ -40,7 +40,6 @@
 #include "bn_regular_bg_ptr.h"
 #include "bn_bg_palettes.h"
 #include "bn_sprite_palettes.h"
-#include "bn_sprite_palette_item.h"
 #include "bn_sprite_text_generator.h"
 #include "bn_sprites.h"
 #include "bn_sprite_tiles.h"
@@ -49,10 +48,7 @@
 #include "bn_regular_bg_items_card_workshop_bg.h"
 #include "bn_regular_bg_items_card_workshop_card_bg.h"
 #include "bn_sprite_items_card_face.h"
-#include "bn_sprite_items_card_icons.h"
-#include "bn_sprite_items_card_bladesong.h"
 #include "bn_sprite_items_card_ui_badges.h"
-#include "bn_sprite_items_card_ui_hand.h"
 #include "bn_sprite_items_card_ui_keys.h"
 #include "bn_sprite_items_card_ui_meter.h"
 #include "bn_sprite_items_card_ui_symbols.h"
@@ -63,6 +59,7 @@
 
 #include "dof_font.h"
 #include "dof_cards.h"
+#include "dof_menu.h"
 #include "dof_card_art.h"
 #include "dof_card_animation.h"
 
@@ -74,6 +71,7 @@ workshop_probe_t workshop_probe;
 
 namespace
 {
+    using namespace menu;
     using text_sprites = bn::vector<bn::sprite_ptr, 40>;
 
     constexpr int page_size = 12;
@@ -83,54 +81,16 @@ namespace
     enum command : int { enhance, fuse, scrap, command_count };
     constexpr const char* command_names[command_count] = { "Enhance", "Fuse", "Scrap" };
 
-    // The game font in other colours: dimmed for a command that can't be used,
-    // and one per rarity to match the card faces.
-    struct font_shades { bn::color dark, mid, light; };
-
-    struct font_palette
-    {
-        alignas(int) bn::color colors[16];
-
-        // The build may reorder a sheet's palette, so the font's three cream
-        // shades are found by colour, not by position.
-        explicit font_palette(const font_shades& shades)
-        {
-            const bn::span<const bn::color>& font = dof::sprite_font.item().palette_item().colors_ref();
-            for(int i = 0; i < 16; ++i)
-            {
-                bn::color c = i < font.size() ? font[i] : bn::color();
-                colors[i] = c == bn::color(28, 25, 18) ? shades.dark : c == bn::color(31, 30, 26) ? shades.mid :
-                            c == bn::color(31, 31, 30) ? shades.light : c;
-            }
-        }
-    };
-
-    constexpr font_shades dim_shades = { { 10, 13, 18 }, { 12, 15, 20 }, { 14, 17, 22 } };
-    constexpr font_shades tier_shades[card_tier_count] = {
-        { { 20, 20, 20 }, { 25, 25, 24 }, { 29, 29, 28 } },
-        { { 13, 21, 11 }, { 18, 26, 15 }, { 23, 30, 20 } },
-        { { 11, 19, 25 }, { 15, 24, 29 }, { 21, 28, 31 } },
-        { { 20, 14, 24 }, { 25, 19, 29 }, { 29, 25, 31 } },
-        { { 26, 20, 7 }, { 30, 25, 11 }, { 31, 29, 18 } },
-    };
-
     // What the main stat is called, in card_stat order.
     constexpr const char* stat_names[] = { "Run speed", "Dash speed", "Dash length", "Recharge", "Damage",
                                            "Critical", "Hearts", "Dodge", "Knife", "Embers" };
-
-    // Frames of the keys and badges sheets.
-    enum key : int { key_a, key_b, key_l, key_r };
-    constexpr int enhance_badge = 0;
-    constexpr int awaken_badge = 1;
 
     // Symbols sheet frames.
     constexpr int gem_symbol = 0;
     constexpr int spark_symbol = 1;
     constexpr int arrow_symbol = 2;
 
-    // Stats sheet: an icon per card_stat, the same dimmed, then a small lock.
-    constexpr int dim_stats = 10;
-    constexpr int small_lock = 20;
+    constexpr int small_lock = 20;      // card_ui_stats: after the icons and their dimmed copies
 
     // Meter sheet frames: caps, then 0..8 px of mint, then 0..8 of lavender.
     constexpr int meter_segments = 12;
@@ -158,18 +118,11 @@ namespace
     constexpr int bubble_x = 41;
     constexpr int bubble_y = 43;
 
-    constexpr int header_y = -67;
-    constexpr int help_y = 66;
-
     // The collection's cards.
     constexpr int grid_x = -90;
     constexpr int grid_y = -36;
     constexpr int grid_gap_x = 36;
     constexpr int grid_gap_y = 43;
-
-    // Holding a direction repeats it.
-    constexpr int repeat_delay = 20;
-    constexpr int repeat_gap = 6;
 
     // Enhance while held (handoff: 485, 430, 375... ms, 260 ms floor, plus
     // 160 ms after a level-up), in frames at 60 a second.
@@ -178,17 +131,6 @@ namespace
     constexpr int min_gap = 16;
     constexpr int level_up_extra = 10;
     constexpr int flight_frames = 12;
-
-
-    const bn::sprite_item& icon_item(int kind)
-    {
-        return card_kind(kind).fusion_only ? bn::sprite_items::card_bladesong : bn::sprite_items::card_icons;
-    }
-
-    int icon_frame(int kind)
-    {
-        return card_kind(kind).fusion_only ? 0 : kind;
-    }
 
     // "+13%" or "+2": a stat's number without its name, for tight spaces.
     bn::string<8> short_value(card_stat stat, int value)
@@ -231,12 +173,6 @@ namespace
         return recipe->first_kind == c.kind ? recipe->second_kind : recipe->first_kind;
     }
 
-    // Ease-out: fast at first, settling at the end (0..256).
-    int ease_out(int t, int span)
-    {
-        int u = 256 - t * 256 / span;
-        return 256 - u * u / 256;
-    }
 }
 
 scene workshop_scene(save_data& save)
@@ -258,22 +194,18 @@ scene workshop_scene(save_data& save)
     bn::bg_palettes::set_fade(bn::colors::black, 0);
     bn::sprite_palettes::set_fade(bn::colors::black, 0);
 
-    font_palette dim_font(dim_shades);
-    font_palette tier_fonts[card_tier_count] = {
-        font_palette(tier_shades[0]), font_palette(tier_shades[1]), font_palette(tier_shades[2]),
-        font_palette(tier_shades[3]), font_palette(tier_shades[4]) };
+    menu::fonts fonts;
     bn::sprite_text_generator text(dof::sprite_font);
     text_sprites header;
     text_sprites info;
     text_sprites lines;
-    text_sprites help;
+    help_bar help;
     text_sprites rows_text;
     text_sprites grid_text;
     text_sprites grid_line;
 
     bn::vector<bn::sprite_ptr, 32> cards;          // faces and icons
     bn::vector<bn::sprite_ptr, 2> symbols;         // gem and ember in the header
-    bn::vector<bn::sprite_ptr, 2> help_keys;       // A and B in the help bar
     bn::vector<bn::sprite_ptr, 2> header_keys;     // L and R around the title
     bn::vector<bn::sprite_ptr, page_size> badges;  // cards that can be trained
     bn::optional<bn::sprite_ptr> stat_icon;        // the main stat's
@@ -282,12 +214,7 @@ scene workshop_scene(save_data& save)
     bn::vector<bn::sprite_ptr, 2> arrows;          // now -> next level
     bn::vector<bn::sprite_ptr, 4> bubble;          // the pop-up and its pointer
     text_sprites bubble_text;
-    bn::sprite_ptr hand = bn::sprite_items::card_ui_hand.create_sprite(grid_x, grid_y);
-    hand.set_z_order(-8);
-    bn::fixed hand_x = grid_x;                     // where it is, gliding to...
-    bn::fixed hand_y = grid_y;
-    int hand_to_x = grid_x;                        // ...where it points
-    int hand_to_y = grid_y;
+    hand_cursor hand(grid_x, grid_y);
     bn::vector<bn::sprite_ptr, meter_segments + 2> meter;
     bn::optional<bn::sprite_ptr> flyer;
     bn::vector<bn::sprite_ptr, 3> sparks;
@@ -304,8 +231,7 @@ scene workshop_scene(save_data& save)
     bool rebuild = true;            // whole screen: clear, then build next frame
     bool cleared = false;
     bool info_dirty = false;        // just the card screen's numbers
-    int last_direction = 0;         // for repeating a held direction
-    int repeat = 0;
+    direction_keys keys;
 
     // Enhance in progress.
     bool holding = false;
@@ -326,18 +252,6 @@ scene workshop_scene(save_data& save)
     bn::string<40> note;            // news for the help bar, until the cursor moves
 
     auto card = [&]() { return list[selected]; };
-
-    auto plain_text = [&]() { text.set_palette_item(dof::sprite_font.item().palette_item()); };
-    auto color_text = [&](const font_palette& palette)
-    {
-        text.set_palette_item(bn::sprite_palette_item(palette.colors, bn::bpp_mode::BPP_4));
-    };
-
-    auto point_at = [&](int x, int y)
-    {
-        hand_to_x = x;
-        hand_to_y = y;
-    };
 
     auto make_card = [&](int x, int y, card_id c, int z, bn::fixed scale) -> bool
     {
@@ -393,29 +307,6 @@ scene workshop_scene(save_data& save)
         {
             symbols.push_back(bn::move(*ember));
         }
-    };
-
-    // The help bar: what A does here (or why it can't), and B on the right.
-    auto draw_help = [&](const bn::string_view& line, bool a_works)
-    {
-        help.clear();
-        help_keys.clear();
-        plain_text();
-        text.set_left_alignment();
-        if(a_works)
-        {
-            if(auto a = bn::sprite_items::card_ui_keys.create_sprite_optional(-105, help_y, key_a))
-            {
-                help_keys.push_back(bn::move(*a));
-            }
-        }
-        (void) text.generate_optional(a_works ? -94 : -108, help_y, line, help);
-        if(auto b = bn::sprite_items::card_ui_keys.create_sprite_optional(74, help_y, key_b))
-        {
-            help_keys.push_back(bn::move(*b));
-        }
-        (void) text.generate_optional(84, help_y, "Back", help);
-        workshop_probe.help_width = bn::max(workshop_probe.help_width, text.width(line) + (a_works ? 14 : 0));
     };
 
     auto draw_meter = [&]()
@@ -548,10 +439,10 @@ scene workshop_scene(save_data& save)
             }
             if(! ready)
             {
-                color_text(dim_font);
+                color_text(text, fonts.dim);
             }
             (void) text.generate_optional(row_x, row_y(row_of(which), rows), command_names[which], rows_text);
-            plain_text();
+            plain_text(text);
         }
         workshop_probe.rows = rows;
     };
@@ -561,19 +452,19 @@ scene workshop_scene(save_data& save)
     {
         if(current == mode::scrap)
         {
-            point_at(row_x - 11, row_y(scrap_yes ? 0 : 1, 2));
+            hand.point_at(row_x - 11, row_y(scrap_yes ? 0 : 1, 2));
         }
         else if(current == mode::fuse)
         {
-            point_at(column_x - 2, 26 + bn::min(partner_at, 2) * 11);
+            hand.point_at(column_x - 2, 26 + bn::min(partner_at, 2) * 11);
         }
         else if(chip_focus)
         {
-            point_at(chip_x + chip_at * chip_gap - 12, chip_y + 2);
+            hand.point_at(chip_x + chip_at * chip_gap - 12, chip_y + 2);
         }
         else
         {
-            point_at(row_x - 11, row_y(row_of(command_at), row_count()));
+            hand.point_at(row_x - 11, row_y(row_of(command_at), row_count()));
         }
     };
 
@@ -690,7 +581,8 @@ scene workshop_scene(save_data& save)
         {
             line = "Your last copy is kept";
         }
-        draw_help(line, works);
+        help.draw(text, line, works);
+        workshop_probe.help_width = help.widest;
     };
 
     auto draw_info = [&]()
@@ -701,9 +593,9 @@ scene workshop_scene(save_data& save)
         card_id c = card();
         int level = shown_level;
         text.set_left_alignment();
-        color_text(tier_fonts[c.tier]);
+        color_text(text, fonts.tiers[c.tier]);
         (void) text.generate_optional(column_x, -46, card_tier_name(c.tier), info);
-        plain_text();
+        plain_text(text);
 
         bn::string<16> now = "Lv ";
         now += bn::to_string<4>(level);
@@ -735,10 +627,10 @@ scene workshop_scene(save_data& save)
             int first = bn::max(partner_at - 2, 0);
             for(int i = first; i < partner_count && i < first + 3; ++i)
             {
-                color_text(tier_fonts[partners[i].tier]);
+                color_text(text, fonts.tiers[partners[i].tier]);
                 (void) text.generate_optional(column_x + 10, 26 + (i - first) * 11, card_title(partners[i]), lines);
             }
-            plain_text();
+            plain_text(text);
         }
         else
         {
@@ -752,14 +644,14 @@ scene workshop_scene(save_data& save)
                 {
                     under = "Lv";
                     under += bn::to_string<4>(attributes[i].source);
-                    color_text(dim_font);
+                    color_text(text, fonts.dim);
                 }
                 else
                 {
                     under = short_value(attributes[i].trait.stat, attributes[i].trait.value);
                 }
                 (void) text.generate_optional(chip_x + i * chip_gap, chip_value_y, under, lines);
-                plain_text();
+                plain_text(text);
             }
         }
 
@@ -780,16 +672,16 @@ scene workshop_scene(save_data& save)
         card_id c = card();
         grid_line.clear();
         text.set_left_alignment();
-        color_text(tier_fonts[c.tier]);
+        color_text(text, fonts.tiers[c.tier]);
         bn::string<32> title = card_title(c);
         bn::string<32> progress = card_progress(c);
         int x = -(text.width(title) + 10 + text.width(progress)) / 2;
         (void) text.generate_optional(x, 43, title, grid_line);
-        plain_text();
+        plain_text(text);
         (void) text.generate_optional(x + text.width(title) + 10, 43, progress, grid_line);
-        draw_help(can_awaken(c) ? "Open: can awaken" : can_enhance(c) ? "Open: can enhance" : "Open", true);
+        help.draw(text, can_awaken(c) ? "Open: can awaken" : can_enhance(c) ? "Open: can enhance" : "Open", true);
         int at = selected % page_size;
-        point_at(grid_x + (at % grid_columns) * grid_gap_x - 17, grid_y + (at / grid_columns) * grid_gap_y + 4);
+        hand.point_at(grid_x + (at % grid_columns) * grid_gap_x - 17, grid_y + (at / grid_columns) * grid_gap_y + 4);
         workshop_probe.kind = c.kind;
         workshop_probe.tier = c.tier;
         workshop_probe.selected = selected;
@@ -883,7 +775,6 @@ scene workshop_scene(save_data& save)
             info.clear();
             lines.clear();
             help.clear();
-            help_keys.clear();
             header_keys.clear();
             rows_text.clear();
             grid_text.clear();
@@ -994,16 +885,8 @@ scene workshop_scene(save_data& save)
         }
 
         // ---- Input ----
-        // A held direction repeats, as the cursor of a menu should.
-        int direction = bn::keypad::left_held() ? 1 : bn::keypad::right_held() ? 2 :
-                        bn::keypad::up_held() ? 3 : bn::keypad::down_held() ? 4 : 0;
-        repeat = direction == last_direction ? repeat + 1 : 0;
-        last_direction = direction;
-        if(repeat && (repeat < repeat_delay || (repeat - repeat_delay) % repeat_gap))
-        {
-            direction = 0;
-        }
-        bool left = direction == 1, right = direction == 2, up = direction == 3, down = direction == 4;
+        keys.update();
+        bool left = keys.left, right = keys.right, up = keys.up, down = keys.down;
 
         if(! rebuild)
         {
@@ -1048,7 +931,7 @@ scene workshop_scene(save_data& save)
             {
                 // Picking an attribute: the pop-up follows the hand.
                 int moved = chip_at;
-                if(left && repeat == 0 && chip_at == 0) moved = -1;    // back to the commands
+                if(left && ! keys.repeated && chip_at == 0) moved = -1;    // back to the commands
                 else if(left) moved = bn::max(chip_at - 1, 0);
                 else if(right) moved = bn::min(chip_at + 1, chip_count - 1);
                 if(moved < 0 || bn::keypad::b_pressed())
@@ -1405,11 +1288,7 @@ scene workshop_scene(save_data& save)
             }
         }
 
-        // The hand glides to where it points and bobs there.
-        hand_x += (hand_to_x - hand_x) / 2;
-        hand_y += (hand_to_y - hand_y) / 2;
-        int bob = (shine >> 3) & 3;
-        hand.set_position(hand_x + (bob == 3 ? 1 : bob), hand_y);
+        hand.update();
 
         // Rarity shine: Rare and better cards glint now and then.
         for(int i = 0; i + 1 < cards.size(); i += 2)
