@@ -5,10 +5,9 @@ the same 16-colour palette and shapes, cut to sizes the GBA can draw without
 stretching a panel's rounded rim:
 
   card_ui_symbols  16x16  gem, spark, arrow, lock (Codex's, unchanged)
-  card_ui_buttons  32x16  the card screen's buttons with their words drawn in:
-                          for each word, five styles of a left and a right
-                          half, 24 pixels apart (they share the middle)
-  card_ui_select   32x32  the lavender ring behind the chosen card
+  card_ui_hand     16x16  the menu cursor
+  card_ui_keys     16x16  the console's A, B, L and R for the help bar
+  card_ui_badges   16x16  on a card: can be enhanced, can be awakened
   card_ui_meter    8x8    growth meter: left cap, right cap, then a middle
                           segment with 0..8 pixels of mint fill, then the same
                           in lavender (the level-up flash)
@@ -20,7 +19,7 @@ stretching a panel's rounded rim:
                           Placeholders until Codex draws the real ones.
   card_ui_bubble   64x32  the pop-up: left end, middle (repeats), right end
   card_ui_pointer  16x8   the pop-up's arrow, pointing up at its icon
-  card_workshop_bg 256x256 regular BG: the midnight workshop backdrop
+  card_workshop_bg, card_workshop_card_bg  256x256 regular BGs: the windows
 
 Run: python scripts/build_card_workshop_ui.py
 """
@@ -53,60 +52,58 @@ def save_sheet(name, frames, size, kind='sprite'):
     (GFX / f'{name}.json').write_text(json.dumps(meta, indent=2) + '\n')
 
 
-# The buttons' words, in the workshop's order (button in dof_workshop_scene.cpp).
-BUTTONS = ['Enhance', 'Awaken', 'Fuse', 'Scrap']
-
-# Fill, rim, top light, lettering, and the light caught under each letter:
-# ready, chosen Enhance (mint), chosen (lavender), can't be used (dark), and
-# chosen but can't be used (dark with a lavender rim). The lettering is a
-# shade of the button's own colour, never the screen's cream with a shadow.
-STYLES = [(4, 6, 5, 8, None), (13, 14, 14, 1, 14), (10, 11, 11, 1, 11),
-          (2, 4, 3, 5, None), (2, 11, 3, 6, None)]
-BUTTON_WIDTH = 56
-
-
-def lettering(word):
-    """The word's pixels in the game font, without its shadow: (x, y) with the
-    capitals' top row at 0."""
-    font = Image.open(GFX / 'dof_font.bmp')
-    pixels = []
-    x = 0
-    for ch in word:
-        cell = (ord(ch) - 33) * 16
-        body = [(gx, gy) for gy in range(16) for gx in range(8) if font.getpixel((gx, cell + gy)) >= 3]
-        pixels += [(x + gx, gy - 5) for gx, gy in body]
-        x += max(gx for gx, _ in body) + 2
-    return pixels, x - 1
+def hand():
+    # The menu cursor: a pointing hand, its fingertip at the right edge.
+    rows = ['................', '................', '................', '...1111.........',
+            '..188881111111..', '.18888888888881.', '.18888888888871.', '.1888888811111..',
+            '.18888888881....', '.1888888711.....', '.1888888881.....', '.188888711......',
+            '..17777771......', '...111111.......', '................', '................']
+    im = blank((16, 16))
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch != '.':
+                im.putpixel((x, y), int(ch))
+    save_sheet('card_ui_hand', [im], (16, 16))
 
 
-def buttons():
-    # Fifteen rows tall, so the seven-row capitals have four clear above and
-    # below. The halves share their middle eight columns.
+def keys():
+    # The console's buttons for the help bar and header: A, B, L, R.
+    letters = {
+        'A': ['.##.', '#..#', '####', '#..#', '#..#'],
+        'B': ['###.', '#..#', '###.', '#..#', '###.'],
+        'L': ['#...', '#...', '#...', '#...', '####'],
+        'R': ['###.', '#..#', '###.', '#.#.', '#..#'],
+    }
     frames = []
-    for word in BUTTONS:
-        pixels, width = lettering(word)
-        left = (BUTTON_WIDTH - width) // 2
-        for fill, rim, light, ink, glint in STYLES:
-            im = blank((BUTTON_WIDTH, 16))
-            d = ImageDraw.Draw(im)
-            d.rounded_rectangle((0, 0, BUTTON_WIDTH - 1, 14), radius=4, fill=fill, outline=rim)
-            d.line((4, 1, BUTTON_WIDTH - 5, 1), fill=light)
-            if glint is not None:
-                for x, y in pixels:
-                    im.putpixel((left + x, 4 + y + 1), glint)
-            for x, y in pixels:
-                im.putpixel((left + x, 4 + y), ink)
-            frames.append(im.crop((0, 0, 32, 16)))
-            frames.append(im.crop((BUTTON_WIDTH - 32, 0, BUTTON_WIDTH, 16)))
-    save_sheet('card_ui_buttons', frames, (32, 16))
+    for name, rows in letters.items():
+        im = blank((16, 16))
+        d = ImageDraw.Draw(im)
+        if name in 'AB':
+            fill, rim = (13, 14) if name == 'A' else (10, 11)
+            d.ellipse((2, 2, 13, 13), fill=fill, outline=rim)
+        else:
+            d.rounded_rectangle((1, 3, 14, 12), radius=3, fill=7, outline=8)
+        for y, row in enumerate(rows):
+            for x, ch in enumerate(row):
+                if ch == '#':
+                    im.putpixel((6 + x, 5 + y + (1 if name in 'AB' else 0)), 1)
+        frames.append(im)
+    save_sheet('card_ui_keys', frames, (16, 16))
 
 
-def select_ring():
-    im = blank((32, 32))
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((2, 0, 29, 31), radius=5, fill=10, outline=11)
-    d.rounded_rectangle((5, 3, 26, 28), radius=3, fill=9)
-    save_sheet('card_ui_select', [im], (32, 32))
+def badges():
+    # On a card in the collection: a mint arrow (can be enhanced) and a gem
+    # (an attribute can be awakened).
+    up = blank((16, 16))
+    d = ImageDraw.Draw(up)
+    d.polygon([(8, 2), (14, 8), (11, 8), (11, 13), (5, 13), (5, 8), (2, 8)], fill=13, outline=1)
+    d.line((8, 4, 5, 7), fill=14)
+    gem = blank((16, 16))
+    d = ImageDraw.Draw(gem)
+    d.polygon([(8, 2), (13, 7), (8, 14), (3, 7)], fill=10, outline=1)
+    d.line((8, 4, 5, 7), fill=11)
+    d.line((8, 5, 6, 7), fill=8)
+    save_sheet('card_ui_badges', [up, gem], (16, 16))
 
 
 def meter():
@@ -133,16 +130,24 @@ def meter():
 
 
 def backdrop():
-    im = blank((256, 256))
-    d = ImageDraw.Draw(im)
-    d.rectangle((0, 0, 255, 255), fill=1)
-    # Header strip and the main panel, drawn at their real size (no stretching).
-    d.rounded_rectangle((4, 4, 235, 22), radius=4, fill=3, outline=5)
-    d.line((8, 5, 231, 5), fill=6)
-    d.rounded_rectangle((4, 26, 235, 155), radius=5, fill=2, outline=4)
-    d.line((9, 27, 230, 27), fill=5)
-    write_bmp4(GFX / 'card_workshop_bg.bmp', 256, 256, list(im.tobytes()), PALETTE)
-    (GFX / 'card_workshop_bg.json').write_text(json.dumps({'type': 'regular_bg', 'bpp_mode': 'bpp_4'}, indent=2) + '\n')
+    # Two screens of windows drawn at their real size: the collection, and
+    # the card screen (card, commands under it, the card's numbers). Both have
+    # a header strip and a help bar.
+    def window(d, box, fill, rim, light):
+        d.rounded_rectangle(box, radius=4, fill=fill, outline=rim)
+        d.line((box[0] + 4, box[1] + 1, box[2] - 4, box[1] + 1), fill=light)
+
+    for name, boxes in (('card_workshop_bg', [(4, 26, 235, 133)]),
+                        ('card_workshop_card_bg', [(4, 26, 83, 91), (4, 94, 83, 133), (86, 26, 235, 133)])):
+        im = blank((256, 256))
+        d = ImageDraw.Draw(im)
+        d.rectangle((0, 0, 255, 255), fill=1)
+        window(d, (4, 4, 235, 22), 3, 5, 6)
+        for box in boxes:
+            window(d, box, 2, 4, 5)
+        window(d, (4, 137, 235, 156), 3, 5, 6)
+        write_bmp4(GFX / f'{name}.bmp', 256, 256, list(im.tobytes()), PALETTE)
+        (GFX / f'{name}.json').write_text(json.dumps({'type': 'regular_bg', 'bpp_mode': 'bpp_4'}, indent=2) + '\n')
 
 
 def symbols_and_bladesong():
@@ -237,12 +242,12 @@ def stat_icons():
 
 
 def bubble():
-    # A 24-pixel-tall pop-up: lavender rim, button-blue fill. The middle piece
+    # An 18-pixel-tall pop-up: lavender rim, blue fill. The middle piece
     # is flat, so it repeats or overlaps to make any width.
     whole = blank((192, 32))
     d = ImageDraw.Draw(whole)
-    d.rounded_rectangle((0, 4, 191, 29), radius=5, fill=4, outline=11)
-    d.line((5, 5, 186, 5), fill=6)
+    d.rounded_rectangle((0, 7, 191, 24), radius=5, fill=4, outline=11)
+    d.line((5, 8, 186, 8), fill=6)
     frames = [whole.crop((0, 0, 64, 32)), whole.crop((64, 0, 128, 32)), whole.crop((128, 0, 192, 32))]
     save_sheet('card_ui_bubble', frames, (64, 32))
     pointer = blank((16, 8))
@@ -256,8 +261,9 @@ def main():
     symbols_and_bladesong()
     stat_icons()
     bubble()
-    buttons()
-    select_ring()
+    hand()
+    keys()
+    badges()
     meter()
     backdrop()
     print('card workshop UI sheets written to graphics/')

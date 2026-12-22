@@ -38,12 +38,17 @@ namespace dof
         int milestone_stops;
         int holding;
         int flight;
-        int button;
+        int button;         // 0 Enhance, 1 Fuse, 2 Scrap
         int free_tiles;
         int free_sprites;
         int chip_focus;     // the attribute icons are chosen (pop-up shown)
         int chip;
-        int button_styles[4];   // 0 ready, 1/2 chosen, 3 can't be used, 4 chosen but can't
+        int ready[3];       // Enhance, Fuse, Scrap can be used right now
+        int rows;           // commands on show (Fuse only for cards with a recipe)
+        int awaken_ready;   // an attribute icon is pulsing
+        int help_width;     // widest help line drawn so far, in pixels
+        int popup_width;    // widest pop-up line
+        int badges;         // cards on the page marked as usable
     };
     extern workshop_probe_t workshop_probe;
 

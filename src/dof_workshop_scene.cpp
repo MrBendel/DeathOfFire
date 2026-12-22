@@ -3,19 +3,26 @@
 //
 //   Collection  every card you own, twelve to a page, each rarity of a kind
 //               on its own. A opens a card, L/R turn the page, B leaves.
-//   Card        the card large, its level and main stat (now -> next level),
-//               growth meter and spares; its attributes as a row of icons
-//               (Up picks one and a pop-up spells it out; A on a ready one
-//               awakens it); and four actions:
+//               A mint arrow marks a card that can be enhanced, a gem one
+//               with an attribute to awaken.
+//   Card        the card large; its level and main stat (now -> next level),
+//               growth meter and spares; its attributes as a row of icons;
+//               and a list of commands under the card. L/R change card.
+//     Icons     Right steps from the commands to the icons, and a pop-up
+//               spells out the chosen one. An attribute that can be awakened
+//               pulses; A spends the gems. Left or B goes back.
 //     Enhance   hold A: spare copies of this same card fly in one after
 //               another, faster and faster. Release to stop. It also stops
 //               when the spares run out, at the top level, and on reaching
 //               level 5 or 9 (an attribute to awaken). The last copy is
 //               never used.
-//     Awaken    spend gems on the level-5 or level-9 attribute. Never automatic.
 //     Fuse      two trained cards of a recipe make a card that can't drop.
-//               Shows the result and asks first: both cards are used up.
+//               Asks which first: both cards are used up. Only listed for
+//               cards with a recipe.
 //     Scrap     a spare copy for Embers. Asks first.
+//
+// One hand cursor does all the pointing, and the help bar along the bottom
+// always says what A does there, or why it can't.
 //
 // The look follows Codex's workshop skin (scripts/build_card_workshop_ui.py).
 
@@ -33,18 +40,21 @@
 #include "bn_regular_bg_ptr.h"
 #include "bn_bg_palettes.h"
 #include "bn_sprite_palettes.h"
+#include "bn_sprite_palette_item.h"
 #include "bn_sprite_text_generator.h"
 #include "bn_sprites.h"
 #include "bn_sprite_tiles.h"
 #include "bn_sound_items.h"
 
 #include "bn_regular_bg_items_card_workshop_bg.h"
+#include "bn_regular_bg_items_card_workshop_card_bg.h"
 #include "bn_sprite_items_card_face.h"
 #include "bn_sprite_items_card_icons.h"
 #include "bn_sprite_items_card_bladesong.h"
-#include "bn_sprite_items_card_ui_buttons.h"
+#include "bn_sprite_items_card_ui_badges.h"
+#include "bn_sprite_items_card_ui_hand.h"
+#include "bn_sprite_items_card_ui_keys.h"
 #include "bn_sprite_items_card_ui_meter.h"
-#include "bn_sprite_items_card_ui_select.h"
 #include "bn_sprite_items_card_ui_symbols.h"
 #include "bn_sprite_items_card_ui_stats.h"
 #include "bn_sprite_items_card_ui_bubble.h"
@@ -70,8 +80,48 @@ namespace
     constexpr int grid_columns = 6;
 
     enum class mode { collection, card, fuse, scrap };
-    enum button : int { enhance, awaken, fuse, scrap, button_count };
-    constexpr int button_style_count = 5;       // card_ui_buttons: word, style, half
+    enum command : int { enhance, fuse, scrap, command_count };
+    constexpr const char* command_names[command_count] = { "Enhance", "Fuse", "Scrap" };
+
+    // The game font in other colours: dimmed for a command that can't be used,
+    // and one per rarity to match the card faces.
+    struct font_shades { bn::color dark, mid, light; };
+
+    struct font_palette
+    {
+        alignas(int) bn::color colors[16];
+
+        // The build may reorder a sheet's palette, so the font's three cream
+        // shades are found by colour, not by position.
+        explicit font_palette(const font_shades& shades)
+        {
+            const bn::span<const bn::color>& font = dof::sprite_font.item().palette_item().colors_ref();
+            for(int i = 0; i < 16; ++i)
+            {
+                bn::color c = i < font.size() ? font[i] : bn::color();
+                colors[i] = c == bn::color(28, 25, 18) ? shades.dark : c == bn::color(31, 30, 26) ? shades.mid :
+                            c == bn::color(31, 31, 30) ? shades.light : c;
+            }
+        }
+    };
+
+    constexpr font_shades dim_shades = { { 10, 13, 18 }, { 12, 15, 20 }, { 14, 17, 22 } };
+    constexpr font_shades tier_shades[card_tier_count] = {
+        { { 20, 20, 20 }, { 25, 25, 24 }, { 29, 29, 28 } },
+        { { 13, 21, 11 }, { 18, 26, 15 }, { 23, 30, 20 } },
+        { { 11, 19, 25 }, { 15, 24, 29 }, { 21, 28, 31 } },
+        { { 20, 14, 24 }, { 25, 19, 29 }, { 29, 25, 31 } },
+        { { 26, 20, 7 }, { 30, 25, 11 }, { 31, 29, 18 } },
+    };
+
+    // What the main stat is called, in card_stat order.
+    constexpr const char* stat_names[] = { "Run speed", "Dash speed", "Dash length", "Recharge", "Damage",
+                                           "Critical", "Hearts", "Dodge", "Knife", "Embers" };
+
+    // Frames of the keys and badges sheets.
+    enum key : int { key_a, key_b, key_l, key_r };
+    constexpr int enhance_badge = 0;
+    constexpr int awaken_badge = 1;
 
     // Symbols sheet frames.
     constexpr int gem_symbol = 0;
@@ -84,25 +134,42 @@ namespace
 
     // Meter sheet frames: caps, then 0..8 px of mint, then 0..8 of lavender.
     constexpr int meter_segments = 12;
-    constexpr int meter_x = -40;
-    constexpr int meter_y = -12;
+    constexpr int meter_x = -24;
+    constexpr int meter_y = 1;
 
-    // Where the big card and the spare pile sit on the card screen.
-    constexpr int big_x = -84;
-    constexpr int big_y = -22;
+    // The windows are drawn in card_workshop_bg and card_workshop_card_bg.
+    constexpr int big_x = -76;
+    constexpr int big_y = -21;
     constexpr int spare_x = 98;
-    constexpr int spare_y = -38;
+    constexpr int spare_y = -36;
 
-    // The right-hand column, the attribute icons and the pop-up under them.
-    // Text sits 4 pixels below a box's middle: the font draws its letters
-    // in the top of 16-pixel cells.
-    constexpr int column_x = -44;
-    constexpr int chip_x = -36;
-    constexpr int chip_gap = 30;
-    constexpr int chip_y = 6;
-    constexpr int chip_value_y = 22;
-    constexpr int bubble_y = 41;
-    constexpr int message_y = 42;
+    // The commands under the card.
+    constexpr int row_x = -92;
+    constexpr int row_gap = 12;
+    constexpr int row_mid = 34;
+
+    // The card's numbers, the attribute icons and the pop-up under them.
+    constexpr int column_x = -28;
+    constexpr int stat_x = -10;
+    constexpr int chip_x = -18;
+    constexpr int chip_gap = 29;
+    constexpr int chip_y = 14;
+    constexpr int chip_value_y = 28;
+    constexpr int bubble_x = 41;
+    constexpr int bubble_y = 43;
+
+    constexpr int header_y = -67;
+    constexpr int help_y = 66;
+
+    // The collection's cards.
+    constexpr int grid_x = -90;
+    constexpr int grid_y = -36;
+    constexpr int grid_gap_x = 36;
+    constexpr int grid_gap_y = 43;
+
+    // Holding a direction repeats it.
+    constexpr int repeat_delay = 20;
+    constexpr int repeat_gap = 6;
 
     // Enhance while held (handoff: 485, 430, 375... ms, 260 ms floor, plus
     // 160 ms after a level-up), in frames at 60 a second.
@@ -135,6 +202,35 @@ namespace
         return text;
     }
 
+    bn::string<16> gems_text(int gems)
+    {
+        bn::string<16> text = bn::to_string<4>(gems);
+        text += gems == 1 ? " gem" : " gems";
+        return text;
+    }
+
+    bool can_enhance(card_id c)
+    {
+        return card_spares(c) > 0 && card_level(c) < card_max_level;
+    }
+
+    bool can_awaken(card_id c)
+    {
+        int next = card_next_milestone(c);
+        return next && card_level(c) >= next && card_gems() >= card_awaken_cost(c, next);
+    }
+
+    bool has_recipe(card_id c)
+    {
+        return card_recipe(c.kind) != nullptr && ! card_kind(c.kind).fusion_only;
+    }
+
+    int partner_kind(card_id c)
+    {
+        const fusion_recipe* recipe = card_recipe(c.kind);
+        return recipe->first_kind == c.kind ? recipe->second_kind : recipe->first_kind;
+    }
+
     // Ease-out: fast at first, settling at the end (0..256).
     int ease_out(int t, int span)
     {
@@ -162,22 +258,36 @@ scene workshop_scene(save_data& save)
     bn::bg_palettes::set_fade(bn::colors::black, 0);
     bn::sprite_palettes::set_fade(bn::colors::black, 0);
 
+    font_palette dim_font(dim_shades);
+    font_palette tier_fonts[card_tier_count] = {
+        font_palette(tier_shades[0]), font_palette(tier_shades[1]), font_palette(tier_shades[2]),
+        font_palette(tier_shades[3]), font_palette(tier_shades[4]) };
     bn::sprite_text_generator text(dof::sprite_font);
     text_sprites header;
     text_sprites info;
     text_sprites lines;
-    text_sprites message;
+    text_sprites help;
+    text_sprites rows_text;
     text_sprites grid_text;
+    text_sprites grid_line;
 
     bn::vector<bn::sprite_ptr, 32> cards;          // faces and icons
     bn::vector<bn::sprite_ptr, 2> symbols;         // gem and ember in the header
-    bn::vector<bn::sprite_ptr, 8> chrome;          // the buttons
-    bn::vector<bn::sprite_ptr, 8> chips;           // attribute icons and their locks
+    bn::vector<bn::sprite_ptr, 2> help_keys;       // A and B in the help bar
+    bn::vector<bn::sprite_ptr, 2> header_keys;     // L and R around the title
+    bn::vector<bn::sprite_ptr, page_size> badges;  // cards that can be trained
+    bn::optional<bn::sprite_ptr> stat_icon;        // the main stat's
+    bn::vector<bn::sprite_ptr, 5> chips;           // attribute icons
+    bn::vector<bn::sprite_ptr, 5> locks;           // and their locks
     bn::vector<bn::sprite_ptr, 2> arrows;          // now -> next level
     bn::vector<bn::sprite_ptr, 4> bubble;          // the pop-up and its pointer
     text_sprites bubble_text;
-    bn::optional<bn::sprite_ptr> ring;             // the chosen card in the grid
-    bn::optional<bn::sprite_ptr> pointer;          // the chosen fusion partner
+    bn::sprite_ptr hand = bn::sprite_items::card_ui_hand.create_sprite(grid_x, grid_y);
+    hand.set_z_order(-8);
+    bn::fixed hand_x = grid_x;                     // where it is, gliding to...
+    bn::fixed hand_y = grid_y;
+    int hand_to_x = grid_x;                        // ...where it points
+    int hand_to_y = grid_y;
     bn::vector<bn::sprite_ptr, meter_segments + 2> meter;
     bn::optional<bn::sprite_ptr> flyer;
     bn::vector<bn::sprite_ptr, 3> sparks;
@@ -185,14 +295,17 @@ scene workshop_scene(save_data& save)
 
     mode current = mode::collection;
     int selected = 0;
-    int button_at = enhance;
-    bool chip_focus = false;        // Up: the attribute icons, with a pop-up
+    int command_at = enhance;
+    bool scrap_yes = true;          // Scrap's Yes / No
+    bool chip_focus = false;        // Right: the attribute icons, with a pop-up
     int chip_at = 0;
     int chip_count = 0;
     int shine = 0;
     bool rebuild = true;            // whole screen: clear, then build next frame
     bool cleared = false;
     bool info_dirty = false;        // just the card screen's numbers
+    int last_direction = 0;         // for repeating a held direction
+    int repeat = 0;
 
     // Enhance in progress.
     bool holding = false;
@@ -210,9 +323,21 @@ scene workshop_scene(save_data& save)
     int partner_count = 0;
     int partner_at = 0;
 
-    bn::string<40> note;            // the card screen's message line
+    bn::string<40> note;            // news for the help bar, until the cursor moves
 
     auto card = [&]() { return list[selected]; };
+
+    auto plain_text = [&]() { text.set_palette_item(dof::sprite_font.item().palette_item()); };
+    auto color_text = [&](const font_palette& palette)
+    {
+        text.set_palette_item(bn::sprite_palette_item(palette.colors, bn::bpp_mode::BPP_4));
+    };
+
+    auto point_at = [&](int x, int y)
+    {
+        hand_to_x = x;
+        hand_to_y = y;
+    };
 
     auto make_card = [&](int x, int y, card_id c, int z, bn::fixed scale) -> bool
     {
@@ -234,27 +359,63 @@ scene workshop_scene(save_data& save)
         return true;
     };
 
-    auto draw_header = [&](const char* title)
+    // The title, between L and R when they lead somewhere.
+    auto draw_header = [&](const bn::string_view& title, bool shoulder_keys)
     {
         header.clear();
-        // The font draws letters in the top of its 16-pixel cells, so text
-        // sits 4 pixels below a box's middle to look centred in it.
+        header_keys.clear();
         text.set_left_alignment();
-        (void) text.generate_optional(-110, -66, title, header);
-        (void) text.generate_optional(42, -66, bn::to_string<6>(card_gems()), header);
-        (void) text.generate_optional(88, -66, bn::to_string<6>(save.embers), header);
+        int x = shoulder_keys ? -94 : -108;
+        (void) text.generate_optional(x, header_y, title, header);
+        if(shoulder_keys)
+        {
+            int right = x + text.width(title) + 12;
+            if(auto l = bn::sprite_items::card_ui_keys.create_sprite_optional(-105, header_y, key_l))
+            {
+                header_keys.push_back(bn::move(*l));
+            }
+            if(auto r = bn::sprite_items::card_ui_keys.create_sprite_optional(right, header_y, key_r))
+            {
+                header_keys.push_back(bn::move(*r));
+            }
+        }
+        (void) text.generate_optional(48, header_y, bn::to_string<6>(card_gems()), header);
+        (void) text.generate_optional(90, header_y, bn::to_string<6>(save.embers), header);
     };
 
     auto header_symbols = [&]()
     {
-        if(auto gem = bn::sprite_items::card_ui_symbols.create_sprite_optional(32, -67, gem_symbol))
+        if(auto gem = bn::sprite_items::card_ui_symbols.create_sprite_optional(38, header_y, gem_symbol))
         {
             symbols.push_back(bn::move(*gem));
         }
-        if(auto ember = bn::sprite_items::ember.create_sprite_optional(78, -67))
+        if(auto ember = bn::sprite_items::ember.create_sprite_optional(80, header_y))
         {
             symbols.push_back(bn::move(*ember));
         }
+    };
+
+    // The help bar: what A does here (or why it can't), and B on the right.
+    auto draw_help = [&](const bn::string_view& line, bool a_works)
+    {
+        help.clear();
+        help_keys.clear();
+        plain_text();
+        text.set_left_alignment();
+        if(a_works)
+        {
+            if(auto a = bn::sprite_items::card_ui_keys.create_sprite_optional(-105, help_y, key_a))
+            {
+                help_keys.push_back(bn::move(*a));
+            }
+        }
+        (void) text.generate_optional(a_works ? -94 : -108, help_y, line, help);
+        if(auto b = bn::sprite_items::card_ui_keys.create_sprite_optional(74, help_y, key_b))
+        {
+            help_keys.push_back(bn::move(*b));
+        }
+        (void) text.generate_optional(84, help_y, "Back", help);
+        workshop_probe.help_width = bn::max(workshop_probe.help_width, text.width(line) + (a_works ? 14 : 0));
     };
 
     auto draw_meter = [&]()
@@ -276,12 +437,12 @@ scene workshop_scene(save_data& save)
     };
 
     // Text, then a mint arrow, then more text: "Lv 5 -> 6".
-    auto arrow_line = [&](int y, const bn::string_view& left, const bn::string_view& right)
+    auto arrow_line = [&](int left_x, int y, const bn::string_view& left, const bn::string_view& right)
     {
         text.set_left_alignment();
-        (void) text.generate_optional(column_x, y, left, info);
-        int x = column_x + text.width(left) + 10;
-        if(auto arrow = bn::sprite_items::card_ui_symbols.create_sprite_optional(x, y - 1, arrow_symbol))
+        (void) text.generate_optional(left_x, y, left, info);
+        int x = left_x + text.width(left) + 10;
+        if(auto arrow = bn::sprite_items::card_ui_symbols.create_sprite_optional(x, y, arrow_symbol))
         {
             arrows.push_back(bn::move(*arrow));
         }
@@ -305,159 +466,306 @@ scene workshop_scene(save_data& save)
 
         for(int i = 0; i < 3; ++i)
         {
-            if(auto piece = bn::sprite_items::card_ui_bubble.create_sprite_optional(-64 + i * 64, bubble_y, i))
+            // Three 64-pixel pieces, overlapping into a 144-pixel window.
+            if(auto piece = bn::sprite_items::card_ui_bubble.create_sprite_optional(bubble_x + (i - 1) * 40, bubble_y, i))
             {
-                piece->set_z_order(-4);
+                piece->set_z_order(i == 1 ? -5 : -4);
                 bubble.push_back(bn::move(*piece));
             }
         }
-        if(auto tip = bn::sprite_items::card_ui_pointer.create_sprite_optional(chip_x + chip_at * chip_gap, bubble_y - 13))
+        if(auto tip = bn::sprite_items::card_ui_pointer.create_sprite_optional(chip_x + chip_at * chip_gap, bubble_y - 11))
         {
-            tip->set_z_order(-5);
+            tip->set_z_order(-6);
             bubble.push_back(bn::move(*tip));
         }
 
         bn::string<40> what;
-        bn::string<40> how;
-        if(! at.source)
-        {
-            what = card_tier_name(c.tier);
-            what += ": ";
-            what += card_trait_text(at.trait);
-            how = "Always on";
-        }
-        else
+        if(at.source)
         {
             what = "Lv";
             what += bn::to_string<4>(at.source);
             what += ": ";
-            what += card_trait_text(at.trait);
-            int next = card_next_milestone(c);
-            int cost = card_awaken_cost(c, at.source);
-            if(! at.locked)
+        }
+        what += card_trait_text(at.trait);
+        text.set_center_alignment();
+        (void) text.generate_optional(bubble_x, bubble_y, what, bubble_text);
+        for(bn::sprite_ptr& sprite : bubble_text)
+        {
+            sprite.set_z_order(-7);
+        }
+        workshop_probe.popup_width = bn::max(workshop_probe.popup_width, text.width(what));
+        workshop_probe.chip = chip_at;
+    };
+
+    auto command_ready = [&](int which) -> bool
+    {
+        card_id c = card();
+        switch(which)
+        {
+        case enhance:
+            return can_enhance(c);
+        case fuse:
+            if(has_recipe(c))
             {
-                how = "Awakened";
+                for(int t = 0; t < card_tier_count; ++t)
+                {
+                    card_id partner{ uint8_t(partner_kind(c)), uint8_t(t) };
+                    if(card_count(partner) && can_fuse(c, partner))
+                    {
+                        return true;
+                    }
+                }
             }
-            else if(next != at.source)
+            return false;
+        default:
+            return card_spares(c) > 0;
+        }
+    };
+
+    // The commands on show: Fuse only for a card with a recipe.
+    auto row_count = [&]() { return has_recipe(card()) ? 3 : 2; };
+    auto row_of = [&](int which) { return which == scrap ? row_count() - 1 : which; };
+    auto row_y = [&](int row, int rows) { return row_mid - (rows - 1) * row_gap / 2 + row * row_gap; };
+
+    auto draw_rows = [&]()
+    {
+        rows_text.clear();
+        text.set_left_alignment();
+        if(current == mode::scrap)
+        {
+            (void) text.generate_optional(row_x, row_y(0, 2), "Yes", rows_text);
+            (void) text.generate_optional(row_x, row_y(1, 2), "No", rows_text);
+            return;
+        }
+        int rows = row_count();
+        for(int which = 0; which < command_count; ++which)
+        {
+            bool ready = command_ready(which);
+            workshop_probe.ready[which] = ready;
+            if(which == fuse && rows < 3)
             {
-                how = "Awaken Lv";
-                how += bn::to_string<4>(next);
-                how += " first";
+                continue;
             }
-            else if(card_level(c) < at.source)
+            if(! ready)
             {
-                how = "Reach Lv";
-                how += bn::to_string<4>(at.source);
-                how += ", then ";
-                how += bn::to_string<4>(cost);
-                how += cost == 1 ? " gem" : " gems";
+                color_text(dim_font);
             }
-            else if(card_gems() < cost)
+            (void) text.generate_optional(row_x, row_y(row_of(which), rows), command_names[which], rows_text);
+            plain_text();
+        }
+        workshop_probe.rows = rows;
+    };
+
+    // Where the hand points on the card screen.
+    auto point_hand = [&]()
+    {
+        if(current == mode::scrap)
+        {
+            point_at(row_x - 11, row_y(scrap_yes ? 0 : 1, 2));
+        }
+        else if(current == mode::fuse)
+        {
+            point_at(column_x - 2, 26 + bn::min(partner_at, 2) * 11);
+        }
+        else if(chip_focus)
+        {
+            point_at(chip_x + chip_at * chip_gap - 12, chip_y + 2);
+        }
+        else
+        {
+            point_at(row_x - 11, row_y(row_of(command_at), row_count()));
+        }
+    };
+
+    // The help bar for wherever the hand is, unless there's news to tell.
+    auto card_help = [&]()
+    {
+        card_id c = card();
+        bn::string<40> line;
+        bool works = false;
+        if(! note.empty())
+        {
+            line = note;
+        }
+        else if(current == mode::scrap)
+        {
+            int embers = card_scrap_value(c.tier);
+            line = "Scrap 1 for ";
+            line += bn::to_string<4>(embers);
+            line += embers == 1 ? " Ember?" : " Embers?";
+            works = true;
+        }
+        else if(current == mode::fuse)
+        {
+            const fusion_recipe* recipe = card_recipe(c.kind);
+            if(can_fuse(c, partners[partner_at]))
             {
-                how = "Needs ";
-                how += bn::to_string<4>(cost);
-                how += cost == 1 ? " gem" : " gems";
-                how += ": elites, bosses";
+                // The result keeps the stronger card's level.
+                line = "Make ";
+                line += card_kind(recipe->result_kind).name;
+                line += " Lv";
+                line += bn::to_string<4>(bn::max(card_level(c), card_level(partners[partner_at])));
+                works = true;
             }
             else
             {
-                how = "A: awaken for ";
-                how += bn::to_string<4>(cost);
-                how += cost == 1 ? " gem" : " gems";
+                line = "Both cards need Lv";
+                line += bn::to_string<4>(recipe->min_level);
             }
         }
-        text.set_center_alignment();
-        (void) text.generate_optional(0, bubble_y - 4, what, bubble_text);
-        (void) text.generate_optional(0, bubble_y + 6, how, bubble_text);
-        for(bn::sprite_ptr& sprite : bubble_text)
+        else if(chip_focus)
         {
-            sprite.set_z_order(-6);
+            card_attribute attributes[5];
+            int n = card_attributes(c, attributes);
+            const card_attribute& at = attributes[bn::clamp(chip_at, 0, n - 1)];
+            int next = card_next_milestone(c);
+            int cost = card_awaken_cost(c, at.source);
+            if(! at.source)
+            {
+                line = "Always on";
+            }
+            else if(! at.locked)
+            {
+                line = "Awakened";
+            }
+            else if(next != at.source)
+            {
+                line = "Awaken Lv";
+                line += bn::to_string<4>(next);
+                line += " first";
+            }
+            else if(card_level(c) < at.source)
+            {
+                line = "Reach Lv";
+                line += bn::to_string<4>(at.source);
+                line += ", then ";
+                line += gems_text(cost);
+            }
+            else if(card_gems() < cost)
+            {
+                line = "Needs ";
+                line += gems_text(cost);
+                line += ", have ";
+                line += bn::to_string<6>(card_gems());
+            }
+            else
+            {
+                line = "Awaken for ";
+                line += gems_text(cost);
+                works = true;
+            }
         }
-        workshop_probe.chip = chip_at;
+        else if(command_at == enhance)
+        {
+            if(can_enhance(c))
+            {
+                line = "Hold to use spares";
+                works = true;
+            }
+            else
+            {
+                line = card_level(c) >= card_max_level ? "Fully trained" : "No spares: find more";
+            }
+        }
+        else if(command_at == fuse)
+        {
+            int other = partner_kind(c);
+            bool owned = false;
+            for(int t = 0; t < card_tier_count; ++t)
+            {
+                owned = owned || card_count(card_id{ uint8_t(other), uint8_t(t) });
+            }
+            line = owned ? "Fuse with " : "Needs a ";
+            line += card_kind(other).name;
+            works = owned;
+        }
+        else if(card_spares(c) > 0)
+        {
+            line = "Trade spares: ";
+            line += bn::to_string<4>(card_scrap_value(c.tier));
+            line += " each";
+            works = true;
+        }
+        else
+        {
+            line = "Your last copy is kept";
+        }
+        draw_help(line, works);
     };
 
     auto draw_info = [&]()
     {
         info.clear();
         lines.clear();
-        message.clear();
         arrows.clear();
         card_id c = card();
         int level = shown_level;
         text.set_left_alignment();
-        (void) text.generate_optional(column_x, -50, card_kind(c.kind).name, info);
+        color_text(tier_fonts[c.tier]);
+        (void) text.generate_optional(column_x, -46, card_tier_name(c.tier), info);
+        plain_text();
 
-        bn::string<8> now = "Lv ";
+        bn::string<16> now = "Lv ";
         now += bn::to_string<4>(level);
         card_stat stat = card_kind(c.kind).stat;
+        bn::string<8> value = short_value(stat, card_main_value(c, level));
+        (void) text.generate_optional(stat_x, -22, stat_names[int(stat)], info);
         if(level < card_max_level)
         {
-            arrow_line(-37, now, bn::to_string<4>(level + 1));
-            arrow_line(-24, short_value(stat, card_main_value(c, level)), card_effect_at(c, level + 1));
+            arrow_line(column_x, -34, now, bn::to_string<4>(level + 1));
+            arrow_line(stat_x, -9, value, short_value(stat, card_main_value(c, level + 1)));
         }
         else
         {
-            now += "  top level";
-            (void) text.generate_optional(column_x, -37, now, info);
-            (void) text.generate_optional(column_x, -24, card_effect_at(c, level), info);
+            now += " max";
+            (void) text.generate_optional(column_x, -34, now, info);
+            (void) text.generate_optional(stat_x, -9, value, info);
         }
 
         text.set_center_alignment();
-        bn::string<8> spares = "x";
+        bn::string<16> spares = "x";
         spares += bn::to_string<4>(card_spares(c));
-        (void) text.generate_optional(spare_x, spare_y + 24, spares, info);
+        (void) text.generate_optional(spare_x, spare_y + 23, spares, info);
 
         if(current == mode::fuse)
         {
-            const fusion_recipe* recipe = card_recipe(c.kind);
             text.set_left_alignment();
-            // The result keeps the stronger card's level.
-            bn::string<40> made = "Makes ";
-            made += card_kind(recipe->result_kind).name;
-            made += " Lv";
-            made += bn::to_string<4>(bn::max(card_level(c), card_level(partners[partner_at])));
-            (void) text.generate_optional(column_x, 6, made, lines);
-            if(pointer)
+            (void) text.generate_optional(column_x, 14, "Uses up both cards", lines);
+            // Up to three partners at a time; the list follows the hand.
+            int first = bn::max(partner_at - 2, 0);
+            for(int i = first; i < partner_count && i < first + 3; ++i)
             {
-                pointer->set_position(column_x - 8, 18 + partner_at * 11);
+                color_text(tier_fonts[partners[i].tier]);
+                (void) text.generate_optional(column_x + 10, 26 + (i - first) * 11, card_title(partners[i]), lines);
             }
-            for(int i = 0; i < partner_count && i < 2; ++i)
-            {
-                bn::string<40> row = card_title(partners[i]);
-                row += "  Lv ";
-                row += bn::to_string<4>(card_level(partners[i]));
-                (void) text.generate_optional(column_x, 18 + i * 11, row, lines);
-            }
+            plain_text();
         }
         else
         {
             // Under each icon: its number, or the level that unlocks it.
             card_attribute attributes[5];
             int n = card_attributes(c, attributes);
-            text.set_center_alignment();
             for(int i = 0; i < n; ++i)
             {
-                bn::string<8> value;
+                bn::string<8> under;
                 if(attributes[i].locked)
                 {
-                    value = "Lv";
-                    value += bn::to_string<4>(attributes[i].source);
+                    under = "Lv";
+                    under += bn::to_string<4>(attributes[i].source);
+                    color_text(dim_font);
                 }
                 else
                 {
-                    value = short_value(attributes[i].trait.stat, attributes[i].trait.value);
+                    under = short_value(attributes[i].trait.stat, attributes[i].trait.value);
                 }
-                (void) text.generate_optional(chip_x + i * chip_gap, chip_value_y, value, lines);
+                (void) text.generate_optional(chip_x + i * chip_gap, chip_value_y, under, lines);
+                plain_text();
             }
         }
 
-        // The message line gives way to the pop-up.
-        if(! (chip_focus && current == mode::card))
-        {
-            text.set_center_alignment();
-            (void) text.generate_optional(0, message_y, note, message);
-        }
         draw_bubble();
+        card_help();
+        point_hand();
         workshop_probe.level = level;
         workshop_probe.growth = shown_growth;
         workshop_probe.spares = card_spares(c);
@@ -466,77 +774,25 @@ scene workshop_scene(save_data& save)
         workshop_probe.chip_focus = chip_focus;
     };
 
-    auto action_ready = [&](int b) -> bool
+    // The collection's line for the chosen card, and what A leads to.
+    auto draw_grid_line = [&]()
     {
         card_id c = card();
-        switch(b)
-        {
-        case enhance:
-            return card_spares(c) > 0 && card_level(c) < card_max_level;
-        case awaken:
-        {
-            int next = card_next_milestone(c);
-            return next && card_level(c) >= next && card_gems() >= card_awaken_cost(c, next);
-        }
-        case fuse:
-            return card_recipe(c.kind) != nullptr && ! card_kind(c.kind).fusion_only;
-        default:
-            return card_spares(c) > 0;
-        }
-    };
-
-    // A button that can't be used looks dark even when chosen; the chosen
-    // one keeps a lavender rim so the cursor still shows.
-    auto button_style = [&](int b) -> int
-    {
-        bool chosen = b == button_at;
-        return action_ready(b) ? (chosen ? (b == enhance ? 1 : 2) : 0) : (chosen ? 4 : 3);
-    };
-
-    auto draw_buttons = [&]()
-    {
-        chrome.clear();
-        for(int b = 0; b < button_count; ++b)
-        {
-            int x = -87 + b * 58;
-            int style = button_style(b);
-            workshop_probe.button_styles[b] = style;
-            for(int half = 0; half < 2; ++half)
-            {
-                if(auto s = bn::sprite_items::card_ui_buttons.create_sprite_optional(
-                       x - 12 + half * 24, 66, (b * button_style_count + style) * 2 + half))
-                {
-                    s->set_z_order(2);
-                    chrome.push_back(bn::move(*s));
-                }
-            }
-        }
-    };
-
-    auto default_note = [&]()
-    {
-        card_id c = card();
-        int next = card_next_milestone(c);
-        if(next && card_level(c) >= next)
-        {
-            note = "Awaken Lv";
-            note += bn::to_string<4>(next);
-            note += " for ";
-            note += bn::to_string<4>(card_awaken_cost(c, next));
-            note += card_awaken_cost(c, next) == 1 ? " gem" : " gems";
-        }
-        else if(card_spares(c) > 0 && card_level(c) < card_max_level)
-        {
-            note = "Hold A to Enhance";
-        }
-        else if(card_level(c) >= card_max_level)
-        {
-            note = "Fully trained";
-        }
-        else
-        {
-            note = "Find more copies on runs";
-        }
+        grid_line.clear();
+        text.set_left_alignment();
+        color_text(tier_fonts[c.tier]);
+        bn::string<32> title = card_title(c);
+        bn::string<32> progress = card_progress(c);
+        int x = -(text.width(title) + 10 + text.width(progress)) / 2;
+        (void) text.generate_optional(x, 43, title, grid_line);
+        plain_text();
+        (void) text.generate_optional(x + text.width(title) + 10, 43, progress, grid_line);
+        draw_help(can_awaken(c) ? "Open: can awaken" : can_enhance(c) ? "Open: can enhance" : "Open", true);
+        int at = selected % page_size;
+        point_at(grid_x + (at % grid_columns) * grid_gap_x - 17, grid_y + (at / grid_columns) * grid_gap_y + 4);
+        workshop_probe.kind = c.kind;
+        workshop_probe.tier = c.tier;
+        workshop_probe.selected = selected;
     };
 
     auto sync_shown = [&]()
@@ -548,11 +804,11 @@ scene workshop_scene(save_data& save)
     auto open_card = [&]()
     {
         current = mode::card;
-        button_at = enhance;
+        command_at = enhance;
         chip_focus = false;
         chip_at = 0;
         sync_shown();
-        default_note();
+        note.clear();
         rebuild = true;
     };
 
@@ -591,14 +847,14 @@ scene workshop_scene(save_data& save)
         }
         else
         {
-            note = "Hold A to Enhance";
+            note.clear();
         }
         if(result.milestone)
         {
             stop_hold();
             note = "Lv";
             note += bn::to_string<4>(card_next_milestone(c));
-            note += " reached: Awaken it with gems";
+            note += " reached: press Right";
             ++workshop_probe.milestone_stops;
         }
         if(result.capped)
@@ -626,17 +882,21 @@ scene workshop_scene(save_data& save)
             header.clear();
             info.clear();
             lines.clear();
-            message.clear();
+            help.clear();
+            help_keys.clear();
+            header_keys.clear();
+            rows_text.clear();
             grid_text.clear();
+            grid_line.clear();
+            badges.clear();
+            stat_icon.reset();
             cards.clear();
-            chrome.clear();
             symbols.clear();
             chips.clear();
+            locks.clear();
             arrows.clear();
             bubble.clear();
             bubble_text.clear();
-            ring.reset();
-            pointer.reset();
             meter.clear();
             flyer.reset();
             sparks.clear();
@@ -647,6 +907,8 @@ scene workshop_scene(save_data& save)
             rebuild = false;
             cleared = false;
 
+            bg.set_item(current == mode::collection ? bn::regular_bg_items::card_workshop_bg :
+                                                      bn::regular_bg_items::card_workshop_card_bg);
             if(current == mode::collection)
             {
                 bn::string<24> title = "Cards";
@@ -657,41 +919,37 @@ scene workshop_scene(save_data& save)
                     title += "/";
                     title += bn::to_string<4>((count + page_size - 1) / page_size);
                 }
-                draw_header(title.c_str());
+                draw_header(title, count > page_size);
                 header_symbols();
+                workshop_probe.badges = 0;
                 int first = selected / page_size * page_size;
                 text.set_center_alignment();
                 for(int i = 0; i < page_size && first + i < count; ++i)
                 {
                     card_id c = list[first + i];
-                    int x = -90 + (i % grid_columns) * 36;
-                    int y = -34 + (i / grid_columns) * 46;
-                    if(first + i == selected)
-                    {
-                        ring = bn::sprite_items::card_ui_select.create_sprite_optional(x, y);
-                        if(ring)
-                        {
-                            ring->set_z_order(3);
-                        }
-                    }
+                    int x = grid_x + (i % grid_columns) * grid_gap_x;
+                    int y = grid_y + (i / grid_columns) * grid_gap_y;
                     make_card(x, y, list[first + i], 1, 1);
                     bn::string<8> lv = "Lv";
                     lv += bn::to_string<4>(card_level(c));
-                    (void) text.generate_optional(x, y + 22, lv, grid_text);
+                    text.set_center_alignment();
+                    (void) text.generate_optional(x, y + 21, lv, grid_text);
+                    if(can_awaken(c) || can_enhance(c))
+                    {
+                        ++workshop_probe.badges;
+                        if(auto badge = bn::sprite_items::card_ui_badges.create_sprite_optional(
+                               x + 11, y - 11, can_awaken(c) ? awaken_badge : enhance_badge))
+                        {
+                            badge->set_z_order(-1);
+                            badges.push_back(bn::move(*badge));
+                        }
+                    }
                 }
-                bn::string<48> line = card_title(card());
-                line += "  ";
-                line += card_progress(card());
-                (void) text.generate_optional(0, 52, line, grid_text);
-                (void) text.generate_optional(0, 66, "A: open  L/R: page  B: back", grid_text);
+                draw_grid_line();
             }
             else
             {
-                // The rarity goes in the header, the kind's name by the card.
-                bn::string<24> title = current == mode::fuse ? "Fuse" : current == mode::scrap ? "Scrap" : "Enhance";
-                title += "  ";
-                title += card_tier_name(card().tier);
-                draw_header(title.c_str());
+                draw_header(card_kind(card().kind).name, current == mode::card && count > 1);
                 header_symbols();
                 make_card(big_x, big_y, card(), 1, 2);
                 make_card(spare_x, spare_y, card(), 1, 1);
@@ -719,25 +977,15 @@ scene workshop_scene(save_data& save)
                         if(auto lock = bn::sprite_items::card_ui_stats.create_sprite_optional(x + 3, chip_y + 2, small_lock))
                         {
                             lock->set_z_order(-1);
-                            chips.push_back(bn::move(*lock));
+                            locks.push_back(bn::move(*lock));
                         }
                     }
                 }
-                if(chip_focus && chip_count)
-                {
-                    ring = bn::sprite_items::card_ui_select.create_sprite_optional(chip_x + chip_at * chip_gap, chip_y + 6);
-                    if(ring)
-                    {
-                        ring->set_z_order(3);
-                    }
-                }
-                if(current == mode::fuse)
-                {
-                    pointer = bn::sprite_items::card_ui_symbols.create_sprite_optional(column_x - 8, 18, arrow_symbol);
-                }
+                stat_icon = bn::sprite_items::card_ui_stats.create_sprite_optional(
+                        column_x + 6, -16, int(card_kind(card().kind).stat));
                 draw_meter();
+                draw_rows();
                 draw_info();
-                draw_buttons();
             }
             workshop_probe.mode = int(current);
             workshop_probe.kind = card().kind;
@@ -746,24 +994,43 @@ scene workshop_scene(save_data& save)
         }
 
         // ---- Input ----
+        // A held direction repeats, as the cursor of a menu should.
+        int direction = bn::keypad::left_held() ? 1 : bn::keypad::right_held() ? 2 :
+                        bn::keypad::up_held() ? 3 : bn::keypad::down_held() ? 4 : 0;
+        repeat = direction == last_direction ? repeat + 1 : 0;
+        last_direction = direction;
+        if(repeat && (repeat < repeat_delay || (repeat - repeat_delay) % repeat_gap))
+        {
+            direction = 0;
+        }
+        bool left = direction == 1, right = direction == 2, up = direction == 3, down = direction == 4;
+
         if(! rebuild)
         {
             if(current == mode::collection)
             {
                 int page = selected / page_size;
                 int moved = selected;
-                if(bn::keypad::left_pressed()) moved = bn::max(selected - 1, 0);
-                else if(bn::keypad::right_pressed()) moved = bn::min(selected + 1, count - 1);
-                else if(bn::keypad::up_pressed()) moved = selected - grid_columns >= 0 ? selected - grid_columns : selected;
-                else if(bn::keypad::down_pressed()) moved = bn::min(selected + grid_columns, count - 1);
+                if(left) moved = bn::max(selected - 1, 0);
+                else if(right) moved = bn::min(selected + 1, count - 1);
+                else if(up) moved = selected - grid_columns >= 0 ? selected - grid_columns : selected;
+                else if(down) moved = bn::min(selected + grid_columns, count - 1);
                 else if(bn::keypad::l_pressed()) moved = bn::max((page - 1) * page_size, 0);
                 else if(bn::keypad::r_pressed()) moved = (page + 1) * page_size < count ? (page + 1) * page_size : selected;
 
                 if(moved != selected)
                 {
+                    // The hand glides within a page; only a new page redraws.
                     selected = moved;
                     bn::sound_items::sfx_select.play(0.3);
-                    rebuild = true;
+                    if(selected / page_size != page)
+                    {
+                        rebuild = true;
+                    }
+                    else
+                    {
+                        draw_grid_line();
+                    }
                 }
                 else if(bn::keypad::a_pressed())
                 {
@@ -779,25 +1046,26 @@ scene workshop_scene(save_data& save)
             }
             else if(current == mode::card && chip_focus)
             {
-                // Picking an attribute: the pop-up follows the ring.
+                // Picking an attribute: the pop-up follows the hand.
                 int moved = chip_at;
-                if(bn::keypad::left_pressed()) moved = bn::max(chip_at - 1, 0);
-                else if(bn::keypad::right_pressed()) moved = bn::min(chip_at + 1, chip_count - 1);
-                if(moved != chip_at)
-                {
-                    chip_at = moved;
-                    bn::sound_items::sfx_select.play(0.3);
-                    if(ring)
-                    {
-                        ring->set_x(chip_x + chip_at * chip_gap);
-                    }
-                    draw_bubble();
-                }
-                else if(bn::keypad::down_pressed() || bn::keypad::b_pressed())
+                if(left && repeat == 0 && chip_at == 0) moved = -1;    // back to the commands
+                else if(left) moved = bn::max(chip_at - 1, 0);
+                else if(right) moved = bn::min(chip_at + 1, chip_count - 1);
+                if(moved < 0 || bn::keypad::b_pressed())
                 {
                     chip_focus = false;
-                    ring.reset();
+                    note.clear();
+                    bn::sound_items::sfx_select.play(0.3);
                     info_dirty = true;
+                }
+                else if(moved != chip_at)
+                {
+                    chip_at = moved;
+                    note.clear();
+                    bn::sound_items::sfx_select.play(0.3);
+                    draw_bubble();
+                    card_help();
+                    point_hand();
                 }
                 else if(bn::keypad::a_pressed())
                 {
@@ -829,25 +1097,33 @@ scene workshop_scene(save_data& save)
 
                 if(! holding && flight < 0)
                 {
-                    int moved = button_at;
-                    if(bn::keypad::left_pressed()) moved = (button_at + button_count - 1) % button_count;
-                    else if(bn::keypad::right_pressed()) moved = (button_at + 1) % button_count;
-                    if(moved != button_at)
+                    int rows = row_count();
+                    int row = row_of(command_at);
+                    if(up || down)
                     {
-                        button_at = moved;
+                        row = (row + (up ? rows - 1 : 1)) % rows;
+                        command_at = row == rows - 1 ? int(scrap) : row;
+                        note.clear();
                         bn::sound_items::sfx_select.play(0.3);
-                        draw_buttons();
+                        card_help();
+                        point_hand();
                     }
-                    else if(bn::keypad::up_pressed() && chip_count > 0)
+                    else if(right && chip_count > 0)
                     {
+                        // Straight to the attribute that's ready, if there is one.
                         chip_focus = true;
                         chip_at = 0;
-                        bn::sound_items::sfx_select.play(0.3);
-                        ring = bn::sprite_items::card_ui_select.create_sprite_optional(chip_x, chip_y + 6);
-                        if(ring)
+                        card_attribute attributes[5];
+                        int n = card_attributes(card(), attributes);
+                        for(int i = 0; i < n; ++i)
                         {
-                            ring->set_z_order(3);
+                            if(can_awaken(card()) && attributes[i].source == card_next_milestone(card()))
+                            {
+                                chip_at = i;
+                            }
                         }
+                        note.clear();
+                        bn::sound_items::sfx_select.play(0.3);
                         info_dirty = true;
                     }
                     else if(bn::keypad::l_pressed() || bn::keypad::r_pressed())
@@ -865,9 +1141,9 @@ scene workshop_scene(save_data& save)
 
                 if(bn::keypad::a_pressed() && ! holding && flight < 0)
                 {
-                    if(button_at == enhance)
+                    if(command_at == enhance)
                     {
-                        if(action_ready(enhance))
+                        if(can_enhance(card()))
                         {
                             holding = true;
                             hold_gap = first_gap;
@@ -878,76 +1154,36 @@ scene workshop_scene(save_data& save)
                         }
                         else
                         {
-                            bn::sound_items::sfx_hurt.play(0.25);
-                            note = card_level(card()) >= card_max_level ? "Fully trained" : "No spare copies to use";
-                            info_dirty = true;
+                            bn::sound_items::sfx_hurt.play(0.25);     // the help bar says why
                         }
                     }
-                    else if(button_at == awaken)
+                    else if(command_at == fuse)
                     {
-                        int next = card_next_milestone(card());
-                        if(awaken_card(card()))
-                        {
-                            bn::sound_items::sfx_ember.play(0.8);
-                            note = "Awakened Lv";
-                            note += bn::to_string<4>(next);
-                            note += " attribute!";
-                            spark_timer = 30;
-                            rebuild = true;
-                        }
-                        else
-                        {
-                            bn::sound_items::sfx_hurt.play(0.25);
-                            if(! next) note = "All attributes awakened";
-                            else if(card_level(card()) < next)
-                            {
-                                note = "Reach Lv";
-                                note += bn::to_string<4>(next);
-                                note += " first";
-                            }
-                            else
-                            {
-                                note = "Need ";
-                                note += bn::to_string<4>(card_awaken_cost(card(), next));
-                                note += " gems: elites and bosses";
-                            }
-                            info_dirty = true;
-                        }
-                    }
-                    else if(button_at == fuse)
-                    {
-                        const fusion_recipe* recipe = card_recipe(card().kind);
                         partner_count = 0;
                         partner_at = 0;
-                        if(recipe && ! card_kind(card().kind).fusion_only)
+                        for(int t = card_tier_count - 1; t >= 0; --t)
                         {
-                            int other = recipe->first_kind == card().kind ? recipe->second_kind : recipe->first_kind;
-                            for(int t = card_tier_count - 1; t >= 0; --t)
+                            card_id p{ uint8_t(partner_kind(card())), uint8_t(t) };
+                            if(card_count(p))
                             {
-                                card_id p{ uint8_t(other), uint8_t(t) };
-                                if(card_count(p))
-                                {
-                                    partners[partner_count++] = p;
-                                }
+                                partners[partner_count++] = p;
                             }
                         }
-                        if(! recipe || card_kind(card().kind).fusion_only)
+                        for(int i = partner_count - 1; i >= 0; --i)
                         {
-                            bn::sound_items::sfx_hurt.play(0.25);
-                            note = "No fusion for this card yet";
-                            info_dirty = true;
+                            if(can_fuse(card(), partners[i]))
+                            {
+                                partner_at = i;     // start on one that works
+                            }
                         }
-                        else if(partner_count == 0)
+                        if(partner_count == 0)
                         {
                             bn::sound_items::sfx_hurt.play(0.25);
-                            note = "Needs a ";
-                            note += card_kind(recipe->first_kind == card().kind ? recipe->second_kind : recipe->first_kind).name;
-                            info_dirty = true;
                         }
                         else
                         {
                             current = mode::fuse;
-                            note = "Both are used up.  A: fuse  B: back";
+                            note.clear();
                             rebuild = true;
                         }
                     }
@@ -956,29 +1192,25 @@ scene workshop_scene(save_data& save)
                         if(card_spares(card()) > 0)
                         {
                             current = mode::scrap;
-                            note = "Scrap 1 for ";
-                            note += bn::to_string<4>(card_scrap_value(card().tier));
-                            note += card_scrap_value(card().tier) == 1 ? " Ember?" : " Embers?";
-                            note += "  A: yes  B: no";
+                            scrap_yes = true;
+                            note.clear();
                             rebuild = true;
                         }
                         else
                         {
                             bn::sound_items::sfx_hurt.play(0.25);
-                            note = "Your last copy is kept";
-                            info_dirty = true;
                         }
                     }
                 }
             }
             else if(current == mode::fuse)
             {
-                if(bn::keypad::up_pressed() && partner_at > 0)
+                if(up && partner_at > 0)
                 {
                     --partner_at;
                     info_dirty = true;
                 }
-                else if(bn::keypad::down_pressed() && partner_at < bn::min(partner_count, 3) - 1)
+                else if(down && partner_at < partner_count - 1)
                 {
                     ++partner_at;
                     info_dirty = true;
@@ -986,7 +1218,7 @@ scene workshop_scene(save_data& save)
                 else if(bn::keypad::b_pressed())
                 {
                     current = mode::card;
-                    default_note();
+                    note.clear();
                     rebuild = true;
                 }
                 else if(bn::keypad::a_pressed())
@@ -1006,23 +1238,25 @@ scene workshop_scene(save_data& save)
                         }
                         open_card();
                         note = "Made ";
-                        note += card_title(made);
+                        note += card_kind(made.kind).name;
                         note += "!";
                         spark_timer = 40;
                     }
                     else
                     {
                         bn::sound_items::sfx_hurt.play(0.25);
-                        const fusion_recipe* recipe = card_recipe(card().kind);
-                        note = "Both need Lv ";
-                        note += bn::to_string<4>(recipe ? recipe->min_level : 5);
-                        info_dirty = true;
                     }
                 }
             }
             else    // scrap: confirm
             {
-                if(bn::keypad::a_pressed())
+                if(up || down)
+                {
+                    scrap_yes = ! scrap_yes;
+                    bn::sound_items::sfx_select.play(0.3);
+                    point_hand();
+                }
+                else if(bn::keypad::a_pressed() && scrap_yes)
                 {
                     int embers = card_scrap_value(card().tier);
                     if(spend_spare(card()))
@@ -1037,10 +1271,10 @@ scene workshop_scene(save_data& save)
                     current = mode::card;
                     rebuild = true;
                 }
-                else if(bn::keypad::b_pressed())
+                else if(bn::keypad::b_pressed() || bn::keypad::a_pressed())
                 {
                     current = mode::card;
-                    default_note();
+                    note.clear();
                     rebuild = true;
                 }
             }
@@ -1089,14 +1323,6 @@ scene workshop_scene(save_data& save)
                     shown_growth = target_growth;
                     spark_timer = 14;
                     info_dirty = true;
-                    if(! holding && note == "Hold A to Enhance" && card_spares(card()) == 0)
-                    {
-                        note = "No spare copies left";
-                    }
-                    if(! holding)
-                    {
-                        draw_buttons();
-                    }
                 }
             }
 
@@ -1150,18 +1376,40 @@ scene workshop_scene(save_data& save)
             info_dirty = false;
             draw_info();
             draw_meter();
-            // Spares, gems or level changed: a button may have become usable
+            // Spares, gems or level changed: a command may have become usable
             // or not. Redraw them only then, to keep sprite memory steady.
-            bool stale = false;
-            for(int b = 0; b < button_count && current != mode::collection; ++b)
+            for(int which = 0; which < command_count && current == mode::card; ++which)
             {
-                stale = stale || button_style(b) != workshop_probe.button_styles[b];
-            }
-            if(stale)
-            {
-                draw_buttons();
+                if(int(command_ready(which)) != workshop_probe.ready[which])
+                {
+                    draw_rows();
+                    break;
+                }
             }
         }
+
+        // An attribute that can be awakened pulses between dim and lit.
+        if(current == mode::card && ! rebuild && (shine & 15) == 0)
+        {
+            card_attribute attributes[5];
+            int n = bn::min(card_attributes(card(), attributes), chips.size());
+            bool ready = can_awaken(card());
+            workshop_probe.awaken_ready = ready;
+            for(int i = 0; ready && i < n; ++i)
+            {
+                if(attributes[i].locked && attributes[i].source == card_next_milestone(card()))
+                {
+                    int lit = (shine & 16) ? 0 : dim_stats;
+                    chips[i].set_tiles(bn::sprite_items::card_ui_stats.tiles_item(), int(attributes[i].trait.stat) + lit);
+                }
+            }
+        }
+
+        // The hand glides to where it points and bobs there.
+        hand_x += (hand_to_x - hand_x) / 2;
+        hand_y += (hand_to_y - hand_y) / 2;
+        int bob = (shine >> 3) & 3;
+        hand.set_position(hand_x + (bob == 3 ? 1 : bob), hand_y);
 
         // Rarity shine: Rare and better cards glint now and then.
         for(int i = 0; i + 1 < cards.size(); i += 2)
@@ -1172,7 +1420,7 @@ scene workshop_scene(save_data& save)
 
         workshop_probe.holding = holding;
         workshop_probe.flight = flight;
-        workshop_probe.button = button_at;
+        workshop_probe.button = command_at;
         workshop_probe.free_tiles = bn::sprite_tiles::available_tiles_count();
         workshop_probe.free_sprites = bn::sprites::available_items_count();
         bn::core::update();

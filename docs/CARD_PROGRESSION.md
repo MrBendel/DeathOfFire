@@ -15,16 +15,20 @@ Enhance taking **only copies of the same card** (same kind and rarity).
   there). Code: `src/dof_workshop_scene.cpp`.
 - **Collection:** every card you own, twelve to a page, rarest first; each
   rarity of a kind is its own card with its own level. A opens a card.
-- **Card screen:** the card large with the rarity in the header; its name,
-  "Lv 5 -> 6" and "+13% -> +15% damage" with arrows; a growth meter and the
-  spare copies. The attributes are a row of stat icons with their numbers
-  underneath; locked ones are dimmed, with a lock and the level that
-  unlocks them. Up picks an icon and a pop-up with an arrow spells it out:
-  what it does and how to get it ("Reach Lv5, then 1 gem", "A: awaken for
-  3 gems"); A there awakens it when ready. Four buttons: Enhance, Awaken,
-  Fuse, Scrap; one that can't be used right now (no spares, not enough
-  gems) is dark, and stays dark with a lavender rim when the cursor is on
-  it. L/R go to the previous or next card.
+- **One cursor, one help bar:** a hand does all the pointing (a held
+  direction repeats), and the bar along the bottom always says what A does
+  there, or why it can't, with B: Back beside it.
+- **Collection marks:** a mint arrow on a card that can be enhanced, a gem
+  on one with an attribute ready to awaken.
+- **Card screen:** three windows. The card; the commands under it (Enhance,
+  Fuse, Scrap; one that can't be used is dimmed, and Fuse is only listed for
+  a card with a recipe); and its numbers: rarity in its own colour,
+  "Lv 5 -> 6", "+13% -> +15%", the growth meter and the spares. L/R change
+  card.
+- **Attributes** are a row of stat icons with their numbers underneath;
+  locked ones are dimmed, with a lock and the level that unlocks them. Right
+  steps over to them, a pop-up says what the chosen one does, and the help
+  bar how to get it. One that can be awakened pulses; A there awakens it.
 - **Stat icons are placeholders** (`card_ui_stats`, drawn by
   `npm run art:workshop`) until Codex draws the real ones: 16x16, one per
   stat in card_stat order, plus dimmed copies and a small lock.
