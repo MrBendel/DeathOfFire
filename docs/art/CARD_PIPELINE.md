@@ -53,7 +53,9 @@ and does not require imagegen or the private source images.
 | `card_icons` | 16×16 | ten kinds | one shared artwork palette |
 | `card` | 16×16 | five ground drops | shared frame palette |
 
-The card silhouette fits `(5,1)` to `(27,31)` in a 32×32 frame. Fronts reserve
+The card silhouette fits `(5,1)` to `(27,31)` in a 32×32 frame. The
+Ultra-rare crown and tip stick out past that (`crowned_boxes`), so its body is
+as tall as every other rarity's. Fronts reserve
 the exact 16×16 window `(8,7)` to `(24,23)` for artwork. Illustrations fit a
 14×14 safe area inside their 16×16 cards. Ground cards use the rarity backs,
 reduced from the original painted sources, inside `(3,1)` to `(13,15)`.

@@ -70,7 +70,8 @@ def fit_art(image,size,safe,palette):
 
 def card_frame(image,size,box,palette,window=None,tier=None):
     tile=Image.new('RGBA',size)
-    tile.alpha_composite(image.resize((box[2]-box[0],box[3]-box[1]),Image.Resampling.BOX),tuple(box[:2]))
+    # A box may reach past the tile (the Ultra-rare crown): the rest is cut off.
+    tile.paste(image.resize((box[2]-box[0],box[3]-box[1]),Image.Resampling.BOX),tuple(box[:2]))
     allowed=None if tier is None else {1,2,3,14,15,4+tier*2,5+tier*2}
     result=indexed(tile,palette,allowed)
     if tier is not None:
@@ -187,10 +188,13 @@ def build(spec_path,out=OUT,install=False):
     frame_sources=source_cells(spec['sources']['frames'],spec_path.parent)
     artwork=source_cells(spec['sources']['artwork'],spec_path.parent)
     if len(frame_sources)!=10 or len(artwork)!=len(spec['cards']):raise ValueError('Source/card counts do not match')
-    backs=[card_frame(im,spec['frame_size'],spec['card_box'],fp,tier=t)for t,im in enumerate(frame_sources[:5])]
-    faces=[card_frame(im,spec['frame_size'],spec['card_box'],fp,spec['art_window'],t)for t,im in enumerate(frame_sources[5:])]
+    # The Ultra-rare frame has a crown and a tip: its own box lets them stick
+    # out, so the card's body is as tall as every other rarity's.
+    box=lambda name,t:spec['crowned_boxes'][name]if t==4 else spec[name]
+    backs=[card_frame(im,spec['frame_size'],box('card_box',t),fp,tier=t)for t,im in enumerate(frame_sources[:5])]
+    faces=[card_frame(im,spec['frame_size'],box('card_box',t),fp,spec['art_window'],t)for t,im in enumerate(frame_sources[5:])]
     icons=[fit_art(im,spec['icon_size'],spec['icon_safe_size'],ap)for im in artwork]
-    ground=[card_frame(im,spec['ground_size'],spec['ground_box'],fp,tier=t)for t,im in enumerate(frame_sources[:5])]
+    ground=[card_frame(im,spec['ground_size'],box('ground_box',t),fp,tier=t)for t,im in enumerate(frame_sources[:5])]
     backs=shine_frames(backs);faces=shine_frames(faces,spec['art_window'])
     sheets={name:save_sheet(out,name,tiles,palette)for name,tiles,palette in [('card_back',backs,fp),('card_face',faces,fp),('card_icons',icons,ap),('card',ground,fp)]}
     masters=out/'masters';masters.mkdir(exist_ok=True)

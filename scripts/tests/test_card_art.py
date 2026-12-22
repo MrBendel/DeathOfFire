@@ -38,6 +38,15 @@ class CardArtTests(unittest.TestCase):
                 frames.append(frame.tobytes())
             self.assertEqual(len(set(frames)),10)
 
+    def test_every_rarity_has_the_same_body_height(self):
+        for name,size,rows in [('card_back',32,(1,30)),('card_face',32,(1,30)),('card',16,(1,14))]:
+            with Image.open(ROOT/f'graphics/{name}.bmp')as im:
+                for tier in range(5):
+                    frame=im.crop((0,tier*size,size,(tier+1)*size))
+                    # Crown points and tips are thin: a body row is wide.
+                    body=[y for y in range(size)if sum(p!=0 for p in frame.crop((0,y,size,y+1)).tobytes())>=size*.4]
+                    self.assertEqual((body[0],body[-1]),rows,f'{name} tier {tier}')
+
     def test_tiers_are_distinct_and_kind_order_matches_game(self):
         for name,size in [('card_back',32),('card_face',32),('card',16)]:
             with Image.open(ROOT/f'graphics/{name}.bmp')as im:
