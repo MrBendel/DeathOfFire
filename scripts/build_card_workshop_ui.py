@@ -5,9 +5,9 @@ the same 16-colour palette and shapes, cut to sizes the GBA can draw without
 stretching a panel's rounded rim:
 
   card_ui_symbols  16x16  gem, spark, arrow, lock (Codex's, unchanged)
-  card_ui_buttons  32x16  left and right half of a button: button, enhance,
-                          accent, disabled. A button is the two halves side by
-                          side; they may overlap, since the middle is flat.
+  card_ui_buttons  32x16  the card screen's buttons with their words drawn in:
+                          for each word, five styles of a left and a right
+                          half, 24 pixels apart (they share the middle)
   card_ui_select   32x32  the lavender ring behind the chosen card
   card_ui_meter    8x8    growth meter: left cap, right cap, then a middle
                           segment with 0..8 pixels of mint fill, then the same
@@ -53,22 +53,51 @@ def save_sheet(name, frames, size, kind='sprite'):
     (GFX / f'{name}.json').write_text(json.dumps(meta, indent=2) + '\n')
 
 
-# Fill, edge, light, shadow: Codex's button, enhance, accent and disabled.
-# Buttons: ready, chosen Enhance (mint), chosen (lavender), can't be used
-# (dark), and chosen but can't be used (dark with a lavender rim).
-STYLES = [(4, 6, 7, 1), (13, 14, 14, 12), (10, 11, 11, 9), (2, 4, 5, 1), (2, 11, 3, 1)]
+# The buttons' words, in the workshop's order (button in dof_workshop_scene.cpp).
+BUTTONS = ['Enhance', 'Awaken', 'Fuse', 'Scrap']
+
+# Fill, rim, top light, lettering, and the light caught under each letter:
+# ready, chosen Enhance (mint), chosen (lavender), can't be used (dark), and
+# chosen but can't be used (dark with a lavender rim). The lettering is a
+# shade of the button's own colour, never the screen's cream with a shadow.
+STYLES = [(4, 6, 5, 8, None), (13, 14, 14, 1, 14), (10, 11, 11, 1, 11),
+          (2, 4, 3, 5, None), (2, 11, 3, 6, None)]
+BUTTON_WIDTH = 56
+
+
+def lettering(word):
+    """The word's pixels in the game font, without its shadow: (x, y) with the
+    capitals' top row at 0."""
+    font = Image.open(GFX / 'dof_font.bmp')
+    pixels = []
+    x = 0
+    for ch in word:
+        cell = (ord(ch) - 33) * 16
+        body = [(gx, gy) for gy in range(16) for gx in range(8) if font.getpixel((gx, cell + gy)) >= 3]
+        pixels += [(x + gx, gy - 5) for gx, gy in body]
+        x += max(gx for gx, _ in body) + 2
+    return pixels, x - 1
 
 
 def buttons():
+    # Fifteen rows tall, so the seven-row capitals have four clear above and
+    # below. The halves share their middle eight columns.
     frames = []
-    for fill, edge, light, shadow in STYLES:
-        im = blank((64, 16))
-        d = ImageDraw.Draw(im)
-        d.rounded_rectangle((0, 2, 63, 15), radius=4, fill=shadow)
-        d.rounded_rectangle((0, 0, 63, 13), radius=4, fill=fill, outline=edge)
-        d.line((4, 1, 59, 1), fill=light)
-        frames.append(im.crop((0, 0, 32, 16)))
-        frames.append(im.crop((32, 0, 64, 16)))
+    for word in BUTTONS:
+        pixels, width = lettering(word)
+        left = (BUTTON_WIDTH - width) // 2
+        for fill, rim, light, ink, glint in STYLES:
+            im = blank((BUTTON_WIDTH, 16))
+            d = ImageDraw.Draw(im)
+            d.rounded_rectangle((0, 0, BUTTON_WIDTH - 1, 14), radius=4, fill=fill, outline=rim)
+            d.line((4, 1, BUTTON_WIDTH - 5, 1), fill=light)
+            if glint is not None:
+                for x, y in pixels:
+                    im.putpixel((left + x, 4 + y + 1), glint)
+            for x, y in pixels:
+                im.putpixel((left + x, 4 + y), ink)
+            frames.append(im.crop((0, 0, 32, 16)))
+            frames.append(im.crop((BUTTON_WIDTH - 32, 0, BUTTON_WIDTH, 16)))
     save_sheet('card_ui_buttons', frames, (32, 16))
 
 

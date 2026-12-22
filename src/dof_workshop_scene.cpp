@@ -71,7 +71,7 @@ namespace
 
     enum class mode { collection, card, fuse, scrap };
     enum button : int { enhance, awaken, fuse, scrap, button_count };
-    constexpr const char* button_names[button_count] = { "Enhance", "Awaken", "Fuse", "Scrap" };
+    constexpr int button_style_count = 5;       // card_ui_buttons: word, style, half
 
     // Symbols sheet frames.
     constexpr int gem_symbol = 0;
@@ -167,7 +167,6 @@ scene workshop_scene(save_data& save)
     text_sprites info;
     text_sprites lines;
     text_sprites message;
-    text_sprites labels;
     text_sprites grid_text;
 
     bn::vector<bn::sprite_ptr, 32> cards;          // faces and icons
@@ -496,9 +495,7 @@ scene workshop_scene(save_data& save)
 
     auto draw_buttons = [&]()
     {
-        labels.clear();
         chrome.clear();
-        text.set_center_alignment();
         for(int b = 0; b < button_count; ++b)
         {
             int x = -87 + b * 58;
@@ -506,13 +503,13 @@ scene workshop_scene(save_data& save)
             workshop_probe.button_styles[b] = style;
             for(int half = 0; half < 2; ++half)
             {
-                if(auto s = bn::sprite_items::card_ui_buttons.create_sprite_optional(x - 12 + half * 24, 66, style * 2 + half))
+                if(auto s = bn::sprite_items::card_ui_buttons.create_sprite_optional(
+                       x - 12 + half * 24, 66, (b * button_style_count + style) * 2 + half))
                 {
                     s->set_z_order(2);
                     chrome.push_back(bn::move(*s));
                 }
             }
-            (void) text.generate_optional(x, 66, button_names[b], labels);
         }
     };
 
@@ -630,7 +627,6 @@ scene workshop_scene(save_data& save)
             info.clear();
             lines.clear();
             message.clear();
-            labels.clear();
             grid_text.clear();
             cards.clear();
             chrome.clear();
