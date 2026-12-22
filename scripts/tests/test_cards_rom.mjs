@@ -98,7 +98,7 @@ assert.deepEqual(p.hand_kinds.slice(0, 3), order.slice(0, 3), 'The best hand is 
 //    kind on its own (rarest first, then card-list order), one per kind in
 //    the hand: A takes a card out, puts it in, or swaps in another rarity of
 //    a kind already there. Take the top card out, act on cards 3 and 4
-//    (one may meet a full hand), then set out. (test_hand_rom.mjs covers the
+//    (with a full hand, a second A gives up the first slot), then set out. (test_hand_rom.mjs covers the
 //    screen itself.)
 function ownedList(sram) {
   const list = [];
@@ -113,7 +113,7 @@ function simA(row) {
   if (at >= 0 && simHand[at].tier !== c.tier) simHand[at] = c;
   else if (at >= 0) simHand.splice(at, 1);
   else if (simHand.length < 3) simHand.push(c);
-  else wasFull = true;
+  else { press(BTN.A); simHand[0] = c; wasFull = true; }     // the first slot
 }
 press(BTN.A); simA(0);                          // card 0: take out
 assert.equal(probe().hand_size, 3, 'Nothing is saved until you leave');
@@ -128,7 +128,7 @@ const chosen = simHand.map(h => h.k);
 assert.equal(p.found_run, 0, 'A new run has found nothing yet');
 assert.deepEqual(p.hand_kinds.slice(0, simHand.length), chosen, 'The run uses the chosen hand');
 assert.deepEqual(p.hand_tiers.slice(0, simHand.length), simHand.map(h => h.tier), 'at the chosen rarities');
-assert.equal(p.hand_size, simHand.length, wasFull ? 'The full hand turned a card away' : 'The hand has what was chosen');
+assert.equal(p.hand_size, simHand.length, wasFull ? 'The full hand stayed full' : 'The hand has what was chosen');
 
 // 6. The hand's stats: a hand with Thick Hide has more health.
 const THICK_HIDE = 6;

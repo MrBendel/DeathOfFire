@@ -5,6 +5,8 @@
 // The hand is on top, your cards in a row under it (six to a page), and what
 // the chosen one does under that. A puts it in, takes it out, or swaps it
 // for the rarity of that kind already there; the slot it would touch lifts.
+// With a full hand, A on a new kind moves the cursor up to the slots to choose
+// which card it replaces: the text then describes that card, B goes back.
 // SELECT opens the card workshop and comes back here, START sets out.
 //
 // The look and feel are the workshop's (include/dof_menu.h).
@@ -113,6 +115,7 @@ scene hand_scene()
     bool flight_in = false;
 
     int selected = 0;
+    int replacing = -1;         // choosing the slot the selected card takes
     int shine = 0;
     direction_keys keys;
     hand_cursor cursor(row_x - 17, row_y + 4);
@@ -194,11 +197,11 @@ scene hand_scene()
         }
     };
 
-    // The chosen card: its name and level, what it does, and the attributes
+    // The card under the cursor: its name and level, what it does, and the attributes
     // it has unlocked.
     auto draw_detail = [&]()
     {
-        card_id card = owned[selected];
+        card_id card = replacing >= 0 ? hand.cards[replacing] : owned[selected];
         detail.clear();
         detail_icons.clear();
         text.set_left_alignment();
@@ -234,12 +237,15 @@ scene hand_scene()
         }
 
         bn::string<40> line;
-        bool works = true;
         int at = hand_index(hand, card.kind);
-        if(at < 0)
+        if(replacing >= 0)
         {
-            works = hand.size < slots;
-            line = works ? "Put in hand" : "Hand full: take one out";
+            line = "Put in ";
+            line += card_kind(owned[selected].kind).name;
+        }
+        else if(at < 0)
+        {
+            line = hand.size < slots ? "Put in hand" : "Replace a card";
         }
         else if(hand.cards[at].tier == card.tier)
         {
@@ -252,9 +258,43 @@ scene hand_scene()
             line += " Lv ";
             line += bn::to_string<4>(card_level(hand.cards[at]));
         }
-        help.draw(text, line, works);
+        help.draw(text, line, true);
         hand_probe.help_width = help.widest;
-        cursor.point_at(column_x(selected) - 17, row_y + 4);
+        if(replacing >= 0)
+        {
+            cursor.point_at(slot_x(replacing) - 17, slot_y + 4);
+        }
+        else
+        {
+            cursor.point_at(column_x(selected) - 17, row_y + 4);
+        }
+    };
+
+    // The selected card flies between the row and slot `at`. The hand itself
+    // has already changed: nothing waits for the flight.
+    auto fly = [&](int at, bool in)
+    {
+        if(in)
+        {
+            bn::sound_items::sfx_ember.play(0.6);
+        }
+        else
+        {
+            bn::sound_items::sfx_select.play(0.5);
+        }
+        if(! in || flight >= 0)
+        {
+            draw_hand();
+        }
+        flyer.clear();
+        flight = 0;
+        flight_in = in;
+        flight_from_x = in ? column_x(selected) : slot_x(at);
+        flight_to_x = in ? slot_x(at) : column_x(selected);
+        make_card(flight_from_x, in ? row_y : slot_y, owned[selected], -3, flyer);
+        draw_header();
+        draw_ticks();
+        draw_detail();
     };
 
     for(int i = 0; i < slots; ++i)
@@ -303,7 +343,30 @@ scene hand_scene()
         else if(keys.up || bn::keypad::l_pressed()) moved = bn::max(selected - page_size, 0);
         else if(keys.down || bn::keypad::r_pressed()) moved = bn::min(selected + page_size, count - 1);
 
-        if(moved != selected)
+        if(replacing >= 0)
+        {
+            int slot = keys.left ? bn::max(replacing - 1, 0) :
+                       keys.right ? bn::min(replacing + 1, hand.size - 1) : replacing;
+            if(slot != replacing)
+            {
+                replacing = slot;
+                bn::sound_items::sfx_select.play(0.3);
+                draw_detail();
+            }
+            else if(bn::keypad::a_pressed())
+            {
+                hand.cards[slot] = owned[selected];
+                replacing = -1;
+                fly(slot, true);
+            }
+            else if(bn::keypad::b_pressed())
+            {
+                replacing = -1;
+                bn::sound_items::sfx_select.play(0.5);
+                draw_detail();
+            }
+        }
+        else if(moved != selected)
         {
             selected = moved;
             bn::sound_items::sfx_select.play(0.3);
@@ -321,12 +384,11 @@ scene hand_scene()
         {
             card_id card = owned[selected];
             int at = hand_index(hand, card.kind);
-            bool in = true;
-            bool changed = true;
 
             if(at >= 0 && hand.cards[at].tier != card.tier)
             {
                 hand.cards[at] = card;          // another rarity of the same kind
+                fly(at, true);
             }
             else if(at >= 0)
             {
@@ -335,43 +397,17 @@ scene hand_scene()
                     hand.cards[i] = hand.cards[i + 1];
                 }
                 --hand.size;
-                in = false;
+                fly(at, false);
             }
             else if(hand.size < slots)
             {
-                at = hand.size;
                 hand.cards[hand.size++] = card;
+                fly(hand.size - 1, true);
             }
             else
             {
-                changed = false;
-                bn::sound_items::sfx_hurt.play(0.3);    // the help bar says why
-            }
-
-            if(changed)
-            {
-                // The card flies between the row and its slot. The hand
-                // itself has already changed: nothing waits for the flight.
-                if(in)
-                {
-                    bn::sound_items::sfx_ember.play(0.6);
-                }
-                else
-                {
-                    bn::sound_items::sfx_select.play(0.5);
-                }
-                if(! in || flight >= 0)
-                {
-                    draw_hand();
-                }
-                flyer.clear();
-                flight = 0;
-                flight_in = in;
-                flight_from_x = in ? column_x(selected) : slot_x(at);
-                flight_to_x = in ? slot_x(at) : column_x(selected);
-                make_card(flight_from_x, in ? row_y : slot_y, card, -3, flyer);
-                draw_header();
-                draw_ticks();
+                replacing = 0;
+                bn::sound_items::sfx_select.play(0.5);
                 draw_detail();
             }
         }
@@ -414,8 +450,9 @@ scene hand_scene()
             }
         }
 
-        // The card in the hand that A would take out or swap lifts a little.
-        int touched = hand_index(hand, owned[selected].kind);
+        // The card in the hand that A would take out or swap lifts a little,
+        // and so does the new card waiting for a slot.
+        int touched = replacing >= 0 ? replacing : hand_index(hand, owned[selected].kind);
         for(int i = 0; i * 2 + 1 < hand_cards.size(); ++i)
         {
             int y = slot_y - (i == touched ? lift : 0);
@@ -428,8 +465,11 @@ scene hand_scene()
             }
         }
         int first = selected / page_size * page_size;
-        for(int i = 0; i * 2 < row_cards.size() && ! new_page; ++i)
+        for(int i = 0; i * 2 + 1 < row_cards.size() && ! new_page; ++i)
         {
+            int y = row_y - (replacing >= 0 && first + i == selected ? lift : 0);
+            row_cards[i * 2].set_y(y);
+            row_cards[i * 2 + 1].set_y(y - 1);
             set_card_frame(row_cards[i * 2], bn::sprite_items::card_face.tiles_item(),
                            card_art::frame(owned[first + i].tier, shine));
         }
@@ -438,6 +478,8 @@ scene hand_scene()
 
         hand_probe.selected = selected;
         hand_probe.count = count;
+        hand_probe.replacing = replacing;
+        hand_probe.kind = owned[selected].kind;
         hand_probe.size = hand.size;
         hand_probe.slots = slots;
         for(int i = 0; i < max_hand_slots; ++i)

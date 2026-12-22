@@ -65,6 +65,8 @@ namespace dof
         int detail_width;   // widest effect line
         int free_tiles;
         int free_sprites;
+        int replacing;      // the slot a new card would take, or -1
+        int kind;           // of the selected card
     };
     extern hand_probe_t hand_probe;
 

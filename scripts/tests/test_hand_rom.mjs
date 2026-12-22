@@ -1,6 +1,6 @@
 // The hand screen (docs/CARDS.md), through the buttons only: the row of
-// cards and its pages, putting in, taking out, swapping a rarity, a full
-// hand, six slots, the trip to the workshop and back, and that every card's
+// cards and its pages, putting in, taking out, swapping a rarity, choosing
+// what a full hand gives up, six slots, the trip to the workshop and back, and that every card's
 // text fits and leaves sprite memory with a full collection.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,10 +16,10 @@ function ints(name, n) {
   return Array.from({ length: n }, (_, i) => v.getInt32(i * 4, true));
 }
 function hs() {
-  const v = ints('hand_probe', 20);
+  const v = ints('hand_probe', 22);
   return { selected: v[0], count: v[1], size: v[2], slots: v[3],
     cards: v.slice(4, 4 + v[2]).map((k, i) => `${k}/${v[10 + i]}`),
-    help_width: v[16], detail_width: v[17], free_tiles: v[18], free_sprites: v[19] };
+    help_width: v[16], detail_width: v[17], free_tiles: v[18], free_sprites: v[19], replacing: v[20], kind: v[21] };
 }
 const step = (b = 0) => { emu.setButtons(b); emu.step(); };
 const idle = (n) => { for (let i = 0; i < n; i++) step(); };
@@ -58,11 +58,29 @@ press(BTN.A, 3); shot('flying');
 idle(14);
 assert.deepEqual(hs().cards, [...best.slice(1), best[0]], 'Put back');
 
-// 3. A full hand turns a new kind away.
+// 3. A full hand asks which card a new kind replaces. B backs out of that
+//    without leaving the screen; START and SELECT wait for an answer.
+const full = hs().cards;
 for (let i = 0; i < 3; i++) press(BTN.RIGHT);
-press(BTN.A);
-assert.deepEqual(hs().cards, [...best.slice(1), best[0]], 'The full hand is unchanged');
+const fresh = hs().selected;
 shot('full');
+press(BTN.A);
+assert.deepEqual([hs().replacing, hs().cards], [0, full], 'Choosing a slot, nothing changed yet');
+press(BTN.LEFT); assert.equal(hs().replacing, 0, 'Left stops at the first slot');
+press(BTN.RIGHT); shot('replace');
+press(BTN.RIGHT); press(BTN.RIGHT);
+assert.deepEqual([hs().replacing, hs().selected], [2, fresh], 'Right stops at the last slot; the new card stays chosen');
+press(BTN.START, 40); press(BTN.SELECT, 40);
+assert.equal(hs().replacing, 2, 'START and SELECT do nothing here');
+press(BTN.B, 40);
+assert.deepEqual([hs().replacing, hs().selected, hs().cards], [-1, fresh, full], 'B keeps the hand as it was');
+press(BTN.A); press(BTN.RIGHT); press(BTN.A);
+h = hs();
+assert.equal(h.replacing, -1);
+assert.deepEqual([h.cards[0], h.cards[2]], [full[0], full[2]], 'The other slots are untouched');
+assert.ok(!full.includes(h.cards[1]), 'The new card took the middle slot');
+shot('replaced');
+boot(sram);                                              // the best hand again
 
 // 4. R turns the page; another rarity of a kind in the hand swaps in place.
 press(BTN.L);
@@ -90,7 +108,7 @@ six[SLOTS] = 6;
 boot(six);
 h = hs();
 assert.equal(h.slots, 6);
-let added = 0;
+let added = 0, asked = 0;
 const visited = new Set();
 let tiles = h.free_tiles, sprites = h.free_sprites;
 for (let i = 0; i < 41; i++) {
@@ -100,6 +118,18 @@ for (let i = 0; i < 41; i++) {
   if (i === 8) shot('six');
   h = hs();
   tiles = Math.min(tiles, h.free_tiles); sprites = Math.min(sprites, h.free_sprites);
+  // Every new kind's name fits the question, with sprite memory to spare.
+  if (h.size === 6 && !h.cards.some(c => c.split('/')[0] === String(h.kind))) {
+    press(BTN.A);
+    assert.equal(hs().replacing, 0, `Card ${h.selected} asks for a slot`);
+    for (let s = 1; s < 6; s++) {
+      press(BTN.RIGHT, 4);
+      tiles = Math.min(tiles, hs().free_tiles); sprites = Math.min(sprites, hs().free_sprites);
+    }
+    assert.equal(hs().replacing, 5);
+    if (!asked++) shot('replace-six');
+    press(BTN.B);
+  }
   press(BTN.RIGHT, 6);
 }
 h = hs();

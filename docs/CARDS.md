@@ -25,8 +25,10 @@ what was built). Numbers below are placeholders until playtesting.
 - **Choosing the hand (step 2):** leaving camp (the gate, or START) opens
   the hand screen: your slots on top, then every card you own in a row,
   rarest first, six to a page (L/R), and what the chosen one does. A puts a
-  card in, takes it out, or replaces the rarity of that kind already there;
-  a full hand says so. START sets out, SELECT opens the card workshop, B
+  card in, takes it out, or replaces the rarity of that kind already there.
+  With a full hand, A on a new kind asks which slot it takes: the cursor
+  goes up to the slots, the text describes the card you'd lose, A swaps and
+  B backs out. START sets out, SELECT opens the card workshop, B
   goes back to camp; either way the choice is saved and
   the next run starts with it. Until you've chosen, the hand is your best
   three. With no cards yet, the screen is skipped.
