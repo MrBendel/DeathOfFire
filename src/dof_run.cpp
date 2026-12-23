@@ -49,6 +49,7 @@
 #include "bn_sprite_items_cairn_stone.h"
 #include "bn_sprite_items_thornhide_l.h"
 #include "bn_sprite_items_thornhide_r.h"
+#include "bn_sprite_items_gloommaw.h"
 #include "bn_sprite_items_warden.h"
 #include "bn_sprite_items_fireball.h"
 #include "bn_sprite_items_ember.h"
@@ -201,11 +202,12 @@ namespace
         hurler,
         thornhide,
         brood_glob,
+        gloommaw,
     };
 
     bool is_boss(enemy_kind kind)
     {
-        return kind == enemy_kind::warden || kind == enemy_kind::thornhide;
+        return kind == enemy_kind::warden || kind == enemy_kind::thornhide || kind == enemy_kind::gloommaw;
     }
 
     // Sequential 6-World Biome Progression helpers:
@@ -230,7 +232,7 @@ namespace
     constexpr const char* boss_title_for_room(int r)
     {
         return r == 4  ? "Thornhide, the Rootbreaker" :
-               r == 6  ? "Mire Matriarch" :
+               r == 6  ? "Gloommaw, the Mire Maw" :
                r == 9  ? "Sunstone Warden" :
                r == 11 ? "Crystal Behemoth" :
                r == 13 ? "Glacier Sovereign" :
@@ -240,7 +242,7 @@ namespace
     constexpr bn::string_view boss_short_name_for_room(int r)
     {
         return r == 4  ? bn::string_view("Thornhide") :
-               r == 6  ? bn::string_view("Matriarch") :
+               r == 6  ? bn::string_view("Gloommaw") :
                r == 9  ? bn::string_view("Sunstone") :
                r == 11 ? bn::string_view("Behemoth") :
                r == 13 ? bn::string_view("Glacier") :
@@ -283,6 +285,7 @@ namespace
         case enemy_kind::mauler: return bn::sprite_items::mossback_mauler;
         case enemy_kind::hurler: return bn::sprite_items::cairn_hurler;
         case enemy_kind::thornhide: return bn::sprite_items::thornhide_l;
+        case enemy_kind::gloommaw: return bn::sprite_items::gloommaw;
         default: return bn::sprite_items::warden;
         }
     }
@@ -292,6 +295,7 @@ namespace
         return kind == enemy_kind::imp ? enemy_art::hound::death_duration :
                kind == enemy_kind::glob ? enemy_art::glob::death_duration :
                kind == enemy_kind::brood_glob ? enemy_art::brood_glob::death_duration :
+               kind == enemy_kind::gloommaw ? 36 :
                kind == enemy_kind::bramble ? enemy_art::bramble::death_duration :
                kind == enemy_kind::mauler ? enemy_art::mauler::death_duration :
                kind == enemy_kind::hurler ? enemy_art::hurler::death_duration :
@@ -2457,6 +2461,7 @@ namespace
             return kind == enemy_kind::imp || kind == enemy_kind::bramble ? 5 : kind == enemy_kind::wraith ? 7 :
                    kind == enemy_kind::glob ? 6 : kind == enemy_kind::mauler || kind == enemy_kind::hurler ? 11 :
                    kind == enemy_kind::brood_glob ? 15 :
+                   kind == enemy_kind::gloommaw ? 18 :
                    kind == enemy_kind::thornhide ? 20 : 14;
         }
 
@@ -2546,7 +2551,7 @@ namespace
             {
                 if(bn::keypad::r_held() && bn::keypad::b_held() && bn::keypad::select_pressed())
                 {
-                    _room_override = first_boss_room;
+                    _room_override = bn::keypad::left_held() ? 6 : first_boss_room;
                     _next_shape = -1;
                     fade_to_black();
                     return true;
@@ -2956,7 +2961,7 @@ namespace
             int base_hp = kind == enemy_kind::imp || kind == enemy_kind::glob || kind == enemy_kind::bramble ? 3 :
                           kind == enemy_kind::brood_glob ? 16 :
                           kind == enemy_kind::mauler ? 8 : kind == enemy_kind::hurler ? 6 : kind == enemy_kind::wraith ? 4 :
-                          kind == enemy_kind::thornhide ? 30 : 40;
+                          kind == enemy_kind::thornhide ? 30 : kind == enemy_kind::gloommaw ? 32 : 40;
             int hp = scaled_hp(base_hp, ! is_boss(kind));
             if(! is_boss(kind)) ++pressure_probe.room_enemies;
             if(base_hp == 3) pressure_probe.fodder_hp = hp;
@@ -3015,6 +3020,11 @@ namespace
                 }
             }
 
+            if(kind == enemy_kind::gloommaw)
+            {
+                e.shadow.set_scale(bn::fixed(2.2), bn::fixed(1.6));
+                e.timer = 55;
+            }
             if(kind == enemy_kind::warden)
             {
                 e.spawn = spawn_reveal + spawn_telegraph + 20;
@@ -3031,7 +3041,13 @@ namespace
                     add_enemy(enemy_kind::thornhide, _room.boss_spawn());
                     return;
                 }
-                if(room == 6 || room == 11 || room == 13)
+                if(room == 6)
+                {
+                    // World 2 Mega-Boss: Gloommaw, the Mire Maw in Bog Hollow!
+                    add_enemy(enemy_kind::gloommaw, _room.boss_spawn());
+                    return;
+                }
+                if(room == 11 || room == 13)
                 {
                     // Biome Boss Encounters: Mire Matriarch (Marsh), Crystal Behemoth (Cavern), Glacier Sovereign (Frostpeak)
                     add_enemy(enemy_kind::brood_glob, _room.boss_spawn());
@@ -5076,6 +5092,7 @@ namespace
                             e.kind == enemy_kind::wraith ? enemy_art::wisp::flash_frame :
                             e.kind == enemy_kind::glob ? enemy_art::glob::flash_frame :
                             e.kind == enemy_kind::brood_glob ? enemy_art::brood_glob::flash_frame :
+                            e.kind == enemy_kind::gloommaw ? 13 :
                             e.kind == enemy_kind::bramble ? enemy_art::bramble::flash_frame :
                             e.kind == enemy_kind::mauler ? enemy_art::mauler::flash_frame :
                             e.kind == enemy_kind::hurler ? enemy_art::hurler::flash_frame :
@@ -5184,6 +5201,9 @@ namespace
                 {
                 case enemy_kind::thornhide:
                     update_thornhide(e, d2, to_hero);
+                    break;
+                case enemy_kind::gloommaw:
+                    update_gloommaw(e, d2, to_hero, boss_miniboss_pos, boss_miniboss_kind);
                     break;
                 case enemy_kind::hurler:
                     if(e.attack_tick < 0)
@@ -5436,7 +5456,7 @@ namespace
                 }
 
                 if(e.elite && e.attack_tick < 0) e.pos += (e.pos - prev_epos) / 3;
-                if(e.kind != enemy_kind::thornhide) e.pos += (e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler || e.kind == enemy_kind::brood_glob) ? e.knock / 4 : e.knock;
+                if(e.kind != enemy_kind::thornhide && e.kind != enemy_kind::gloommaw) e.pos += (e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler || e.kind == enemy_kind::brood_glob) ? e.knock / 4 : e.knock;
                 e.knock = bn::fixed_point(e.knock.x() * bn::fixed(0.75), e.knock.y() * bn::fixed(0.75));
                 bool can_float = (e.kind == enemy_kind::wraith);
                 bn::fixed_point desired = e.pos;
@@ -5498,6 +5518,15 @@ namespace
                     }
                 }
 
+                if(e.kind == enemy_kind::gloommaw)
+                {
+                    // Airborne during leap (state 2) = no contact damage; belly-flop impact (state 3, first 6 frames) = wide slam!
+                    can_hurt = (e.state != 2);
+                    if(e.state == 3 && e.timer > 20)
+                    {
+                        touch = 30;
+                    }
+                }
                 if((can_hurt && dist2(e.pos, _pos) < touch * touch) || mauler_hit || boar_hit)
                 {
                     int old_hp = _hp;
@@ -5555,7 +5584,7 @@ namespace
                     {
                         bn::sound_items::sfx_boom.play_optional(1);
                         _shake = 30;
-                        if(it->kind == enemy_kind::warden)
+                        if(it->kind == enemy_kind::warden || it->kind == enemy_kind::gloommaw)
                         {
                             // Summoned mini-bosses / adds fall when the Mega-Boss is defeated!
                             for(enemy& other : _enemies)
@@ -5852,6 +5881,154 @@ namespace
             boss_probe.thorns_active = grown;
         }
 
+        void update_gloommaw(enemy& e, bn::fixed d2, bn::fixed to_hero,
+                             bn::vector<bn::fixed_point, 2>& boss_miniboss_pos, enemy_kind* boss_miniboss_kind)
+        {
+            --e.timer;
+            bool p2 = (e.boss_phase >= 1);
+
+            // Phase 2 transition at 50% HP: Mire Roar + summon a Jade Brood Glob mini-boss!
+            if(e.boss_phase == 0 && e.hp * 2 <= e.max_hp && e.state == 0)
+            {
+                e.boss_phase = 1;
+                e.state = 5;
+                e.timer = 36;
+                _shake = bn::max(_shake, 10);
+                bn::sound_items::sfx_boom.play_optional(0.8, 0.75, 0);
+                if(! boss_miniboss_pos.full())
+                {
+                    boss_miniboss_kind[boss_miniboss_pos.size()] = enemy_kind::brood_glob;
+                    boss_miniboss_pos.push_back(e.pos);
+                }
+                return;
+            }
+
+            switch(e.state)
+            {
+            case 0: // Heavy Mire Hop Stalk
+            {
+                int hop_phase = (e.anim / 9) % 4;
+                if(hop_phase == 2)
+                {
+                    e.pos += from_angle(to_hero, enemy_speed(p2 ? 0.85 : 0.65));
+                }
+                if(e.timer <= 0)
+                {
+                    if(d2 > 44 * 44 || _rng.get_int(2) == 0)
+                    {
+                        // Colossal Belly-Flop Leap!
+                        e.state = 1;
+                        e.timer = p2 ? 22 : 28;
+                        _fx.spawn(fx_kind::step_dust, e.pos, false, 2);
+                    }
+                    else
+                    {
+                        // Throat-Sac Spore Belch Volley!
+                        e.state = 4;
+                        e.timer = 38;
+                        e.attack_angle = to_hero;
+                    }
+                }
+                break;
+            }
+
+            case 1: // Belly-Flop Coiled Windup
+                if(e.timer <= 0)
+                {
+                    e.state = 2;
+                    e.timer = 36;
+                    e.attack_target = _pos;
+                    if(! e.attack_marker)
+                    {
+                        e.attack_marker = bn::sprite_items::mauler_mark.create_sprite_optional(project(e.pos), 0);
+                        if(e.attack_marker)
+                        {
+                            e.attack_marker->set_camera(_camera);
+                            e.attack_marker->set_z_order(995);
+                            e.attack_marker->set_blending_enabled(true);
+                        }
+                    }
+                    bn::sound_items::sfx_hit.play_optional(0.6, 0.7, 0);
+                }
+                break;
+
+            case 2: // Skyward Leap (tracks smoothly toward hero with floor landing mark!)
+            {
+                bn::fixed_point delta = _pos - e.pos;
+                if(e.timer > 10 && dist2(e.pos, _pos) > 8 * 8)
+                {
+                    e.pos += from_angle(angle_between(e.pos, _pos), enemy_speed(p2 ? 1.55 : 1.25));
+                }
+                if(e.attack_marker)
+                {
+                    e.attack_marker->set_position(project(e.pos));
+                    e.attack_marker->set_visible((e.timer / 3) % 2 == 0);
+                }
+                (void) delta;
+                if(e.timer <= 0)
+                {
+                    // MASSIVE BELLY-FLOP SLAM!
+                    e.attack_marker.reset();
+                    e.state = 3;
+                    e.timer = 26;
+                    _fx.spawn(fx_kind::burst, e.pos, false, 4);
+                    _fx.spawn(fx_kind::step_dust, e.pos, false, 2);
+                    bn::sound_items::sfx_boom.play_optional(0.85, 0.8, 0);
+                    _shake = bn::max(_shake, 11);
+
+                    int ring = p2 ? 8 : 6;
+                    bn::fixed offset = _rng.get_int(45);
+                    for(int i = 0; i < ring; ++i)
+                    {
+                        fire(e.pos, offset + bn::fixed(360 * i) / ring, enemy_speed(0.85));
+                    }
+                }
+                break;
+            }
+
+            case 3: // Belly-Flop Slam Recovery (punish window!)
+                if(e.timer <= 0)
+                {
+                    e.state = 0;
+                    e.timer = p2 ? 48 : 66;
+                }
+                break;
+
+            case 4: // Throat-Sac Spore Belch Volley
+                if(e.timer == 18)
+                {
+                    int spread = p2 ? 7 : 5;
+                    for(int i = 0; i < spread; ++i)
+                    {
+                        fire(e.pos, e.attack_angle + (i - spread / 2) * 16, enemy_speed(0.95));
+                    }
+                    bn::sound_items::sfx_boom.play_optional(0.55, 1.15, 0);
+                    _shake = bn::max(_shake, 4);
+                }
+                if(e.timer <= 0)
+                {
+                    e.state = 0;
+                    e.timer = p2 ? 52 : 70;
+                }
+                break;
+
+            default: // State 5: Phase 2 Mire Roar
+                if(e.timer == 18)
+                {
+                    for(int i = 0; i < 8; ++i)
+                    {
+                        fire(e.pos, bn::fixed(45 * i), enemy_speed(0.85));
+                    }
+                }
+                if(e.timer <= 0)
+                {
+                    e.state = 0;
+                    e.timer = 45;
+                }
+                break;
+            }
+        }
+
         void update_warden(enemy& e, bn::fixed d2, bn::fixed to_hero)
         {
             --e.timer;
@@ -5927,8 +6104,15 @@ namespace
                 e.shadow.set_position(project(e.pos));
                 return;
             }
-            int lift = e.kind == enemy_kind::warden || e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler || e.kind == enemy_kind::brood_glob ? warden_lift :
+            int lift = e.kind == enemy_kind::warden || e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler || e.kind == enemy_kind::brood_glob || e.kind == enemy_kind::gloommaw ? warden_lift :
                        e.kind == enemy_kind::wraith ? wraith_lift : imp_lift;
+            if(e.kind == enemy_kind::gloommaw && e.state == 2 && e.death_tick < 0)
+            {
+                // Parabolic skyward belly-flop arc (peaks ~92px high at mid-flight!)
+                int t = 36 - e.timer;
+                int arc = t * (36 - t) / 3;
+                lift += bn::min(arc, 92);
+            }
 
             e.sprite.set_position(project(e.pos, lift));
             e.sprite.set_z_order(depth_z(e.pos));
@@ -6118,6 +6302,38 @@ namespace
                         enemy_art::wisp::move_start + combat_art::pose_at(e.anim % enemy_art::wisp::move_duration, enemy_art::wisp::move_ticks);
                 break;
 
+            case enemy_kind::gloommaw:
+                item = &bn::sprite_items::gloommaw;
+                if(e.death_tick >= 0)
+                {
+                    frame = 10 + bn::min(2, e.death_tick / 12);
+                }
+                else if(e.flash)
+                {
+                    frame = 13;
+                }
+                else if(e.state == 1)
+                {
+                    frame = 4;
+                }
+                else if(e.state == 2)
+                {
+                    frame = 5;
+                }
+                else if(e.state == 3)
+                {
+                    frame = (e.timer > 12) ? 6 : 3;
+                }
+                else if(e.state == 4 || e.state == 5)
+                {
+                    frame = (e.timer > 20) ? 7 : (e.timer > 8) ? 8 : 9;
+                }
+                else
+                {
+                    frame = (e.anim / 9) % 4;
+                }
+                break;
+
             default:
                 item = &bn::sprite_items::warden;
                 frame = e.flash ? 4 : e.state == 1 ? 2 : e.state == 2 ? 3 : (e.anim / 16) % 2;
@@ -6177,7 +6393,9 @@ namespace
             if(boss)
             {
                 _text.set_center_alignment();
-                (void) _text.generate_optional(0, 64, boss->kind == enemy_kind::thornhide ? "THORNHIDE" : "WARDEN", _boss_name);
+                (void) _text.generate_optional(0, 64,
+                    boss->kind == enemy_kind::thornhide ? "THORNHIDE" :
+                    boss->kind == enemy_kind::gloommaw ? "GLOOMMAW" : "WARDEN", _boss_name);
             }
 
             for(int i = 0; i < bucket; ++i)
