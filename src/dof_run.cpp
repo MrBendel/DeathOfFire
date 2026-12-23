@@ -103,6 +103,7 @@
 #include "dof_card_art.h"
 #include "dof_card_animation.h"
 #include "dof_run_probe.h"
+#include "dof_pause_menu.h"
 #include "dof_pressure_probe.h"
 #include "dof_kill_streak.h"
 #include "dof_sprite_guard.h"
@@ -573,7 +574,6 @@ namespace
         explicit descent(const save_data& save) :
             _save(save),
             _camera(bn::camera_ptr::create(0, 0)),
-            _canopy(bn::regular_bg_items::canopy.create_bg(0, 0)),
             _avatar(_camera),
             _fx(_camera),
             _text(dof::sprite_font)
@@ -608,8 +608,7 @@ namespace
             _max_hp += _gear_hp;
             _hp = _max_hp;
 
-            _canopy.set_camera(_camera);
-            _canopy.set_priority(2);
+            create_canopy();
             _text.set_bg_priority(1);
         }
 
@@ -665,7 +664,7 @@ namespace
         bn::random _rng;
         bn::camera_ptr _camera;
         procedural_room _room;
-        bn::regular_bg_ptr _canopy;
+        bn::optional<bn::regular_bg_ptr> _canopy;
         hero_motor _motor;
         hero_avatar _avatar;
         fx_layer _fx;
@@ -1403,72 +1402,37 @@ namespace
             refresh_hud();
         }
 
-        // START: your hand (fixed for this run) and the cards found so far.
-        // Text goes out line by line only while sprite memory lasts, so a
-        // crowded screen shows less instead of running out.
-        void show_inventory()
+        // START: the pause menu (dof_pause_menu.cpp). The canopy layer is an
+        // empty placeholder, so the menu's windows borrow its background.
+        pause_choice show_pause_menu()
         {
-            dim_bg(0.6);
             _banner.clear();
             _toast_timer = 0;
             _card_face.reset();
             _card_icon.reset();
             _card_text.clear();
             _card_show = 0;
+            _streak_sprites.clear();
+            kill_streak.glyphs = 0;
+            _hearts.clear();        // behind the windows: the menu has its own
+            _ember_hud.clear();
+            _fx.clear();
+            _canopy.reset();
             bn::core::update();     // hand back what was just freed
-            bn::vector<bn::sprite_ptr, 80> lines;
-            auto line = [&](int x, int y, const bn::string_view& text)
-            {
-                if(bn::sprites::available_items_count() >= 12 &&
-                   bn::sprite_tiles::available_tiles_count() >= 64 && lines.size() < lines.max_size() - 8)
-                {
-                    (void) _text.generate_optional(x, y, text, lines);
-                }
-            };
-            bool full = bn::sprites::available_items_count() >= 70 &&
-                        bn::sprite_tiles::available_tiles_count() >= 400;
-            _text.set_left_alignment();
-            line(-108, -54, "Your hand");
-            for(int i = 0; i < _hand.size; ++i)
-            {
-                line(-100, -40 + i * (full ? 22 : 12), card_title(_hand.cards[i]));
-                if(full)
-                {
-                    line(-92, -29 + i * 22, card_effect(_hand.cards[i]));
-                }
-            }
-            if(_hand.size == 0)
-            {
-                line(-100, -40, "No cards yet: find them!");
-            }
-            bn::string<32> found = "Found this run: ";
-            found += bn::to_string<4>(_found_cards.size());
-            line(-108, 32, found);
-            if(full)
-            {
-                int shown = 0;
-                for(int i = _found_cards.size() - 1; i >= 0 && shown < 2; --i, ++shown)
-                {
-                    line(-100, 44 + shown * 12, card_title(_found_cards[i]));
-                }
-            }
-            _text.set_center_alignment();
-            line(0, 66, "B: back");
-            for(bn::sprite_ptr& s : lines)
-            {
-                s.set_bg_priority(0);
-            }
 
-            for(int frame = 0;; ++frame)
-            {
-                if(frame > 4 && (bn::keypad::start_pressed() || bn::keypad::b_pressed()))
-                {
-                    break;
-                }
-                bn::core::update();
-            }
+            pause_choice choice = pause_menu({ _hand, _found_cards, _book, _current_room_num, _hp, _max_hp,
+                                               _run_embers, is_boss_room_num(_current_room_num) });
+            create_canopy();
+            refresh_hud();
+            rebuild_kill_streak();
+            return choice;
+        }
 
-            dim_bg(0);
+        void create_canopy()
+        {
+            _canopy = bn::regular_bg_items::canopy.create_bg(0, 0);
+            _canopy->set_camera(_camera);
+            _canopy->set_priority(2);
         }
 
         void apply_relic(uint8_t relic_id)
@@ -2586,10 +2550,11 @@ namespace
                 }
                 else if(bn::keypad::l_pressed())
                 {
-                    constexpr reward_kind cycle[] = { reward_kind::cinder, reward_kind::spark, reward_kind::stoke, reward_kind::hearth };
-                    choose_boon(cycle[_debug_reward++ % 4]);
+                    choose_boon(debug_reward());
                 }
 
+                // The pause menu's Debug list does the same as the chords below.
+                pause_choice asked = pause_choice::resume;
                 if(bn::keypad::start_pressed() && bn::keypad::r_held())
                 {
                     // Playtest chord (R+START): drop a card at the hero's feet
@@ -2597,21 +2562,30 @@ namespace
                 }
                 else if(bn::keypad::start_pressed() && _hp > 0)
                 {
-                    show_inventory();
+                    asked = show_pause_menu();
+                    if(asked == pause_choice::boon)
+                    {
+                        choose_boon(debug_reward());
+                    }
+                    else if(asked == pause_choice::drop_card)
+                    {
+                        drop_card(_pos, 0);
+                    }
                 }
 
-                if(bn::keypad::r_held() && bn::keypad::select_pressed() && ! boss_room)
+                if((asked == pause_choice::clear_room || (bn::keypad::r_held() && bn::keypad::select_pressed())) &&
+                   ! boss_room)
                 {
                     // Playtest chord (R+SELECT): clear room immediately to test chest & doors
                     _enemies.clear();
                     wave = waves;
                 }
-                else if(bn::keypad::b_held() && bn::keypad::select_pressed())
+                else if(asked == pause_choice::walls || (bn::keypad::b_held() && bn::keypad::select_pressed()))
                 {
                     // Playtest chord (B+SELECT): show the room's collision edges
                     _room.set_collision_overlay(! _room.collision_overlay());
                 }
-                else if(bn::keypad::select_pressed())
+                else if(asked == pause_choice::next_arena || bn::keypad::select_pressed())
                 {
                     // Cycle through all 18 themed arenas in World order:
                     // Act I Woods -> Act II Desert -> Sunken Marsh -> Cavern -> Frostpeak -> Act III Ember Sanctum
@@ -3265,6 +3239,13 @@ namespace
             flame source = boon_info(id).source;
             int frame = source == flame::cinder ? 0 : source == flame::spark ? 1 : 2;
             return bn::sprite_items::flame_icons.create_sprite(x, y, frame);
+        }
+
+        // The playtest boon screens take turns.
+        reward_kind debug_reward()
+        {
+            constexpr reward_kind cycle[] = { reward_kind::cinder, reward_kind::spark, reward_kind::stoke, reward_kind::hearth };
+            return cycle[_debug_reward++ % 4];
         }
 
         // Up to 3 choices from a reward door. Stoke levels up a boon already held.

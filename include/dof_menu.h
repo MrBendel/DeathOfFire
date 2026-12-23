@@ -1,4 +1,4 @@
-// Pieces shared by the menu screens (the card workshop and the hand screen):
+// Pieces shared by the menu screens (the workshop, hand, pause, camp, Hearth):
 // one look and one feel. A hand cursor that glides and bobs, held directions
 // that repeat, the game font in rarity colours, and a help bar along the
 // bottom that says what A does, or why it can't, with B: Back beside it.
@@ -139,10 +139,11 @@ namespace dof::menu
     // The one cursor: it glides to where it points and bobs there.
     struct hand_cursor
     {
-        hand_cursor(int x, int y) :
+        hand_cursor(int x, int y, int bg_priority = 3) :
             _sprite(bn::sprite_items::card_ui_hand.create_sprite(x, y)), _x(x), _y(y), _to_x(x), _to_y(y)
         {
             _sprite.set_z_order(-8);
+            _sprite.set_bg_priority(bg_priority);
         }
 
         void point_at(int x, int y)
@@ -184,10 +185,10 @@ namespace dof::menu
             text.set_left_alignment();
             if(a_works)
             {
-                add_key(-105, key_a);
+                add_key(-105, key_a, text.bg_priority());
             }
             (void) text.generate_optional(a_works ? -94 : -108, help_y, line, _text);
-            add_key(74, key_b);
+            add_key(74, key_b, text.bg_priority());
             (void) text.generate_optional(84, help_y, "Back", _text);
             widest = bn::max(widest, text.width(line) + (a_works ? 14 : 0));
         }
@@ -196,10 +197,11 @@ namespace dof::menu
         bn::vector<bn::sprite_ptr, 40> _text;
         bn::vector<bn::sprite_ptr, 2> _keys;
 
-        void add_key(int x, int frame)
+        void add_key(int x, int frame, int bg_priority)
         {
             if(auto sprite = bn::sprite_items::card_ui_keys.create_sprite_optional(x, help_y, frame))
             {
+                sprite->set_bg_priority(bg_priority);
                 _keys.push_back(bn::move(*sprite));
             }
         }

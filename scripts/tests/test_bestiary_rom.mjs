@@ -8,7 +8,10 @@ function p(){return read('bestiary_probe',7)}
 function step(b=0){emu.setButtons(b);emu.step();return p()}
 function tap(b){for(let i=0;i<4;i++)step(b);for(let i=0;i<8;i++)step();}
 for(let i=0;i<220;i++)step();saveScreenshot(emu,`${out}/camp.png`,3);
-tap(BTN.SELECT);for(let i=0;i<65;i++)step();assert.equal(p()[0],1);assert.equal(p()[6],8);
+// SELECT opens the camp menu, whose fourth row is the bestiary. The menu keeps
+// its place only while you stay in camp, so it is the same walk every time.
+function open(){tap(BTN.SELECT);for(let i=0;i<3;i++)tap(BTN.DOWN);tap(BTN.A);for(let i=0;i<70;i++)step();}
+open();assert.equal(p()[0],1);assert.equal(p()[6],8);
 const results=[];
 for(let entry=0;entry<8;entry++){
  assert.equal(p()[1],entry);assert.equal(p()[5],entry===6?2:1);
@@ -30,7 +33,7 @@ for(let entry=0;entry<8;entry++){
  results.push({entry,poses});tap(BTN.RIGHT);
 }
 assert.equal(p()[1],0,'Entry list wraps forwards');tap(BTN.LEFT);assert.equal(p()[1],7,'Entry list wraps backwards');
-for(let n=0;n<3;n++){tap(BTN.B);for(let i=0;i<70;i++)step();assert.equal(p()[0],0);tap(BTN.SELECT);for(let i=0;i<70;i++)step();assert.equal(p()[0],1);}
+for(let n=0;n<3;n++){tap(BTN.B);for(let i=0;i<70;i++)step();assert.equal(p()[0],0);open();assert.equal(p()[0],1);}
 tap(BTN.B);for(let i=0;i<70;i++)step();tap(BTN.START);for(let i=0;i<220;i++)step();assert.equal(read('run_probe',1)[0],1,'Camp departure still starts room one');
 fs.writeFileSync(`${out}/results.json`,JSON.stringify(results,null,2));
 console.log('ROM bestiary: camp shortcut, all eight entries, every motion pose, real back views, native boss composite, wrapping, repeated exit/re-entry, and normal departure passed.');

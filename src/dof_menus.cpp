@@ -16,8 +16,16 @@
 #include "bn_math.h"
 #include "bn_sprite_palettes.h"
 #include "bn_sprite_text_generator.h"
+#include "bn_sprite_tiles.h"
+#include "bn_sprites.h"
 
 #include "bn_regular_bg_items_arena_camp.h"
+#include "bn_regular_bg_items_menu_camp_bg.h"
+#include "bn_regular_bg_items_menu_camp_open_bg.h"
+#include "bn_regular_bg_items_menu_hearth_bg.h"
+#include "bn_sprite_items_card_ui_pills.h"
+#include "bn_sprite_items_card_ui_stats.h"
+#include "bn_sprite_items_menu_ui_pip.h"
 #include "bn_sprite_items_camp_fire.h"
 #include "bn_sprite_items_camp_tent.h"
 #include "bn_sprite_items_camp_pavilion.h"
@@ -30,12 +38,15 @@
 
 #include "dof_font.h"
 #include "dof_cards.h"
+#include "dof_menu.h"
 #include "dof_iso.h"
 #include "dof_motor.h"
 #include "dof_avatar.h"
 
 namespace dof
 {
+
+menu_probe_t menu_probe;
 
 void dim_bg(bn::fixed amount)
 {
@@ -102,6 +113,23 @@ namespace
         }
         return 0;
     }
+
+    // The camp menu (SELECT): everywhere you can go from camp.
+    struct camp_item
+    {
+        const char* name;
+        const char* help;
+        scene to;
+    };
+
+    constexpr camp_item camp_items[] = {
+        { "Set out", "Pick your hand and go", scene::hand },
+        { "Cards", "Enhance, awaken, fuse", scene::workshop },
+        { "Hearth", "Buy upgrades", scene::hearth },
+        { "Bestiary", "Read about your foes", scene::bestiary },
+        { "Training", "Tune how you move", scene::lab },
+    };
+    constexpr int camp_items_count = sizeof(camp_items) / sizeof(camp_items[0]);
 }
 
 scene title_scene(save_data& save)
@@ -112,8 +140,8 @@ scene title_scene(save_data& save)
     bg.set_camera(camera);
 
     bn::sprite_text_generator text(dof::sprite_font);
-    text.set_bg_priority(1);
-    text.set_center_alignment();
+    text.set_bg_priority(0);
+    menu_probe = menu_probe_t();
 
     hero_motor motor;
     hero_avatar avatar(camera);
@@ -198,23 +226,165 @@ scene title_scene(save_data& save)
     };
     rebuild_camp_tier(tier);
 
-    // Top HUD header & dynamic bottom interaction prompt
-    text_sprites header;
-    text_sprites prompt;
-    auto refresh_header = [&]()
+    // A header and a help bar over the camp. The help bar says what A does
+    // at the station you're at, or which buttons open the menu and set out.
+    bn::regular_bg_ptr hud = bn::regular_bg_items::menu_camp_bg.create_bg(8, 48);
+    hud.set_priority(0);
+    menu::fonts fonts;
+    bn::vector<bn::sprite_ptr, 20> header;
+    bn::vector<bn::sprite_ptr, 20> prompt;
+    bn::vector<bn::sprite_ptr, 40> lines;       // the open menu
+    menu::help_bar help;
+
+    auto add = [&](const bn::sprite_item& item, int x, int y, int frame, bn::ivector<bn::sprite_ptr>& to)
     {
-        header.clear();
-        text.generate(0, -68, "DEATH OF FIRE", header);
-        bn::string<36> sub = "Camp Lv";
-        sub += bn::to_string<4>(tier + 1);
-        sub += "  Heat ";
-        sub += bn::to_string<4>(save.heat);
-        sub += "  Embers ";
-        sub += bn::to_string<6>(save.embers);
-        text.generate(0, -54, sub, header);
-        text.generate(0, 70, "SELECT: Bestiary", header);
+        if(auto sprite = item.create_sprite_optional(x, y, frame))
+        {
+            sprite->set_bg_priority(0);
+            to.push_back(bn::move(*sprite));
+        }
     };
-    refresh_header();
+    auto write = [&](int x, int y, const bn::string_view& line, bn::ivector<bn::sprite_ptr>& to)
+    {
+        if(! text.generate_optional(x, y, line, to))
+        {
+            ++menu_probe.dropped;
+        }
+    };
+    menu::plain_text(text);
+    text.set_left_alignment();
+    write(-108, menu::header_y, "Death of Fire", header);
+    write(6, menu::header_y, number_line("Heat ", save.heat), header);
+    add(bn::sprite_items::ember, 68, menu::header_y, 0, header);
+    write(77, menu::header_y, bn::to_string<8>(save.embers), header);
+
+    auto draw_prompt = [&](int station)
+    {
+        prompt.clear();
+        menu::plain_text(text);
+        text.set_left_alignment();
+        if(station >= 0)
+        {
+            constexpr const char* names[] = { "Set out", "Hearth upgrades", "Training", "Camp record" };
+            add(bn::sprite_items::card_ui_keys, -105, menu::help_y, menu::key_a, prompt);
+            write(-94, menu::help_y, names[station], prompt);
+        }
+        else
+        {
+            add(bn::sprite_items::card_ui_pills, -92, menu::help_y, 0, prompt);
+            write(-74, menu::help_y, "Menu", prompt);
+        }
+        add(bn::sprite_items::card_ui_pills, 73, menu::help_y, 1, prompt);
+        write(90, menu::help_y, "Go", prompt);
+    };
+
+    auto animate_camp = [&](int frame)
+    {
+        campfire.set_tiles(bn::sprite_items::camp_fire.tiles_item(), (frame / 10) % 2);
+        for(bn::sprite_ptr& br : braziers)
+        {
+            br.set_tiles(bn::sprite_items::props.tiles_item(), (frame / 10) % 2);
+        }
+    };
+
+    int menu_item = 0;      // remembered while you stay in camp
+
+    // SELECT: the camp's record on the left, where to go on the right.
+    // Returns where to go, or scene::title to stay.
+    auto open_menu = [&](int frame) -> scene
+    {
+        constexpr int list_y = -42;
+        constexpr int gap = 19;
+        menu::direction_keys keys;
+        menu_probe.screen = 1;
+        prompt.clear();
+        bn::sound_items::sfx_select.play(0.5);
+        bn::core::update();     // hand back what was just freed
+        hud.set_item(bn::regular_bg_items::menu_camp_open_bg);
+
+        text.set_left_alignment();
+        for(int i = 0; i < camp_items_count; ++i)
+        {
+            bool open = camp_items[i].to != scene::workshop || cards().found_total > 0;
+            if(open) menu::plain_text(text);
+            else menu::color_text(text, fonts.dim);
+            write(46, list_y + i * gap, camp_items[i].name, lines);
+        }
+        menu::plain_text(text);
+        const char* labels[] = { "Camp level", "Runs", "Wins", "Best room" };
+        const int values[] = { tier + 1, save.runs, save.wins, save.best_room };
+        for(int i = 0; i < 4; ++i)
+        {
+            text.set_left_alignment();
+            write(-108, -43 + i * 17, labels[i], lines);
+            text.set_right_alignment();
+            write(-7, -43 + i * 17, bn::to_string<8>(values[i]), lines);
+        }
+
+        menu::hand_cursor cursor(34, list_y + menu_item * gap + 3, 0);
+        scene to = scene::title;
+        bool dirty = true;
+        while(true)
+        {
+            bool open = camp_items[menu_item].to != scene::workshop || cards().found_total > 0;
+            if(dirty)
+            {
+                dirty = false;
+                help.draw(text, open ? camp_items[menu_item].help : "No cards yet: find them!", open);
+                cursor.point_at(34, list_y + menu_item * gap + 3);
+            }
+            cursor.update();
+            animate_camp(++frame);
+            menu_probe.item = menu_item;
+            menu_probe.works = open;
+            menu_probe.help_width = help.widest;
+            menu_probe.free_tiles = bn::sprite_tiles::available_tiles_count();
+            menu_probe.free_sprites = bn::sprites::available_items_count();
+            bn::core::update();
+            keys.update();
+
+            int next = keys.up ? bn::max(menu_item - 1, 0) :
+                       keys.down ? bn::min(menu_item + 1, camp_items_count - 1) : menu_item;
+            if(next != menu_item)
+            {
+                menu_item = next;
+                dirty = true;
+                bn::sound_items::sfx_select.play(0.3);
+            }
+            else if(bn::keypad::a_pressed())
+            {
+                if(open)
+                {
+                    to = camp_items[menu_item].to;
+                    break;
+                }
+                bn::sound_items::sfx_hurt.play(0.3);    // the help bar says why
+            }
+            else if(bn::keypad::start_pressed())
+            {
+                to = scene::hand;
+                break;
+            }
+            else if(bn::keypad::b_pressed() || bn::keypad::select_pressed())
+            {
+                break;
+            }
+        }
+
+        bn::sound_items::sfx_select.play(0.6);
+        menu_probe.screen = 0;
+        if(to != scene::title)
+        {
+            workshop_back = scene::title;
+            fade_to_black();
+            return to;
+        }
+        lines.clear();
+        help.clear();
+        bn::core::update();     // also uses up the B, so it isn't a dash
+        hud.set_item(bn::regular_bg_items::menu_camp_bg);
+        return to;
+    };
 
     bn::fixed_point cam_pos = project(start_world, 12);
     cam_pos.set_x(bn::clamp(cam_pos.x(), bn::fixed(-136), bn::fixed(136)));
@@ -225,30 +395,27 @@ scene title_scene(save_data& save)
     fade_from_black();
 
     int hovered_station = -2;
-    int ledger_timer = 0;
 
     for(int frame = 0;; ++frame)
     {
-        campfire.set_tiles(bn::sprite_items::camp_fire.tiles_item(), (frame / 10) % 2);
-        for(bn::sprite_ptr& br : braziers)
-        {
-            br.set_tiles(bn::sprite_items::props.tiles_item(), (frame / 10) % 2);
-        }
+        animate_camp(frame);
 
         // Press R in camp to preview camp growth tiers (Lv1 -> Lv4)
         if(bn::keypad::r_pressed())
         {
             tier = (tier + 1) % 4;
             rebuild_camp_tier(tier);
-            refresh_header();
             bn::sound_items::sfx_ember.play(0.45);
         }
 
         if(bn::keypad::select_pressed())
         {
-            bn::sound_items::sfx_select.play(0.6);
-            fade_to_black();
-            return scene::bestiary;
+            scene to = open_menu(frame);
+            if(to != scene::title)
+            {
+                return to;
+            }
+            hovered_station = -2;
         }
 
         // L: the card workshop (Enhance, Awaken, Fuse, Scrap).
@@ -325,37 +492,10 @@ scene title_scene(save_data& save)
             station = 3;  // Main Canvas Tent -> Camp Ledger
         }
 
-        if(ledger_timer > 0)
-        {
-            if(--ledger_timer == 0)
-            {
-                hovered_station = -2;
-            }
-        }
-        else if(station != hovered_station)
+        if(station != hovered_station)
         {
             hovered_station = station;
-            prompt.clear();
-            if(station == 0)
-            {
-                text.generate(0, 54, "A: Depart Expedition", prompt);
-            }
-            else if(station == 1)
-            {
-                text.generate(0, 54, "A: Hearth Upgrades", prompt);
-            }
-            else if(station == 2)
-            {
-                text.generate(0, 54, "A: Movement Lab", prompt);
-            }
-            else if(station == 3)
-            {
-                text.generate(0, 54, "A: Camp Ledger", prompt);
-            }
-            else
-            {
-                text.generate(0, 54, "START: Depart  L: Cards  R: Camp", prompt);
-            }
+            draw_prompt(station);
         }
 
         if(bn::keypad::a_pressed() && station >= 0)
@@ -380,16 +520,12 @@ scene title_scene(save_data& save)
             }
             if(station == 3)
             {
-                bn::sound_items::sfx_ember.play(0.5);
-                prompt.clear();
-                bn::string<36> msg = "Runs ";
-                msg += bn::to_string<4>(save.runs);
-                msg += "  Wins ";
-                msg += bn::to_string<4>(save.wins);
-                msg += "  Camp Lv";
-                msg += bn::to_string<4>(tier + 1);
-                text.generate(0, 54, msg, prompt);
-                ledger_timer = 110;
+                scene to = open_menu(frame);
+                if(to != scene::title)
+                {
+                    return to;
+                }
+                hovered_station = -2;
             }
         }
 
@@ -397,75 +533,101 @@ scene title_scene(save_data& save)
     }
 }
 
+// The Hearth: Embers buy permanent upgrades. A row's price is dimmed when
+// you can't pay it, and the help bar says so.
 scene hearth_scene(save_data& save)
 {
-    bn::regular_bg_ptr bg = bn::regular_bg_items::arena_camp.create_bg(0, 0);
-    bn::bg_palettes::set_fade(bn::colors::black, 0);
-    bn::sprite_palettes::set_fade(bn::colors::black, 0);
-    dim_bg(0.4);
+    menu_probe = menu_probe_t();
+    menu_probe.screen = 3;
 
+    bn::regular_bg_ptr bg = bn::regular_bg_items::menu_hearth_bg.create_bg(8, 48);
+    menu::fonts fonts;
     bn::sprite_text_generator text(dof::sprite_font);
-    text_sprites header;
-    text_sprites rows;
-    text_sprites footer;
+    bn::vector<bn::sprite_ptr, 16> header;
+    bn::vector<bn::sprite_ptr, 64> rows;
+    menu::help_bar help;
+    menu::direction_keys keys;
+    constexpr int top = -38;
+    constexpr int gap = 26;
+    constexpr card_stat icons[hearth_upgrades_count] = {
+        card_stat::max_hp, card_stat::damage, card_stat::dash_recharge };
+    menu::hand_cursor cursor(-104, top + 3);
     int selected = 0;
-    bool dirty = true;
 
-    bn::sprite_ptr ember_icon = bn::sprite_items::ember.create_sprite(-96, -56);
-
-    while(true)
+    auto draw = [&]()
     {
-        if(dirty)
+        header.clear();
+        rows.clear();
+        menu::plain_text(text);
+        text.set_left_alignment();
+        text.generate(-108, menu::header_y, "The Hearth", header);
+        header.push_back(bn::sprite_items::ember.create_sprite(62, menu::header_y));
+        text.generate(71, menu::header_y, bn::to_string<8>(save.embers), header);
+
+        for(int i = 0; i < hearth_upgrades_count; ++i)
         {
-            dirty = false;
-            header.clear();
-            rows.clear();
-            footer.clear();
+            const hearth_upgrade& up = hearth_upgrades[i];
+            int level = upgrade_level(save, i);
+            int cost = upgrade_cost(save, i);
+            int y = top + i * gap;
+            rows.push_back(bn::sprite_items::card_ui_stats.create_sprite(-84, y, int(icons[i])));
+            menu::plain_text(text);
             text.set_left_alignment();
-            text.generate(-88, -56, number_line("Embers ", save.embers), header);
-            text.set_right_alignment();
-            text.generate(108, -56, "THE HEARTH", header);
-            text.set_left_alignment();
-
-            for(int i = 0; i < hearth_upgrades_count; ++i)
+            text.generate(-71, y, up.name, rows);
+            for(int n = 0; n < up.max_level; ++n)
             {
-                const hearth_upgrade& up = hearth_upgrades[i];
-                int level = upgrade_level(save, i);
-                bn::string<48> row = i == selected ? "> " : "  ";
-                row += up.name;
-                row += "  ";
-                row += bn::to_string<4>(level);
-                row += "/";
-                row += bn::to_string<4>(up.max_level);
-                text.generate(-104, -28 + i * 20, row, rows);
+                rows.push_back(bn::sprite_items::menu_ui_pip.create_sprite(30 + n * 9, y, n < level ? 1 : 0));
             }
-
-            const hearth_upgrade& sel = hearth_upgrades[selected];
-            int level = upgrade_level(save, selected);
-            text.generate(-104, 36, sel.description, footer);
-
-            if(level >= sel.max_level)
+            text.set_right_alignment();
+            if(level >= up.max_level)
             {
-                text.generate(-104, 52, "Fully kindled.   B  back", footer);
+                menu::color_text(text, fonts.tiers[card_tier_count - 1]);
+                text.generate(108, y, "Full", rows);
             }
             else
             {
-                bn::string<48> cost = "A  buy for ";
-                cost += bn::to_string<8>(upgrade_cost(save, selected));
-                cost += "     B  back";
-                text.generate(-104, 52, cost, footer);
+                if(cost <= save.embers) menu::plain_text(text);
+                else menu::color_text(text, fonts.dim);
+                bn::string<8> price = bn::to_string<8>(cost);
+                text.generate(108, y, price, rows);
+                rows.push_back(bn::sprite_items::ember.create_sprite(100 - text.width(price), y));
             }
         }
 
-        if(bn::keypad::up_pressed())
+        const hearth_upgrade& sel = hearth_upgrades[selected];
+        menu::plain_text(text);
+        text.set_left_alignment();
+        text.generate(-104, 42, sel.description, rows);
+        int cost = upgrade_cost(save, selected);
+        bool full = upgrade_level(save, selected) >= sel.max_level;
+        bool works = ! full && save.embers >= cost;
+        bn::string<32> line = "Fully kindled";
+        if(! full)
         {
-            selected = (selected + hearth_upgrades_count - 1) % hearth_upgrades_count;
-            dirty = true;
+            line = works ? "Buy for " : "Needs ";
+            line += bn::to_string<8>(cost);
+            line += " Embers";
         }
-        else if(bn::keypad::down_pressed())
+        help.draw(text, line, works);
+        cursor.point_at(-104, top + selected * gap + 3);
+        menu_probe.item = selected;
+        menu_probe.works = works;
+        menu_probe.help_width = help.widest;
+    };
+
+    draw();
+    fade_from_black(8);
+
+    while(true)
+    {
+        keys.update();
+        int to = keys.up ? bn::max(selected - 1, 0) :
+                 keys.down ? bn::min(selected + 1, hearth_upgrades_count - 1) : selected;
+        if(to != selected)
         {
-            selected = (selected + 1) % hearth_upgrades_count;
-            dirty = true;
+            selected = to;
+            bn::sound_items::sfx_select.play(0.3);
+            draw();
         }
         else if(bn::keypad::a_pressed())
         {
@@ -478,19 +640,24 @@ scene hearth_scene(save_data& save)
                 ++level;
                 store_save(save);
                 bn::sound_items::sfx_ember.play(0.7);
-                dirty = true;
+                draw();
             }
             else
             {
-                bn::sound_items::sfx_hurt.play(0.3);
+                bn::sound_items::sfx_hurt.play(0.3);    // the help bar says why
             }
         }
         else if(bn::keypad::b_pressed() || bn::keypad::select_pressed())
         {
+            bn::sound_items::sfx_select.play(0.5);
             fade_to_black(8);
+            menu_probe.screen = 0;
             return scene::title;
         }
 
+        cursor.update();
+        menu_probe.free_tiles = bn::sprite_tiles::available_tiles_count();
+        menu_probe.free_sprites = bn::sprites::available_items_count();
         bn::core::update();
     }
 }

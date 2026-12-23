@@ -21,7 +21,11 @@ stretching a panel's rounded rim:
                           Placeholders until Codex draws the real ones.
   card_ui_bubble   64x32  the pop-up: left end, middle (repeats), right end
   card_ui_pointer  16x8   the pop-up's arrow, pointing up at its icon
+  menu_ui_pip      8x8    an upgrade level at the Hearth: empty, bought
   card_workshop_bg, card_workshop_card_bg, card_hand_bg  256x256 regular BGs: the windows
+  menu_pause_bg, menu_hearth_bg   the same for the pause menu and the Hearth
+  menu_camp_bg, menu_camp_open_bg  drawn over the camp: see-through between
+                          the windows, with the camp menu closed and open
 
 Run: python scripts/build_card_workshop_ui.py
 """
@@ -170,20 +174,35 @@ def meter():
     save_sheet('card_ui_meter', frames, (8, 8))
 
 
+def pip():
+    frames = []
+    for fill, rim in ((1, 5), (13, 14)):
+        im = blank((8, 8))
+        ImageDraw.Draw(im).rectangle((1, 1, 6, 6), fill=fill, outline=rim)
+        frames.append(im)
+    save_sheet('menu_ui_pip', frames, (8, 8))
+
+
 def backdrop():
     # Screens of windows drawn at their real size: the collection, the card
     # screen (card, commands under it, the card's numbers) and the hand screen
-    # (the hand, the cards to pick from). All have a header and a help bar.
+    # (the hand, the cards to pick from), the pause menu (list, panel), the
+    # Hearth (upgrades, what one does) and the camp (nothing, or its record and
+    # menu). All have a header and a help bar.
     def window(d, box, fill, rim, light):
         d.rounded_rectangle(box, radius=4, fill=fill, outline=rim)
         d.line((box[0] + 4, box[1] + 1, box[2] - 4, box[1] + 1), fill=light)
 
     for name, boxes in (('card_workshop_bg', [(4, 26, 235, 133)]),
                         ('card_workshop_card_bg', [(4, 26, 83, 91), (4, 94, 83, 133), (86, 26, 235, 133)]),
-                        ('card_hand_bg', [(4, 26, 235, 63), (4, 66, 235, 133)])):
+                        ('card_hand_bg', [(4, 26, 235, 63), (4, 66, 235, 133)]),
+                        ('menu_pause_bg', [(4, 26, 75, 133), (78, 26, 235, 133)]),
+                        ('menu_hearth_bg', [(4, 26, 235, 108), (4, 111, 235, 133)]),
+                        ('menu_camp_bg', []),
+                        ('menu_camp_open_bg', [(4, 26, 121, 100), (144, 26, 235, 126)])):
         im = blank((256, 256))
         d = ImageDraw.Draw(im)
-        d.rectangle((0, 0, 255, 255), fill=1)
+        d.rectangle((0, 0, 255, 255), fill=0 if 'camp' in name else 1)
         window(d, (4, 4, 235, 22), 3, 5, 6)
         for box in boxes:
             window(d, box, 2, 4, 5)
@@ -308,6 +327,7 @@ def main():
     badges()
     pills()
     slot()
+    pip()
     meter()
     backdrop()
     print('card workshop UI sheets written to graphics/')

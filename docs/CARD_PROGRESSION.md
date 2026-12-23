@@ -11,7 +11,7 @@ The camp workshop from Codex's handoff
 ([CARD_IMPLEMENTATION_HANDOFF.md](art/CARD_IMPLEMENTATION_HANDOFF.md)), with
 Enhance taking **only copies of the same card** (same kind and rarity).
 
-- **Opening it:** L at camp, or SELECT on the hand screen (it comes back
+- **Opening it:** L or the camp menu, or SELECT on the hand screen (it comes back
   there). Code: `src/dof_workshop_scene.cpp`.
 - **Collection:** every card you own, twelve to a page, rarest first; each
   rarity of a kind is its own card with its own level. A opens a card.

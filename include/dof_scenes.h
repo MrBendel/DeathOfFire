@@ -70,6 +70,23 @@ namespace dof
     };
     extern hand_probe_t hand_probe;
 
+    // The camp menu, the Hearth and the pause menu, for the tests.
+    struct menu_probe_t
+    {
+        int screen;         // 0 none, 1 camp menu, 2 pause menu, 3 Hearth
+        int item;           // the chosen row of its list
+        int inside;         // pause: the cursor is in the panel
+        int index;          // pause: where in the panel
+        int works;          // A does something here
+        int windows;        // pause: the window background fitted in memory
+        int help_width;     // widest help line drawn so far, in pixels
+        int text_width;     // widest panel line drawn so far
+        int dropped;        // lines or pictures that didn't fit in memory
+        int free_tiles;
+        int free_sprites;
+    };
+    extern menu_probe_t menu_probe;
+
     struct run_result
     {
         bool won = false;

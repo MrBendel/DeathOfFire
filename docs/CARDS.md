@@ -34,7 +34,15 @@ what was built). Numbers below are placeholders until playtesting.
   three. With no cards yet, the screen is skipped.
   Code: `src/dof_hand_scene.cpp`. The cursor, help bar and colours are
   shared with the workshop: `include/dof_menu.h`. Test: `npm run test:hand`.
-- **On a run** the hand is fixed. START shows it and the cards found.
+- **On a run** the hand is fixed. START opens the pause menu
+  (`src/dof_pause_menu.cpp`): Hand, Boons, Found (the newest first) and
+  Debug, each shown in the panel beside the list. A or Right steps in, B
+  steps out, START closes it. Debug holds the playtest shortcuts (clear the
+  room, next arena, choose a boon, drop a card, show walls); the button
+  chords still work too, because the tests use them.
+- **At camp** SELECT opens the camp menu (`src/dof_menus.cpp`): Set out,
+  Cards, Hearth, Bestiary, Training, beside the camp's record. START still
+  sets out and L still opens the workshop. Test: `npm run test:menus`.
 - **Run end:** "Cards found" and the best three.
 - **Placeholder art:** a ground card and a card face in the five tier
   colours, and an icon per card (`npm run art:cards`). The brief for the
