@@ -46,19 +46,47 @@ namespace dof
         frost_span = 16,
         frost_boss = 17,
         painted_count = 18,
-        // Laid out while the game runs, one value per template (dof_level_gen.h).
+        // Laid out while the game runs: one value per template of each biome, in order (dof_level_gen.h).
         generated = painted_count,
-        count = generated + int(level_layout::count),
+        count = generated + int(level_biome::count) * int(level_layout::count),
     };
 
-    constexpr room_shape generated_shape(level_layout layout)
+    constexpr room_shape generated_shape(level_biome biome, level_layout layout)
     {
-        return room_shape(int(room_shape::generated) + int(layout));
+        return room_shape(int(room_shape::generated) + int(biome) * int(level_layout::count) + int(layout));
     }
 
     constexpr bool is_generated(room_shape shape)
     {
         return shape >= room_shape::generated;
+    }
+
+    constexpr level_layout layout_of(room_shape shape)      // generated rooms only
+    {
+        return level_layout((int(shape) - int(room_shape::generated)) % int(level_layout::count));
+    }
+
+    constexpr level_biome level_biome_of(room_shape shape)
+    {
+        if(is_generated(shape))
+        {
+            return level_biome((int(shape) - int(room_shape::generated)) / int(level_layout::count));
+        }
+        switch(shape)
+        {
+        case room_shape::marsh_mist:
+        case room_shape::marsh_boss:        return level_biome::marsh;
+        case room_shape::sandstone_bridges:
+        case room_shape::sandstone_chasm:
+        case room_shape::desert_boss:       return level_biome::desert;
+        case room_shape::cavern_gorge:
+        case room_shape::cavern_boss:       return level_biome::cavern;
+        case room_shape::frost_span:
+        case room_shape::frost_boss:        return level_biome::frost;
+        case room_shape::ember_causeway:
+        case room_shape::sanctum_ring:      return level_biome::ember;
+        default:                            return level_biome::forest;
+        }
     }
 
     // Self-check of a room's spots against its collision mask, read by

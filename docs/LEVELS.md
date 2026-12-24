@@ -1,20 +1,22 @@
 # Generated levels
 
-Rooms 1 to 3 of a run (Whispering Woods) are laid out by the game itself each
-time. A template gives the room its shape, a seed gives it proportions and
-dressing, and a kit of 64x32 px diamond tiles draws it. Brook Trail and Sunken
-Causeway, built from the same tiles offline, stay in the mix. The painted
-forest rooms are still in the ROM (SELECT on a run steps through them) but
-runs no longer pick them.
+Every room of a run except the bosses' is laid out by the game itself. A
+template gives the room its shape, a seed gives it proportions and dressing,
+and a kit of 64x32 px diamond tiles draws it in the act's own look. Each act
+also keeps one or two rooms built offline from the same tiles (Sunken Causeway,
+Brook Trail, Mistwood Marsh and so on), which turn up behind doors now and then.
 
-Still painted: Thornhide's arena, Twin Bridges, the final arena and the camp.
+The older painted rooms are still in the ROM (SELECT on a run steps through
+them, then through every generated room) but runs no longer pick them.
+
+Not generated: the boss arenas and the camp.
 
 ## Templates
 
-| Template | Banner | Shape | What the seed changes |
+| Template | Banner in the woods | Shape | What the seed changes |
 |---|---|---|---|
 | `bend` | Crooked Path | L: two arms and a corner | arm widths, paved or cut corner |
-| `hall` | Twin Clearings | I with serifs: two clearings joined by a corridor | depths, corridor width and place, trees, pools or bridges beside it |
+| `hall` | Twin Clearings | I with serifs: two clearings joined by a corridor | depths, corridor width and place, border, pools or bridges beside it |
 | `courtyard` | Moated Court | square walk around a moated stone court | two to four ways in, a well in the middle |
 | `islands` | Stepping Isles | three or four islands joined by bridges | sizes, bridge places, one bridge missing |
 | `crossroads` | Old Crossroads | four arms meeting at a stone plaza | arm widths, a side clearing or ponds |
@@ -22,7 +24,21 @@ Still painted: Thornhide's arena, Twin Bridges, the final arena and the camp.
 | `lake` | Mirror Lake | a loop around water with an islet | one or two bridges |
 
 Each is also turned and mirrored at random, corners are knocked off, and the
-tree line wanders.
+border wanders.
+
+## Biomes
+
+| Biome | Rooms | Border | Under the bridges |
+|---|---|---|---|
+| `forest` | 1-3 | trees, redwoods | brook |
+| `marsh` | 5 | swamp trees, cypresses | bog water |
+| `desert` | 7-8 | rock steps, temple columns | canyon (drawn by the kit) |
+| `cavern` | 10 | rock steps, stalagmites | underground river |
+| `frost` | 12 | rock steps, ice spires | glacial water |
+| `ember` | 14-15 | basalt steps, monoliths | lava |
+
+`level_biome_of(shape)` says which one any room belongs to, built or generated;
+props, barrels, weather, hazards and enemy colours all go by it.
 
 ## How a room is made
 
@@ -35,7 +51,7 @@ tree line wanders.
    stacks share a tile, so a 1024x512 room fits in 860 background tiles. If it
    doesn't, it's painted again with one kind of tree (`thrift`).
 4. **Shade.** Each 8x8 cell picks one of four palettes by how deep in the
-   trees it is, which costs no tiles.
+   border it is, which costs no tiles.
 
 Collision, spawns, props and barrels read the same grid, so there's no mask to
 paint. Enemies use it to walk round corners and over bridges (`level::steer`).
@@ -45,20 +61,26 @@ paint. Enemies use it to walk round corners and over bridges (`level::steer`).
 - **A new template:** add it to `level_layout`, write a `draw_...` function in
   `src/dof_level_gen.cpp`, give it names there, and add it to `NAMES` in
   `scripts/tests/test_level_gen_rom.mjs`, `scripts/view_levels.mjs` and
-  `scripts/tests/test_sprite_memory_rom.mjs`. The forest door pool in
-  `src/dof_run.cpp` has a check on its size to update. Keep channels at least
+  `scripts/tests/test_sprite_memory_rom.mjs`. The door pool in
+  `src/dof_run.cpp` has a check on its size to update, and rooms are counted in
+  a 64-bit set there. Keep channels at least
   one cell wide and anything the hero must cross at least one cell of floor.
 - **New art:** replace a sheet in `art/source/tiles/forest/` (private art repo)
   and run `npm run art:tilekit`. `build/tilekit-forest.png` shows every piece.
-- **Another biome:** make a kit with the same pieces in the same order
-  (`kit_piece`), and choose it by biome in `level::generate`. The templates
-  don't change.
+- **Another biome:** add it to `level_biome`, put its sheets in
+  `art/source/tiles/<biome>/`, and describe it in `biome_kit()` in
+  `scripts/build_tilekit.py`: which pixels are liquid, and where a cliff can be
+  sampled for the walls. Kits have the same pieces in the same order
+  (`kit_piece`), so the templates don't change. Then add it to `kits` and
+  `names` in `src/dof_level_gen.cpp`, and its water, weather and drifting
+  particles in `src/dof_room_gen.cpp`.
 
 ## Looking and testing
 
-- `npm run view:levels -- 3` draws whole rooms to `build/levels/`, three of each.
+- `npm run view:levels -- 3` draws whole rooms to `build/levels/`, three of each;
+  `-- 1 0 desert` draws one biome.
 - `npm run test:levels` plays every template in the ROM: walks start to end,
-  and checks a foe can follow.
+  and checks a foe can follow. `-- 1 0 desert` plays one biome.
 - B+SELECT on a run shows the edges.
 - Hold L while setting out from camp to start in Sunlit Glade. The fight tests
   do this, since they need a room that's always the same.

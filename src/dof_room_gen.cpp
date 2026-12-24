@@ -1155,7 +1155,7 @@ namespace dof
 
     bn::string_view procedural_room::shape_name() const
     {
-        if(is_generated(_shape)) return level::name(level::layout());
+        if(is_generated(_shape)) return level::name(level_biome_of(_shape), level::layout());
         switch(_shape)
         {
         case room_shape::forest_clearing:   return "Sunlit Glade";
@@ -1182,7 +1182,7 @@ namespace dof
 
     bn::string_view procedural_room::shape_short_name(room_shape shape)
     {
-        if(is_generated(shape)) return level::short_name(level_layout(int(shape) - int(room_shape::generated)));
+        if(is_generated(shape)) return level::short_name(layout_of(shape));
         switch(shape)
         {
         case room_shape::forest_clearing:   return "Glade";
@@ -1219,16 +1219,12 @@ namespace dof
 
     int procedural_room::biome_for_shape(room_shape shape)
     {
-        switch(shape)
+        switch(level_biome_of(shape))
         {
-        case room_shape::sandstone_bridges:
-        case room_shape::sandstone_chasm:
-        case room_shape::desert_boss:       return 1;
-        case room_shape::ember_causeway:
-        case room_shape::cavern_gorge:
-        case room_shape::cavern_boss:
-        case room_shape::sanctum_ring:      return 2;
-        default:                            return 0;
+        case level_biome::desert:   return 1;
+        case level_biome::cavern:
+        case level_biome::ember:    return 2;
+        default:                    return 0;
         }
     }
 
@@ -1298,7 +1294,7 @@ namespace dof
 
         if(is_generated(shape))
         {
-            level::generate(level_layout(int(shape) - int(room_shape::generated)), seed);
+            level::generate(level_biome_of(shape), layout_of(shape), seed);
         }
 
         resume_visuals(camera);
@@ -1583,14 +1579,34 @@ namespace dof
             if(is_generated(_shape))
             {
                 _bg = level::create_bg();
-                _under_bg = bn::regular_bg_items::arena_forest_water.create_bg(0, 0);
-                _under_bg->set_camera(camera);
-                _under_bg->set_priority(3);
-                _under_bg->set_z_order(10);
-                _under_hbe_deltas.fill(0);
-                _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
+                level_biome biome = level_biome_of(_shape);
+                if(biome != level_biome::desert)        // its chasms are part of the picture
+                {
+                    const bn::regular_bg_item& water =
+                        biome == level_biome::marsh  ? bn::regular_bg_items::arena_marsh_water :
+                        biome == level_biome::cavern ? bn::regular_bg_items::arena_cavern_water :
+                        biome == level_biome::frost  ? bn::regular_bg_items::arena_frost_chasm :
+                        biome == level_biome::ember  ? bn::regular_bg_items::arena_ember_lava :
+                                                       bn::regular_bg_items::arena_forest_water;
+                    _under_bg = water.create_bg(0, 0);
+                    _under_bg->set_camera(camera);
+                    _under_bg->set_priority(3);
+                    _under_bg->set_z_order(10);
+                    _under_hbe_deltas.fill(0);
+                    _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
+                }
+                if(biome != level_biome::forest)
+                {
+                    const bn::regular_bg_item& weather =
+                        biome == level_biome::marsh  ? bn::regular_bg_items::weather_marsh :
+                        biome == level_biome::desert ? bn::regular_bg_items::weather_sandstone :
+                        biome == level_biome::cavern ? bn::regular_bg_items::weather_cavern :
+                        biome == level_biome::frost  ? bn::regular_bg_items::weather_frost :
+                                                       bn::regular_bg_items::weather_sanctum;
+                    _weather_bg = weather.create_bg(0, 0);
+                }
                 // The near handrail of each bridge is a sprite, so the hero walks behind it.
-                for(int c = 0; c < level::size * level::size && ! _fg_rails.full(); ++c)
+                for(int c = 0; level::wooden_bridges() && c < level::size * level::size && ! _fg_rails.full(); ++c)
                 {
                     int u = c % level::size, v = c / level::size;
                     level_cell cell = level::at(u, v);
@@ -1626,32 +1642,11 @@ namespace dof
             _weather_bg->set_blending_enabled(true);
         }
 
-        ambient_kind ak = ambient_kind::none;
-        if(_shape == room_shape::frost_span || _shape == room_shape::frost_boss)
-        {
-            ak = ambient_kind::frost;
-        }
-        else if(_shape == room_shape::marsh_mist || _shape == room_shape::marsh_boss)
-        {
-            ak = ambient_kind::marsh;
-        }
-        else if(_shape == room_shape::cavern_gorge || _shape == room_shape::cavern_boss)
-        {
-            ak = ambient_kind::cavern;
-        }
-        else if(_biome == 1)
-        {
-            ak = ambient_kind::desert;
-        }
-        else if(_biome == 2)
-        {
-            ak = ambient_kind::sanctum;
-        }
-        else if(_biome == 0)
-        {
-            ak = ambient_kind::forest;
-        }
-        _ambient.start(ak);
+        static constexpr ambient_kind kinds[int(level_biome::count)] = {
+            ambient_kind::forest, ambient_kind::marsh, ambient_kind::desert,
+            ambient_kind::cavern, ambient_kind::frost, ambient_kind::sanctum,
+        };
+        _ambient.start(kinds[int(level_biome_of(_shape))]);
     }
 
     void procedural_room::check_spots() const
@@ -1753,19 +1748,20 @@ namespace dof
         // 1.15x foreground parallax + biome-specific wind / blizzard / rolling mist drift
         bn::fixed wx = -cam_pos.x() * bn::fixed(1.15);
         bn::fixed wy = -cam_pos.y() * bn::fixed(1.15);
-        if(_shape == room_shape::frost_span || _shape == room_shape::frost_boss)
+        const level_biome act = level_biome_of(_shape);
+        if(act == level_biome::frost)
         {
             // Frostpeak: driving diagonal alpine snow blizzard
             wx -= bn::fixed(tick) * bn::fixed(1.65);
             wy += bn::fixed(tick) * bn::fixed(0.78);
         }
-        else if(_shape == room_shape::marsh_mist || _shape == room_shape::marsh_boss)
+        else if(act == level_biome::marsh)
         {
             // Sunken Marsh: slow, eerie rolling bog mist drifting across the water
             wx += bn::fixed(tick) * bn::fixed(0.24);
             wy -= bn::fixed(tick) * bn::fixed(0.05);
         }
-        else if(_shape == room_shape::cavern_gorge || _shape == room_shape::cavern_boss)
+        else if(act == level_biome::cavern)
         {
             // Subterranean Cavern: faint slow subterranean damp mist drift
             wx += bn::fixed(tick) * bn::fixed(0.11);

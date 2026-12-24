@@ -118,7 +118,7 @@ press(BTN.START); assert.equal(menu().screen, 0, 'START closes it from anywhere'
 
 // ---- 6. Every arena and every generated template, with its enemies: windows and all.
 const tight = [];
-for (let room = 0; room < 25; room++) {
+for (let room = 0; room < 60; room++) {
   const shape = ints('room_probe', 1)[0];
   debug(1); press(BTN.A, 60);       // a generated room takes a moment to lay out
   assert.notEqual(ints('room_probe', 1)[0], shape, 'Next arena');

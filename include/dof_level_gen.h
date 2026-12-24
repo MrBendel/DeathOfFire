@@ -25,9 +25,17 @@ namespace dof
         count
     };
 
+    // The acts, in the order a run visits them. Each has its own tile kit and
+    // the same templates.
+    enum class level_biome : uint8_t
+    {
+        forest, marsh, desert, cavern, frost, ember,
+        count
+    };
+
     enum class level_cell : uint8_t
     {
-        border,         // trees; everything outside the grid is this too
+        border,         // trees or rock; everything outside the grid is this too
         water,
         ground,
         path,
@@ -41,6 +49,7 @@ namespace dof
     struct level_probe_t
     {
         int layout = -1;
+        int biome = -1;
         int seed = 0;
         int tries = 0;          // plans thrown away before this one
         int thrift = 0;         // 0: full variety; higher: simplified to fit the tile budget
@@ -66,9 +75,10 @@ namespace dof
         constexpr int cell_units = 32;
         constexpr int map_w = 1024, map_h = 512;
 
-        void generate(level_layout layout, unsigned seed);
+        void generate(level_biome biome, level_layout layout, unsigned seed);
         [[nodiscard]] level_layout layout();
-        [[nodiscard]] bn::string_view name(level_layout layout);
+        [[nodiscard]] bool wooden_bridges();
+        [[nodiscard]] bn::string_view name(level_biome biome, level_layout layout);
         [[nodiscard]] bn::string_view short_name(level_layout layout);
 
         [[nodiscard]] level_cell at(int u, int v);

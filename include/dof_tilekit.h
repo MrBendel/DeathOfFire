@@ -19,8 +19,12 @@ namespace dof
         bank_nw, bank_se, bank_n, bank_s,
         stone, stone_se, stone_nw, stone_n, stone_s, stone_w,
         bridge, rail,
-        tall0, tall1, tall2,    // border props: broad, small, very tall
+        // Borders of trees: broad, small, very tall, and undergrowth. Walls of
+        // rock: a high block, a middling one, a pillar to stand on it, a low one.
+        tall0, tall1, tall2,
         bush,                   // low enough to stand in front of the floor
+        deep,                   // under water cells, where no layer shows through
+        emblem,                 // set in the middle of the paving
         count
     };
 
@@ -41,9 +45,16 @@ namespace dof
         const uint16_t* refs;       // tile << 1 | mirrored
         const piece* pieces;
         const bn::color* colors;    // four shades of 16, sunlit to deep shade
+        bool walls;                 // borders are rock, not trees
+        bool wooden;                // bridges have a handrail in front of the hero
     };
 
     extern const tilekit forest_tilekit;
+    extern const tilekit marsh_tilekit;
+    extern const tilekit desert_tilekit;
+    extern const tilekit cavern_tilekit;
+    extern const tilekit frost_tilekit;
+    extern const tilekit ember_tilekit;
 }
 
 #endif

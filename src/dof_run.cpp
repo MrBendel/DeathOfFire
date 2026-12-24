@@ -220,6 +220,16 @@ namespace
         return r == 4 || r == 6 || r == 9 || r == 11 || r == 13 || r == rooms_per_run;
     }
 
+    constexpr level_biome biome_for_room(int r)
+    {
+        return r <= 4  ? level_biome::forest :
+               r <= 6  ? level_biome::marsh :
+               r <= 9  ? level_biome::desert :
+               r <= 11 ? level_biome::cavern :
+               r <= 13 ? level_biome::frost :
+                         level_biome::ember;
+    }
+
     constexpr room_shape boss_shape_for_room(int r)
     {
         return r == 4  ? room_shape::forest_boss :
@@ -731,7 +741,8 @@ namespace
         bn::fixed_point _last_safe_pos;
         bn::fixed_point _cam_pos;
         int _next_shape = -1;
-        unsigned _shapes_seen = 0;      // room_shape bits, so one run doesn't repeat a forest room
+        uint64_t _shapes_seen = 0;      // room_shape bits, so one run doesn't repeat a room
+        static_assert(int(room_shape::count) <= 64);
         int _current_room_num = 1;
         int _room_override = -1;
         int _max_hp = 3;
@@ -806,7 +817,7 @@ namespace
             cancel_combo();
             combo_probe = combo_probe_t();
             _shape_idx = int(shape) % int(room_shape::count);
-            _shapes_seen |= 1u << _shape_idx;
+            _shapes_seen |= uint64_t(1) << _shape_idx;
             _biome_idx = procedural_room::biome_for_shape(shape);
             _room.generate(shape, _biome_idx, seed, _camera);
             spawn_props_for_biome(_biome_idx);
@@ -1689,56 +1700,32 @@ namespace
                 next_shapes[0] = bs;
                 next_shapes[1] = bs;
             }
-            else if(next_r <= 3)
+            else
             {
-                // World 1 (Whispering Woods): stay within forest layouts until Thornhide
-                // Every generated template, plus the two built tile stages.
+                // Any template in this World's look, or one of its built tile
+                // stages, but nothing this run has already been through.
+                level_biome biome = biome_for_room(next_r);
+                static constexpr room_shape built[int(level_biome::count)] = {
+                    room_shape::forest_causeway, room_shape::marsh_mist, room_shape::sandstone_chasm,
+                    room_shape::cavern_gorge, room_shape::frost_span, room_shape::ember_causeway,
+                };
                 constexpr int n_layouts = int(level_layout::count);
-                constexpr int n_pool = n_layouts + 2;
-                int start = _rng.get_int(n_pool), stride = 1 + _rng.get_int(n_pool - 1);
-                if(stride % 3 == 0) stride = 1;     // share no factor with 9: reaches the whole pool
-                static_assert(n_pool == 9);
+                const int n_pool = n_layouts + (biome == level_biome::forest ? 2 : 1);
+                // The stride shares no factor with 8 or 9, so it reaches the whole pool.
+                static_assert(n_layouts == 7);
+                static constexpr int strides[3] = { 1, 5, 7 };
+                int start = _rng.get_int(n_pool), stride = strides[_rng.get_int(3)];
                 int out_i = 0;
                 for(int step = 0; step < n_pool && out_i < 2; ++step)
                 {
                     int pick = (start + step * stride) % n_pool;
-                    room_shape cand = pick < n_layouts ? generated_shape(level_layout(pick)) :
-                                      pick == n_layouts ? room_shape::forest_brook : room_shape::forest_causeway;
-                    if(! (_shapes_seen & (1u << int(cand))))
+                    room_shape cand = pick < n_layouts  ? generated_shape(biome, level_layout(pick)) :
+                                      pick == n_layouts ? built[int(biome)] : room_shape::forest_brook;
+                    if(! (_shapes_seen & (uint64_t(1) << int(cand))))
                     {
                         next_shapes[out_i++] = cand;
                     }
                 }
-            }
-            else if(next_r == 5)
-            {
-                // World 2 (Sunken Marsh)
-                next_shapes[0] = room_shape::marsh_mist;
-                next_shapes[1] = room_shape::marsh_mist;
-            }
-            else if(next_r == 7 || next_r == 8)
-            {
-                // World 3 (Sun-Bleached Ruins)
-                next_shapes[0] = room_shape::sandstone_bridges;
-                next_shapes[1] = room_shape::sandstone_chasm;
-            }
-            else if(next_r == 10)
-            {
-                // World 4 (Subterranean Cavern)
-                next_shapes[0] = room_shape::cavern_gorge;
-                next_shapes[1] = room_shape::cavern_gorge;
-            }
-            else if(next_r == 12)
-            {
-                // World 5 (Frostpeak Citadel)
-                next_shapes[0] = room_shape::frost_span;
-                next_shapes[1] = room_shape::frost_span;
-            }
-            else
-            {
-                // World 6 (Ember Sanctum)
-                next_shapes[0] = room_shape::ember_causeway;
-                next_shapes[1] = room_shape::ember_causeway;
             }
 
             for(int i = 0; i < 2; ++i)
@@ -1822,12 +1809,10 @@ namespace
                                       _room.current_shape() == room_shape::cavern_gorge ||
                                       _room.current_shape() == room_shape::marsh_mist ||
                                       _room.current_shape() == room_shape::frost_span);
-            const bool is_cavern_room = (_room.current_shape() == room_shape::cavern_gorge ||
-                                         _room.current_shape() == room_shape::cavern_boss);
-            const bool is_marsh_room = (_room.current_shape() == room_shape::marsh_mist ||
-                                        _room.current_shape() == room_shape::marsh_boss);
-            const bool is_frost_room = (_room.current_shape() == room_shape::frost_span ||
-                                        _room.current_shape() == room_shape::frost_boss);
+            const level_biome act = level_biome_of(_room.current_shape());
+            const bool is_cavern_room = act == level_biome::cavern;
+            const bool is_marsh_room = act == level_biome::marsh;
+            const bool is_frost_room = act == level_biome::frost;
             const bn::sprite_item& obs_item =
                 is_cavern_room       ? bn::sprite_items::prop_stalagmite :
                 is_marsh_room        ? bn::sprite_items::prop_cypress :
@@ -1982,12 +1967,9 @@ namespace
             _destructibles.clear();
             bn::fixed_point dspots[6];
             int dn = _room.fill_destructible_spots(dspots, 6, spots, n, unsigned(_rng.get_int(0, 65535)));
-            const bool is_cavern_dest = (_room.current_shape() == room_shape::cavern_gorge ||
-                                         _room.current_shape() == room_shape::cavern_boss);
-            const bool is_marsh_dest = (_room.current_shape() == room_shape::marsh_mist ||
-                                        _room.current_shape() == room_shape::marsh_boss);
-            const bool is_frost_dest = (_room.current_shape() == room_shape::frost_span ||
-                                        _room.current_shape() == room_shape::frost_boss);
+            const bool is_cavern_dest = is_cavern_room;
+            const bool is_marsh_dest = is_marsh_room;
+            const bool is_frost_dest = is_frost_room;
             uint8_t b_id = is_cavern_dest ? 3 : (is_marsh_dest ? 4 : (is_frost_dest ? 5 : uint8_t(biome_idx % 3)));
             constexpr int dest_lift = 13;  // 32x32 anchored on row 29
 
@@ -2453,16 +2435,11 @@ namespace
             // Playtest: hold L while setting out to start in Sunlit Glade, the
             // painted room the fight tests are written for.
             const bool glade = room == 1 && bn::keypad::l_held();
-            room_shape default_shape =
-                glade      ? room_shape::forest_clearing :
-                room <= 3  ? generated_shape(level_layout(_rng.get_int(int(level_layout::count)))) :
-                room <= 6  ? room_shape::marsh_mist :
-                room <= 9  ? room_shape::sandstone_bridges :
-                room <= 11 ? room_shape::cavern_gorge :
-                room <= 13 ? room_shape::frost_span :
-                             room_shape::ember_causeway;
-            room_shape shape = boss_room ? boss_shape_for_room(room) :
-                               (_next_shape >= 0 ? static_cast<room_shape>(_next_shape) : default_shape);
+            room_shape shape =
+                boss_room        ? boss_shape_for_room(room) :
+                _next_shape >= 0 ? room_shape(_next_shape) :
+                glade            ? room_shape::forest_clearing :
+                                   generated_shape(biome_for_room(room), level_layout(_rng.get_int(int(level_layout::count))));
             _next_shape = -1;
             load_room_layout(shape, unsigned(_rng.get_int(0, 65535)), boss_room);
             _hazard.reset();
@@ -3027,16 +3004,16 @@ namespace
             if(kind == enemy_kind::glob || kind == enemy_kind::brood_glob)
             {
                 // Biome-specific palette swap (0 extra VRAM tiles, 0 extra OBJ palettes!)
-                room_shape cs = _room.current_shape();
-                if(cs == room_shape::marsh_mist || cs == room_shape::marsh_boss)
+                level_biome cs = level_biome_of(_room.current_shape());
+                if(cs == level_biome::marsh)
                 {
                     e.sprite.set_palette(marsh_glob_palette);
                 }
-                else if(cs == room_shape::cavern_gorge || cs == room_shape::cavern_boss)
+                else if(cs == level_biome::cavern)
                 {
                     e.sprite.set_palette(cavern_glob_palette);
                 }
-                else if(cs == room_shape::frost_span || cs == room_shape::frost_boss)
+                else if(cs == level_biome::frost)
                 {
                     e.sprite.set_palette(frost_glob_palette);
                 }
@@ -3124,11 +3101,8 @@ namespace
         {
             // Interactive periodic arena hazards in Marsh (Spore Vent), Cavern (Stalactite),
             // Frostpeak (Glacial Geyser), and Ember Sanctum (Lava Geyser).
-            room_shape cs = _room.current_shape();
-            bool has_hazard = (cs == room_shape::marsh_mist || cs == room_shape::marsh_boss ||
-                               cs == room_shape::cavern_gorge || cs == room_shape::cavern_boss ||
-                               cs == room_shape::frost_span || cs == room_shape::frost_boss ||
-                               cs == room_shape::ember_causeway || cs == room_shape::sanctum_ring);
+            level_biome act = level_biome_of(_room.current_shape());
+            bool has_hazard = act != level_biome::forest && act != level_biome::desert;
             if(! has_hazard || cleared || _enemies.empty())
             {
                 _hazard.reset();

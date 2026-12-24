@@ -438,6 +438,7 @@ namespace dof
 
                 if(! is_land(c))
                 {
+                    stamp(kit_piece::deep, u, v, false);
                     // Banks lie in the water, along whichever sides have land.
                     bool land[4];
                     for(int s = 0; s < 4; ++s) land[s] = is_land(at(u + side_u[s], v + side_v[s]));
@@ -485,6 +486,26 @@ namespace dof
                 if(c == level_cell::mossy) stamp(kit_piece::mossy, u, v, false);
             }
 
+            // The middle of the paving, when it's wide enough to frame an emblem.
+            void stamp_emblem()
+            {
+                int n = 0, su = 0, sv = 0;
+                for(int i = 0; i < size * size; ++i)
+                {
+                    if(plan.grid[i] == level_cell::stone) { ++n; su += i % size; sv += i / size; }
+                }
+                int best = -1, nearest = 1 << 30;
+                for(int i = 0; i < size * size; ++i)
+                {
+                    int u = i % size, v = i / size;
+                    bool framed = true;
+                    for(int k = 0; k < 9 && framed; ++k) framed = at(u - 1 + k % 3, v - 1 + k / 3) == level_cell::stone;
+                    int du = u * n - su, dv = v * n - sv, d = du * du + dv * dv;
+                    if(framed && d < nearest) { best = i; nearest = d; }
+                }
+                if(best >= 0) stamp(kit_piece::emblem, best % size, best / size, false);
+            }
+
             // How many cells straight up the screen are clear of the play area.
             int headroom(int u, int v)
             {
@@ -517,6 +538,19 @@ namespace dof
                 // Each room has two kinds of tree in a tight pattern, so where
                 // they overlap repeats too and shares tiles.
                 int room = headroom(u, v);
+                if(kit->walls)
+                {
+                    // Steps of rock, rising away from the floor, with a few pillars.
+                    if(room < 2)
+                    {
+                        stamp(kit_piece::bush, u, v, false);
+                        return;
+                    }
+                    bool high = room >= 3 && ! thrift && plan.trees && (((u >> 1) + (v >> 1)) & 1);
+                    stamp(high ? kit_piece::tall0 : kit_piece::tall1, u, v, false);
+                    if(! high && room >= 5 && thrift < 2 && u % 3 == 1 && v % 3 == 1) stamp(kit_piece::tall2, u, v, false);
+                    return;
+                }
                 int mix = thrift ? 0 : plan.trees;
                 bool odd = (u + v) & 1;
                 if(room < 2) stamp(kit_piece::bush, u, v, false);
@@ -617,6 +651,7 @@ namespace dof
                     }
                 };
                 each([&](int u, int v) { stamp_ground(u, v, thrift); });
+                stamp_emblem();
                 each([&](int u, int v)
                 {
                     level_cell c = at(u, v);
@@ -672,9 +707,13 @@ namespace dof
 
         // ---------------------------------------------------------- the level
 
-        void generate(level_layout layout, unsigned seed)
+        void generate(level_biome biome, level_layout layout, unsigned seed)
         {
-            kit = &forest_tilekit;
+            static constexpr const tilekit* kits[int(level_biome::count)] = {
+                &forest_tilekit, &marsh_tilekit, &desert_tilekit, &cavern_tilekit, &frost_tilekit, &ember_tilekit,
+            };
+            kit = kits[int(biome)];
+            level_probe.biome = int(biome);
             plan.layout = layout;
             level_probe.layout = int(layout);
             level_probe.seed = int(seed);
@@ -709,19 +748,22 @@ namespace dof
             return plan.layout;
         }
 
-        bn::string_view name(level_layout layout)
+        bool wooden_bridges()
         {
-            switch(layout)
-            {
-            case level_layout::bend:        return "Crooked Path";
-            case level_layout::hall:        return "Twin Clearings";
-            case level_layout::courtyard:   return "Moated Court";
-            case level_layout::islands:     return "Stepping Isles";
-            case level_layout::crossroads:  return "Old Crossroads";
-            case level_layout::switchback:  return "Winding Trail";
-            case level_layout::lake:        return "Mirror Lake";
-            default:                        return "Clearing";
-            }
+            return kit->wooden;
+        }
+
+        bn::string_view name(level_biome biome, level_layout layout)
+        {
+            static constexpr bn::string_view names[int(level_biome::count)][int(level_layout::count)] = {
+                { "Crooked Path", "Twin Clearings", "Moated Court", "Stepping Isles", "Old Crossroads", "Winding Trail", "Mirror Lake" },
+                { "Rotting Bend", "Twin Hollows", "Drowned Court", "Bogwater Isles", "Mire Crossing", "Sinking Trail", "Blackwater Pool" },
+                { "Broken Colonnade", "Twin Terraces", "Sunken Court", "Canyon Mesas", "Sunstone Cross", "Dry Gulch", "The Sinkhole" },
+                { "Hollow Elbow", "Twin Grottos", "Rune Court", "Underground Isles", "Delver's Cross", "Winding Galleries", "Glimmer Pool" },
+                { "Snowbound Bend", "Twin Snowfields", "Frozen Court", "Drifting Floes", "Winter Cross", "Icebound Trail", "Glacier Eye" },
+                { "Scorched Bend", "Twin Forges", "Molten Court", "Cinder Isles", "Ashen Cross", "Slag Trail", "Magma Heart" },
+            };
+            return names[int(biome)][int(layout)];
         }
 
         bn::string_view short_name(level_layout layout)
@@ -822,6 +864,15 @@ namespace dof
                     if(side_u[s] > 0) p.set_x(bn::min(p.x(), bn::fixed(cu * 32 - 296 - radius)));
                     if(side_v[s] < 0) p.set_y(bn::max(p.y(), bn::fixed(cv * 32 - 328 + radius)));
                     if(side_v[s] > 0) p.set_y(bn::min(p.y(), bn::fixed(cv * 32 - 296 - radius)));
+                }
+                level_cell here = at(cu, cv);
+                if(is_bridge(here) && ! over_water && ! kit->wooden && ! pass)
+                {
+                    // These are narrower than their cell: ease walkers off the parapet.
+                    bn::fixed across = here == level_cell::bridge_u ? p.y() - (cv * 32 - 312) : p.x() - (cu * 32 - 312);
+                    bn::fixed ease = bn::clamp(bn::clamp(across, bn::fixed(-4), bn::fixed(4)) - across, bn::fixed(-1), bn::fixed(1));
+                    if(here == level_cell::bridge_u) p.set_y(p.y() + ease);
+                    else p.set_x(p.x() + ease);
                 }
                 for(int i = 0; i < 4; ++i)
                 {

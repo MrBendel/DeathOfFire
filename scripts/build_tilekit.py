@@ -14,7 +14,7 @@ the tiles that come out the same.
 """
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 SHEETS = ROOT / 'art' / 'source' / 'tiles'
@@ -30,6 +30,10 @@ FOREST_PALETTE = [
 WATER = {2, 3, 4}
 # Light falls off toward the trees by switching palette, which costs no tiles.
 SHADES = [(1, 1, 1), (.89, .92, .93), (.77, .82, .85), (.60, .67, .71)]
+
+# Rock is darker than the floor already, so it needs less, and stays warm.
+ROCK_SHADES = [(1, 1, 1), (.95, .94, .94), (.86, .84, .85), (.70, .67, .70)]
+ICE_SHADES = [(1, 1, 1), (.93, .95, .98), (.80, .85, .92), (.64, .71, .82)]
 
 
 def backdrop(p):
@@ -88,6 +92,14 @@ def feathered(g):
     """Thins out the rim so an overlay melts into the grass under it."""
     return [[p if in_diamond(x, y, .70) or (in_diamond(x, y, .92) and (x * 5 + y * 7) % 3 == 0) else 0
              for x, p in enumerate(row)] for y, row in enumerate(g)]
+
+
+def ragged(g, seed=1):
+    """Like feathered(), with an uneven edge instead of a dotted one."""
+    def reach(x, y):
+        h = (x // 3 * 73 + y // 2 * 151 + seed * 37) * 2654435761 >> 8 & 255
+        return .62 + .24 * h / 255
+    return [[p if in_diamond(x, y, reach(x, y)) else 0 for x, p in enumerate(row)] for y, row in enumerate(g)]
 
 
 def flip(g):
@@ -164,7 +176,7 @@ def cells_of(piece):
     return cx, cy, w, h, cells
 
 
-def write(biome, kit, palette):
+def write(biome, kit, palette, walls=False, wooden=False, shades=SHADES):
     tiles = [((0,) * 8,) * 8]          # tile 0 is empty
     where = {tiles[0]: 0}
     refs, pieces = [], []
@@ -190,7 +202,7 @@ def write(biome, kit, palette):
 
     solid = [str(int(all(all(r) for r in t))) for t in tiles]
     colours = []
-    for shade in SHADES:
+    for shade in shades:
         for i, c in enumerate(palette):
             r, g, b = (0, 0, 0) if i == 0 else (min(31, max(1, round(v * k / 8))) for v, k in zip(c, shade))
             colours.append(f'bn::color({r}, {g}, {b})')
@@ -221,7 +233,7 @@ namespace dof
     }}
 
     extern const tilekit {biome}_tilekit;
-    constexpr const tilekit {biome}_tilekit = {{ tiles, {len(tiles)}, solid, refs, pieces, colors }};
+    constexpr const tilekit {biome}_tilekit = {{ tiles, {len(tiles)}, solid, refs, pieces, colors, {str(walls).lower()}, {str(wooden).lower()} }};
 }}
 '''
     (ROOT / 'src' / f'dof_tilekit_{biome}.cpp').write_text(text, encoding='utf-8', newline='\n')
@@ -240,8 +252,278 @@ def picture(biome, kit, palette):
     out.resize((out.width * 2, out.height * 2), Image.Resampling.NEAREST).save(path)
 
 
+# ------------------------------------------------------- the other biomes
+#
+# Their sheets hold less than the forest's, so the missing pieces are put
+# together from halves, and the borders are walls of rock instead of trees.
+
+def crop(sheet, qx, qy, liquid=None):
+    """Like cut(), for sheets on white as well: only what's outside the drawing is cleared."""
+    w, h = sheet.size
+    im = sheet.crop((qx * w // 2 + 2, qy * h // 2 + 2, (qx + 1) * w // 2 - 2, (qy + 1) * h // 2 - 2)).convert('RGB')
+    clear = (255, 0, 254)
+    for corner in [(0, 0), (im.width - 1, 0), (0, im.height - 1), (im.width - 1, im.height - 1)]:
+        ImageDraw.floodfill(im, corner, clear, thresh=9 if min(im.getpixel(corner)) > 235 else 90)
+    im = im.convert('RGBA')
+    im.putdata([(0, 0, 0, 0) if p[:3] == clear or backdrop(p) else p for p in im.getdata()])
+    # Specks of backdrop noise mustn't widen the crop.
+    a = im.getchannel('A').filter(ImageFilter.MinFilter(5))
+    x0, y0, x1, y1 = a.getbbox()
+    im = im.crop((max(0, x0 - 2), max(0, y0 - 2), x1 + 2, y1 + 2))
+    if liquid:
+        im.putdata([p[:3] + (0 if p[3] and liquid(*p[:3]) else p[3],) for p in im.getdata()])
+    return im
+
+
+def face(im, skirt=0.0, inset=.02):
+    """The top face of a tile as a 64x32 RGB picture, filled out past its rim."""
+    solid = im.copy()
+    solid.putalpha(255)
+    top = round(im.height * (1 - skirt))
+    ix, iy = round(im.width * inset), round(top * inset)
+    box = (ix, iy, im.width - ix, top - iy)
+    px = im.crop(box).resize((TW, TH), Image.Resampling.LANCZOS).load()
+    out = Image.new('RGBA', (TW, TH))
+    for y in range(TH):
+        for x in range(TW):
+            p, k = px[x, y], 1.0
+            while (p[3] < 200 or not in_diamond(x, y, .97)) and k > .4:
+                k -= .05
+                p = px[min(63, max(0, round((x - 32) * k + 32))), min(31, max(0, round((y - 16) * k + 16)))]
+                if p[3] >= 200:
+                    break
+            out.putpixel((x, y), p[:3] + (255,))
+    return out
+
+
+def clipped(im):
+    g = index(im)
+    return [[p if in_diamond(x, y) else 0 for x, p in enumerate(row)] for y, row in enumerate(g)]
+
+
+def dimmed(im, k):
+    return im.point([min(255, round(v * k)) for v in range(256)] * 3 + list(range(256))) if im.mode == 'RGBA' \
+        else im.point([round(v * k) for v in range(256)] * 3)
+
+
+def plain(im):
+    """Repeats the upper left half of a tile in its lower right half."""
+    turned = im.transpose(Image.Transpose.ROTATE_180)
+    mask = Image.new('L', im.size)
+    mask.putdata([max(0, min(255, round(((x - 32) / 2 + (y - 16)) * 32 + 128))) for y in range(TH) for x in range(TW)])
+    return Image.composite(turned, im, mask)
+
+
+def halves(g):
+    """A corner piece from an edge piece: its left half, and that mirrored."""
+    return [row[:TW // 2] + row[:TW // 2][::-1] for row in g]
+
+
+def bank(sheet, qx, qy, liquid, skirt):
+    """An edge of the land; liquid pixels are left clear."""
+    im = crop(sheet, qx, qy)
+    g = clipped(face(im, skirt))
+    if liquid:
+        wet = face(im, skirt).load()
+        g = [[0 if liquid(*wet[x, y][:3]) else p for x, p in enumerate(row)] for y, row in enumerate(g)]
+    return tidied(g)
+
+
+def tidied(g, least=40):
+    """Drops specks: patches of fewer than `least` joined pixels."""
+    g, seen = [row[:] for row in g], set()
+    for y in range(len(g)):
+        for x in range(len(g[0])):
+            if not g[y][x] or (x, y) in seen:
+                continue
+            patch, todo = [], [(x, y)]
+            seen.add((x, y))
+            while todo:
+                cx, cy = todo.pop()
+                patch.append((cx, cy))
+                for n in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if 0 <= n[0] < len(g[0]) and 0 <= n[1] < len(g) and g[n[1]][n[0]] and n not in seen:
+                        seen.add(n)
+                        todo.append(n)
+            if len(patch) < least:
+                for px, py in patch:
+                    g[py][px] = 0
+    return g
+
+
+def block(top, cliff, line, depth, height, lit=1.08, dark=.80):
+    """A raised cell of rock: a top face, and two sides sampled from a cliff
+    in a sheet, along its lip (x0, y0, x1, y1) and `depth` px down."""
+    x0, y0, x1, y1 = line
+    out = Image.new('RGBA', (TW, TH + height))
+    src, tp = cliff.convert('RGB').load(), top.load()
+    for y in range(TH):
+        for x in range(TW):
+            if in_diamond(x, y):
+                out.putpixel((x, y), tp[x, y][:3] + (255,))
+    for x in range(TW):
+        t = (x - 32) / 32 if x >= 32 else (31 - x) / 32
+        lip = 32 - t * 16
+        for d in range(height + 1):
+            y = int(lip) + d
+            sx, sy = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + depth * d / max(24, height)
+            k = (dark if x >= 32 else lit) * (1 - .25 * d / max(24, height))
+            if 0 <= y < out.height:
+                out.putpixel((x, y), tuple(min(255, round(v * k)) for v in src[int(sx), int(sy)]) + (255,))
+    return index(out), 0, -height
+
+
+def taper(im, tip=.25):
+    """Narrows a cut-off column to a point."""
+    out = Image.new('RGBA', im.size)
+    for y in range(im.height):
+        w = max(2, round(im.width * (tip + (1 - tip) * (y / im.height) ** .8)))
+        out.paste(im.crop((0, y, im.width, y + 1)).resize((w, 1)), ((im.width - w) // 2, y))
+    return out
+
+
+COLUMN = [(2, 0, 0), (1, 0, 64), (0, 0, 128)]
+
+
+def standing(im, sink=2, lift=0):
+    return index(im), 32 - im.width // 2, 24 + sink - im.height - lift
+
+
+def quarter(sheet, qx, qy):
+    w, h = sheet.size
+    return sheet.crop((qx * w // 2, qy * h // 2, (qx + 1) * w // 2, (qy + 1) * h // 2)).resize((496, 496))
+
+
+def biome_kit(name):
+    s = {p.stem: Image.open(p).convert('RGB') for p in (SHEETS / name).glob('*.jpg')}
+    liquid = {
+        'marsh': lambda r, g, b: b > r + 8 and b > g - 14,
+        'desert': None,
+        'cavern': lambda r, g, b: b - r > 52 and g - r > 32,
+        'frost': lambda r, g, b: g - r > 38,
+        'ember': lambda r, g, b: r - g > 42,
+    }[name]
+    skirt = {'marsh': 0, 'desert': 0, 'cavern': .03, 'frost': .10, 'ember': .12}[name]
+    empty = ([[0] * 8 for _ in range(8)], 0, 0)
+    kit = {}
+
+    def tile(piece, g):
+        kit[piece] = (g, 0, 0)
+
+    flat = {'marsh': .03, 'desert': .03}.get(name, 0)
+    paving = face(crop(s['ground'], 0, 0), flat)
+    if name == 'desert':
+        soil = plain(face(crop(s['mixed'], 0, 0), .03))
+        debris = face(crop(s['ground'], 1, 0))
+    elif name == 'frost':
+        soil, debris = face(crop(s['ground'], 1, 0)), face(crop(s['mixed'], 1, 1), .08, .08)
+    elif name == 'marsh':
+        soil, debris = face(crop(s['ground'], 1, 0), .02), face(crop(s['mixed'], 1, 1), 0, .08)
+    elif name == 'cavern':
+        soil, debris = face(crop(s['ground'], 1, 0)), face(crop(s['ground'], 0, 1))
+    else:
+        soil, debris = face(crop(s['ground'], 1, 0)), face(crop(s['mixed'], 0, 0))
+    tile('ground0', clipped(soil))
+    tile('ground1', flip(clipped(soil)))
+    spots, base = ragged(clipped(debris), 2), clipped(soil)
+    tile('ground2', [[a or b for a, b in zip(ra, rb)] for ra, rb in zip(spots, base)])
+    tile('path', ragged(clipped(paving)))
+    tile('mossy', spots)
+    border = {'desert': dimmed(face(crop(s['banks'], 0, 0)), .75)}.get(name, dimmed(soil, .5 if name != 'frost' else .42))
+    tile('border', clipped(border))
+    nw, se = bank(s['banks'], 1, 0, liquid, skirt), bank(s['banks'], 0, 1, liquid, skirt * 2)
+    tile('bank_nw', nw)
+    tile('bank_se', se)
+    tile('bank_n', halves(nw))
+    tile('bank_s', [row[TW // 2:][::-1] + row[TW // 2:] for row in se])
+    tile('stone', clipped(paving))
+    stone_se = clipped(face(crop(s['ground'], 0, 1), flat))
+    stone_nw = clipped(face(crop(s['mixed'], 0, 0), .03 if name != 'frost' else .07)) if name != 'ember' else \
+        [row[::-1] for row in stone_se[::-1]]
+    tile('stone_se', stone_se)
+    tile('stone_nw', stone_nw)
+    tile('stone_n', halves(stone_nw))
+    tile('stone_s', [row[TW // 2:][::-1] + row[TW // 2:] for row in stone_se])
+    tile('stone_w', stone_nw[:TH // 2] + flip(stone_se)[TH // 2:])
+
+    if name == 'desert':
+        deck = crop(s['bridge'], 1, 1).resize((70, 54), Image.Resampling.LANCZOS)
+        kit['bridge'] = (index(deck, 140), -3, -8)
+    else:
+        deck = crop(s['banks'], 1, 1, liquid)
+        if name == 'marsh':         # only the dock itself, wide enough to walk on
+            deck = deck.crop((round(deck.width * .14), round(deck.height * .06), round(deck.width * .84), round(deck.height * .86)))
+        deck.putalpha(deck.getchannel('A').filter(ImageFilter.MinFilter(7)))      # no pale fringe
+        high = {'marsh': 32, 'cavern': 32, 'frost': 36, 'ember': 38}[name]
+        kit['bridge'] = (tidied(index(deck.resize((70, 46), Image.Resampling.LANCZOS), 140)), -3, -8) if name == 'marsh' else (tidied(index(deck.resize((64, high), Image.Resampling.LANCZOS), 140)), 0, 36 - high)
+    kit['rail'] = empty
+
+    if name == 'marsh':
+        def tree(piece, im, sink):
+            g, x, y = standing(im, sink)
+            # The kit's gold is for lanterns, not leaves.
+            kit[piece] = ([[8 if p == 15 else p for p in row] for row in g], x, y)
+        tree('tall0', prop('prop_giant_tree', [(0, 0, 0), (1, 64, 0), (2, 0, 64), (3, 64, 64)], (84, 82)), 4)
+        leafy = prop('prop_tree')
+        tree('tall1', leafy, 2)
+        tree('tall2', prop('prop_cypress', COLUMN, (54, 122)), 2)
+        crown = leafy.crop((0, 0, leafy.width, round(leafy.height * .60)))
+        tree('bush', crown.resize((64, 40), Image.Resampling.LANCZOS), 8)
+    else:
+        # Where each sheet shows a cliff: picture, lip from the front corner outward, depth.
+        sheet, line, depth = {
+            'desert': ('cliff', (250, 262, 392, 196), 120),
+            'cavern': ('cliff', (118, 266, 236, 226), 56),
+            'frost': ('banks', (258, 352, 436, 214), 70),
+            'ember': ('banks', (258, 352, 436, 214), 66),
+        }[name]
+        cliff = quarter(s[sheet], 0, 1)
+        top = {'desert': dimmed(face(crop(s['ground'], 1, 0)), .74), 'cavern': dimmed(soil, .80),
+               'frost': dimmed(debris, .80), 'ember': dimmed(soil, .70)}[name]
+        kit['tall0'] = block(top, cliff, line, depth, 40)
+        kit['tall1'] = block(top, cliff, line, depth, 24)
+        kit['tall2'] = standing({
+            'desert': lambda: prop('prop_pillar', COLUMN, (46, 118)),
+            'cavern': lambda: taper(prop('prop_stalagmite', COLUMN, (60, 112))),
+            'frost': lambda: spire(s['spire']),
+            'ember': lambda: prop('prop_monolith', [(0, 0, 0)], (54, 68)),
+        }[name](), 2, 24)
+        kit['bush'] = block(top, cliff, line, depth, 8)
+
+    tile('deep', clipped(face(crop(s['banks'], 0, 0)))) if name == 'desert' else kit.update(deep=empty)
+    tile('emblem', clipped(face(crop(s['ground'], 1, 1), flat)))
+    return kit
+
+
+def spire(sheet):
+    im = sheet.convert('RGB')
+    clear = (255, 0, 254)
+    for corner in [(0, 0), (im.width - 1, 0), (0, im.height - 1), (im.width - 1, im.height - 1)]:
+        ImageDraw.floodfill(im, corner, clear, thresh=9)
+    im = im.convert('RGBA')
+    im.putdata([(0, 0, 0, 0) if p[:3] == clear else p for p in im.getdata()])
+    x0, y0, x1, y1 = im.getchannel('A').filter(ImageFilter.MinFilter(5)).getbbox()
+    return im.crop((x0, y0, x1, y1)).resize((56, 84), Image.Resampling.LANCZOS)
+
+
+# Each kit shares its palette with the water, lava or chasm layer under it.
+PALETTE_FROM = {'marsh': 'arena_marsh_water', 'desert': 'arena_sandstone_chasm', 'cavern': 'arena_cavern_water',
+                'frost': 'arena_frost_chasm', 'ember': 'arena_ember_lava'}
+
+
+def arena_palette(name):
+    p = Image.open(ROOT / 'graphics' / f'{PALETTE_FROM[name]}.bmp').getpalette()
+    return [tuple(p[i:i + 3]) for i in range(0, 48, 3)]
+
+
 if __name__ == '__main__':
     PAL = FOREST_PALETTE
     forest_kit = forest()
-    write('forest', forest_kit, PAL)
+    forest_kit['deep'] = forest_kit['emblem'] = ([[0] * 8 for _ in range(8)], 0, 0)
+    write('forest', forest_kit, PAL, wooden=True)
     picture('forest', forest_kit, PAL)
+    for biome in PALETTE_FROM:
+        PAL = arena_palette(biome)
+        biome_pieces = biome_kit(biome)
+        write(biome, biome_pieces, PAL, walls=biome != 'marsh', shades={'marsh': SHADES, 'frost': ICE_SHADES}.get(biome, ROCK_SHADES))
+        picture(biome, biome_pieces, PAL)

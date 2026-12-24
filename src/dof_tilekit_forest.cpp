@@ -710,7 +710,7 @@ namespace dof
             1154, 1156, 1158, 0, 0, 1160, 1162, 1164, 1166, 1168, 1170, 1172, 0, 1174, 1176, 1178, 1180, 1182, 1184, 0,
             0, 0, 1186, 1188, 0, 1190, 0, 0, 0, 0, 1192, 1194, 1196, 1198, 0, 0, 1200, 1202, 1204, 1206,
             1208, 1210, 1212, 1214, 1216, 1218, 1220, 1222, 1224, 1226, 1228, 1230, 1232, 1234, 1236, 1238, 1240, 1242, 1244, 1246,
-            1248, 1250, 1252, 1254, 1256, 1258, 1260, 1262,
+            1248, 1250, 1252, 1254, 1256, 1258, 1260, 1262, 0, 0,
         };
         // In kit_piece order (include/dof_tilekit.h).
         constexpr tilekit::piece pieces[] = {
@@ -736,6 +736,8 @@ namespace dof
             { 0, -5, 8, 9, 728 },   // leafy
             { 0, -12, 8, 16, 800 },   // redwood
             { 0, -1, 8, 5, 928 },   // bush
+            { 0, 0, 1, 1, 968 },   // deep
+            { 0, 0, 1, 1, 969 },   // emblem
         };
         static_assert(sizeof(pieces) / sizeof(pieces[0]) == int(kit_piece::count));
         constexpr bn::color colors[] = {
@@ -759,5 +761,5 @@ namespace dof
     }
 
     extern const tilekit forest_tilekit;
-    constexpr const tilekit forest_tilekit = { tiles, 632, solid, refs, pieces, colors };
+    constexpr const tilekit forest_tilekit = { tiles, 632, solid, refs, pieces, colors, false, true };
 }
