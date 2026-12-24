@@ -42,6 +42,9 @@ namespace dof
             _sprite.set_blending_enabled(occluded);
         }
 
+        // Switch playable hero palette (0 = Sky, 1 = Ash).
+        void set_hero_variant(int variant);
+
         void clear_effects();
 
         // Dedicated stumble/reach poses drop below the pit rim over fall_frames.

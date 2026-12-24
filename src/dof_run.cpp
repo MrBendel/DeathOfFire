@@ -2488,6 +2488,7 @@ namespace
             _boss_name.clear();
             _boss_bucket = -1;
             refresh_hud();
+            _avatar.set_hero_variant(_save.active_hero);
             _avatar.update(_motor, _tuning.dash_charges);
 
             int waves = boss_room ? 1 : room < 5 ? 3 : 4;
@@ -2737,6 +2738,23 @@ namespace
                     drop_doors_and_prize(boss_room);
                     doors_unlocked = true;
                     banner_timer = 90;
+
+                    // Early-run rescue missions: clearing Rooms 1..3 rescues Camp residents!
+                    int r_bit = (room == 1) ? rescue_sage : (room == 2) ? rescue_smith : (room == 3) ? rescue_shop : 0;
+                    if(r_bit != 0)
+                    {
+                        save_data cur_save = load_save();
+                        if((cur_save.rescued_mask & r_bit) == 0)
+                        {
+                            cur_save.rescued_mask |= r_bit;
+                            store_save(cur_save);
+                            const char* r_msg = (r_bit == rescue_sage) ? "Rescued Vesper! Joined Camp!" :
+                                                (r_bit == rescue_smith) ? "Rescued Bram! Card Smith!" :
+                                                                          "Rescued Pip! Gem Shop!";
+                            show_banner(r_msg);
+                            banner_timer = 130;
+                        }
+                    }
                 }
 
                 if(doors_unlocked)
@@ -3169,6 +3187,16 @@ namespace
             _run_embers += (final_boss ? 10 : 15) + heat() * 3;
             if(! final_boss)
             {
+                // Rescuing Kael (playable companion) upon defeating Thornhide in Room 4!
+                if(room == first_boss_room)
+                {
+                    save_data cur_save = load_save();
+                    if((cur_save.rescued_mask & rescue_ash) == 0)
+                    {
+                        cur_save.rescued_mask |= rescue_ash;
+                        store_save(cur_save);
+                    }
+                }
                 // Mid-run biome bosses reward 2 cards (first Rare+) and +1 HP before the next World!
                 _hp = bn::min(_hp + 1, _max_hp);
                 drop_card(_pos, 0, 2);
@@ -3219,7 +3247,8 @@ namespace
                 combat_probe.death_frame = frame;
                 combat_probe.hp = _hp;
                 combat_probe.parts = 0;
-                _avatar.update(_motor, _tuning.dash_charges);
+                _avatar.set_hero_variant(_save.active_hero);
+            _avatar.update(_motor, _tuning.dash_charges);
                 update_camera();
                 bn::core::update();
             }
@@ -4137,7 +4166,8 @@ namespace
 
             if(_fall_tick >= 0)
             {
-                _avatar.update(_motor, _tuning.dash_charges);
+                _avatar.set_hero_variant(_save.active_hero);
+            _avatar.update(_motor, _tuning.dash_charges);
                 combat_probe.body_frame = _avatar.frame_index();
                 return;
             }

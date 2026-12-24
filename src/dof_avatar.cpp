@@ -57,6 +57,27 @@ namespace
 
     constexpr int ghost_life = 9;
 
+    // Crimson-Ember palette for playable companion hero "Kael" (variant == 1):
+    // swaps Sky's teal/cyan scarf (indices 4, 12, 14) to fiery crimson-gold!
+    constexpr bn::color companion_colors[16] = {
+        bn::color(31,  0, 31), bn::color( 6,  4,  5), bn::color( 7,  6,  6), bn::color(11,  9,  9),
+        bn::color(19,  5,  6), bn::color(17, 13,  9), bn::color(24, 17, 11), bn::color(28, 21, 14),
+        bn::color(17, 12,  8), bn::color(20, 16,  6), bn::color(26, 22,  8), bn::color(13,  9,  6),
+        bn::color(29, 10,  9), bn::color(18, 18, 17), bn::color(31, 22, 18), bn::color(28, 27, 23),
+    };
+    constexpr bn::sprite_palette_item companion_palette(companion_colors, bn::bpp_mode::BPP_4);
+}
+
+void hero_avatar::set_hero_variant(int variant)
+{
+    if(variant == 1)
+    {
+        _sprite.set_palette(companion_palette);
+    }
+    else
+    {
+        _sprite.set_palette(bn::sprite_items::hero_ash.palette_item());
+    }
 }
 
 hero_avatar::hero_avatar(const bn::camera_ptr& camera) :

@@ -29,6 +29,9 @@
 #include "bn_sprite_items_camp_fire.h"
 #include "bn_sprite_items_camp_tent.h"
 #include "bn_sprite_items_camp_pavilion.h"
+#include "bn_sprite_items_camp_npcs.h"
+#include "bn_sprite_items_hero_ash.h"
+#include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_door_forest.h"
 #include "bn_sprite_items_props.h"
 #include "bn_sprite_items_destructibles.h"
@@ -145,10 +148,11 @@ scene title_scene(save_data& save)
 
     hero_motor motor;
     hero_avatar avatar(camera);
+    avatar.set_hero_variant(save.active_hero);
     bn::fixed_point start_world = camp_screen_to_world(0, 42);
     motor.reset(start_world, 0, -1);
 
-    // Key camp station world positions
+    // Key camp station & resident world positions
     const bn::fixed_point fire_w = camp_screen_to_world(0, 14);
     const bn::fixed_point gate_w = camp_screen_to_world(0, -82);
     const bn::fixed_point tent_w = camp_screen_to_world(-92, 4);
@@ -156,8 +160,14 @@ scene title_scene(save_data& save)
     const bn::fixed_point tent2_w = camp_screen_to_world(-122, 62);
     const bn::fixed_point braz_l = camp_screen_to_world(-46, -68);
     const bn::fixed_point braz_r = camp_screen_to_world(46, -68);
-    const bn::fixed_point barrel_a = camp_screen_to_world(-42, 26);
+    const bn::fixed_point barrel_a = camp_screen_to_world(-56, -2);
     const bn::fixed_point barrel_b = camp_screen_to_world(-124, 18);
+
+    // Rescued Camp Residents living around the campfire, forge, and pavilion!
+    const bn::fixed_point vesper_w = camp_screen_to_world(-32, 22);  // Ember Sage (Skill Tree / Hearth)
+    const bn::fixed_point bram_w   = camp_screen_to_world(-78, 24);  // Card Smith (Card Workshop)
+    const bn::fixed_point pip_w    = camp_screen_to_world( 76, 24);  // Gem Peddler (Embers -> Gems Shop)
+    const bn::fixed_point kael_w   = camp_screen_to_world( 32, 22);  // Playable Companion by the fire!
 
     // Always-present Campfire + North Expedition Gateway + starter supply barrel
     bn::sprite_ptr campfire = bn::sprite_items::camp_fire.create_sprite(project(fire_w, 10), 0);
@@ -172,9 +182,21 @@ scene title_scene(save_data& save)
     b0.set_camera(camera);
     b0.set_z_order(depth_z(barrel_a));
 
-    // Growing camp structures toggled dynamically by camp tier (0..3)
+    // Growing camp structures + rescued camp residents
     bn::vector<bn::sprite_ptr, 16> tier_props;
     bn::vector<bn::sprite_ptr, 2> braziers;
+    struct camp_npc
+    {
+        bn::sprite_ptr sprite;
+        bn::sprite_ptr shadow;
+        int base_frame;
+        bool is_companion;
+    };
+    bn::vector<camp_npc, 4> residents;
+    bool has_vesper = false;
+    bool has_bram = false;
+    bool has_pip = false;
+    bool has_kael = false;
 
     auto add_large_structure = [&](const bn::sprite_item& item, const bn::fixed_point& world_pos)
     {
@@ -192,11 +214,47 @@ scene title_scene(save_data& save)
         }
     };
 
+    // Crimson companion palette for Kael sitting by the fire when player is Sky
+    static constexpr bn::color kael_colors[16] = {
+        bn::color(31,  0, 31), bn::color( 6,  4,  5), bn::color( 7,  6,  6), bn::color(11,  9,  9),
+        bn::color(19,  5,  6), bn::color(17, 13,  9), bn::color(24, 17, 11), bn::color(28, 21, 14),
+        bn::color(17, 12,  8), bn::color(20, 16,  6), bn::color(26, 22,  8), bn::color(13,  9,  6),
+        bn::color(29, 10,  9), bn::color(18, 18, 17), bn::color(31, 22, 18), bn::color(28, 27, 23),
+    };
+    static constexpr bn::sprite_palette_item kael_palette(kael_colors, bn::bpp_mode::BPP_4);
+
+    auto add_resident = [&](const bn::fixed_point& world_pos, int base_frame, bool is_companion)
+    {
+        bn::optional<bn::sprite_ptr> spr = is_companion
+            ? bn::sprite_items::hero_ash.create_sprite_optional(project(world_pos, 13), 0)
+            : bn::sprite_items::camp_npcs.create_sprite_optional(project(world_pos, 13), base_frame);
+        bn::optional<bn::sprite_ptr> sh = bn::sprite_items::shadow.create_sprite_optional(project(world_pos, 2));
+        if(! spr || ! sh)
+        {
+            return;
+        }
+        spr->set_camera(camera);
+        spr->set_z_order(depth_z(world_pos));
+        if(is_companion)
+        {
+            spr->set_horizontal_flip(true);
+            if(save.active_hero == 0)
+            {
+                spr->set_palette(kael_palette);
+            }
+        }
+        sh->set_camera(camera);
+        sh->set_z_order(1000);
+        sh->set_blending_enabled(true);
+        residents.push_back(camp_npc{ bn::move(*spr), bn::move(*sh), base_frame, is_companion });
+    };
+
     int tier = compute_camp_tier(save);
     auto rebuild_camp_tier = [&](int t)
     {
         tier_props.clear();
         braziers.clear();
+        residents.clear();
 
         if(t >= 1)
         {
@@ -223,6 +281,17 @@ scene title_scene(save_data& save)
                 braziers.push_back(bn::move(br));
             }
         }
+
+        // Populate rescued Camp residents (or preview them via R-key camp tiers!)
+        has_vesper = ((save.rescued_mask & rescue_sage) != 0) || (t >= 1);
+        has_bram   = ((save.rescued_mask & rescue_smith) != 0) || (t >= 1);
+        has_pip    = ((save.rescued_mask & rescue_shop) != 0) || (t >= 2);
+        has_kael   = ((save.rescued_mask & rescue_ash) != 0) || (t >= 3);
+
+        if(has_vesper) add_resident(vesper_w, 4, false);
+        if(has_bram)   add_resident(bram_w,   0, false);
+        if(has_pip)    add_resident(pip_w,    2, false);
+        if(has_kael)   add_resident(kael_w,   0, true);
     };
     rebuild_camp_tier(tier);
 
@@ -251,12 +320,17 @@ scene title_scene(save_data& save)
             ++menu_probe.dropped;
         }
     };
-    menu::plain_text(text);
-    text.set_left_alignment();
-    write(-108, menu::header_y, "Death of Fire", header);
-    write(6, menu::header_y, number_line("Heat ", save.heat), header);
-    add(bn::sprite_items::ember, 68, menu::header_y, 0, header);
-    write(77, menu::header_y, bn::to_string<8>(save.embers), header);
+    auto draw_header = [&]()
+    {
+        header.clear();
+        menu::plain_text(text);
+        text.set_left_alignment();
+        write(-108, menu::header_y, "Death of Fire", header);
+        write(6, menu::header_y, number_line("Heat ", save.heat), header);
+        add(bn::sprite_items::ember, 68, menu::header_y, 0, header);
+        write(77, menu::header_y, bn::to_string<8>(save.embers), header);
+    };
+    draw_header();
 
     auto draw_prompt = [&](int station)
     {
@@ -265,7 +339,15 @@ scene title_scene(save_data& save)
         text.set_left_alignment();
         if(station >= 0)
         {
-            constexpr const char* names[] = { "Set out", "Hearth upgrades", "Training", "Camp record" };
+            constexpr const char* names[] = {
+                "Set out",
+                "Vesper: Skill Tree",
+                "Training",
+                "Camp record",
+                "Bram: Card Smith",
+                "Pip: Gem Shop",
+                "Kael: Switch Hero",
+            };
             add(bn::sprite_items::card_ui_keys, -105, menu::help_y, menu::key_a, prompt);
             write(-94, menu::help_y, names[station], prompt);
         }
@@ -285,6 +367,93 @@ scene title_scene(save_data& save)
         {
             br.set_tiles(bn::sprite_items::props.tiles_item(), (frame / 10) % 2);
         }
+        for(camp_npc& npc : residents)
+        {
+            if(! npc.is_companion)
+            {
+                npc.sprite.set_tiles(bn::sprite_items::camp_npcs.tiles_item(), npc.base_frame + ((frame / 28) % 2));
+            }
+        }
+    };
+
+    // Pip, the Gem Peddler: interactive Embers -> Gems trade shop right in Camp!
+    auto open_gem_shop = [&](int frame)
+    {
+        constexpr int offer_cost[2] = { 12, 32 };
+        constexpr int offer_gems[2] = { 1, 3 };
+        const char* offer_names[2] = { "1 Gem  (12 E)", "3 Gems (32 E)" };
+        menu::direction_keys keys;
+        prompt.clear();
+        bn::sound_items::sfx_select.play(0.5);
+        bn::core::update();
+        hud.set_item(bn::regular_bg_items::menu_camp_open_bg);
+
+        int sel = 0;
+        bool dirty = true;
+        menu::hand_cursor cursor(-108, -14, 0);
+        while(true)
+        {
+            bool can_buy = save.embers >= offer_cost[sel];
+            if(dirty)
+            {
+                dirty = false;
+                lines.clear();
+                menu::plain_text(text);
+                text.set_left_alignment();
+                write(-104, -42, "Pip's Gem Shop", lines);
+                bn::string<24> owned = "Gems: ";
+                owned += bn::to_string<8>(card_gems());
+                write(34, -42, owned, lines);
+                menu::color_text(text, fonts.dim);
+                write(34, -16, "For Bram's", lines);
+                write(34, -2, "Card Forge", lines);
+                for(int i = 0; i < 2; ++i)
+                {
+                    if(save.embers >= offer_cost[i]) menu::plain_text(text);
+                    else menu::color_text(text, fonts.dim);
+                    write(-96, -16 + i * 22, offer_names[i], lines);
+                }
+                cursor.point_at(-107, -13 + sel * 22);
+                help.draw(text, can_buy ? "A: Trade Embers for Gems" : "Need more Embers!", can_buy);
+                draw_header();
+            }
+            cursor.update();
+            animate_camp(++frame);
+            bn::core::update();
+            keys.update();
+
+            int next = keys.up ? 0 : keys.down ? 1 : sel;
+            if(next != sel)
+            {
+                sel = next;
+                dirty = true;
+                bn::sound_items::sfx_select.play(0.3);
+            }
+            else if(bn::keypad::a_pressed())
+            {
+                if(can_buy)
+                {
+                    save.embers -= offer_cost[sel];
+                    store_save(save);
+                    add_gems(offer_gems[sel]);
+                    bn::sound_items::sfx_ember.play(0.7);
+                    dirty = true;
+                }
+                else
+                {
+                    bn::sound_items::sfx_hurt.play(0.3);
+                }
+            }
+            else if(bn::keypad::b_pressed() || bn::keypad::select_pressed())
+            {
+                break;
+            }
+        }
+        bn::sound_items::sfx_select.play(0.5);
+        lines.clear();
+        help.clear();
+        bn::core::update();
+        hud.set_item(bn::regular_bg_items::menu_camp_bg);
     };
 
     int menu_item = 0;      // remembered while you stay in camp
@@ -479,9 +648,21 @@ scene title_scene(save_data& save)
         {
             station = 0;  // North Expedition Gateway
         }
-        else if(near(fire_w, 34))
+        else if(has_bram && near(bram_w, 30))
         {
-            station = 1;  // Central Campfire -> Hearth Upgrades
+            station = 4;  // Bram, the Card Smith -> Card Workshop
+        }
+        else if(has_pip && near(pip_w, 30))
+        {
+            station = 5;  // Pip, the Gem Peddler -> Gem Shop
+        }
+        else if(has_kael && near(kael_w, 28))
+        {
+            station = 6;  // Kael by the fire -> Switch Playable Hero
+        }
+        else if((has_vesper && near(vesper_w, 30)) || near(fire_w, 34))
+        {
+            station = 1;  // Vesper / Central Campfire -> Skill Tree & Hearth Upgrades
         }
         else if(near(pav_w, 44))
         {
@@ -525,6 +706,31 @@ scene title_scene(save_data& save)
                 {
                     return to;
                 }
+                hovered_station = -2;
+            }
+            if(station == 4)
+            {
+                if(cards().found_total > 0)
+                {
+                    bn::sound_items::sfx_select.play(0.6);
+                    fade_to_black();
+                    workshop_back = scene::title;
+                    return scene::workshop;
+                }
+                bn::sound_items::sfx_hurt.play(0.35);
+            }
+            if(station == 5)
+            {
+                open_gem_shop(frame);
+                hovered_station = -2;
+            }
+            if(station == 6)
+            {
+                save.active_hero = (save.active_hero == 0) ? 1 : 0;
+                store_save(save);
+                avatar.set_hero_variant(save.active_hero);
+                rebuild_camp_tier(tier);
+                bn::sound_items::sfx_ember.play(0.7);
                 hovered_station = -2;
             }
         }

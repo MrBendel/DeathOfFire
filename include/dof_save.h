@@ -7,6 +7,12 @@ namespace dof
 {
     constexpr int max_heat = 9;
 
+    // Rescuable Camp residents (bitmask stored in save_data::rescued_mask)
+    constexpr int rescue_sage  = 1 << 0;   // Vesper, the Ember Sage (Skill Tree / Hearth)
+    constexpr int rescue_smith = 1 << 1;   // Bram, the Card Smith (Card Workshop)
+    constexpr int rescue_shop  = 1 << 2;   // Pip, the Gem Peddler (Embers -> Gems Trade)
+    constexpr int rescue_ash   = 1 << 3;   // Ash, the Companion (Playable Hero Swap)
+
     struct save_data
     {
         char tag[8];
@@ -18,6 +24,8 @@ namespace dof
         int up_hp;         // Hearth upgrades
         int up_damage;
         int up_dash;
+        int rescued_mask;  // bitmask of rescue_* camp residents
+        int active_hero;   // 0 = Sky, 1 = Ash
     };
 
     struct hearth_upgrade
