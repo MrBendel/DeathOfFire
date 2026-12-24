@@ -1,0 +1,942 @@
+#include "dof_level_gen.h"
+
+#include "dof_level_paint.h"
+#include "dof_tilekit.h"
+
+#include "bn_bg_palette_item.h"
+#include "bn_bg_palette_ptr.h"
+#include "bn_math.h"
+#include "bn_memory.h"
+#include "bn_regular_bg_map_item.h"
+#include "bn_regular_bg_map_ptr.h"
+#include "bn_regular_bg_tiles_ptr.h"
+#include "bn_span.h"
+
+namespace dof
+{
+    level_probe_t level_probe;
+
+    namespace level
+    {
+        namespace
+        {
+            constexpr int cells = size * size;
+            constexpr int first = 4, side = 12;     // templates are drawn on a 12x12 square
+            constexpr int far = 255;
+
+            struct plan_t
+            {
+                level_cell grid[cells];
+                level_layout layout;
+                uint16_t hero, exit, middle;
+                uint8_t trees;      // 0: small ones only, 1: with very tall ones, 2: tall and broad
+            };
+
+            BN_DATA_EWRAM_BSS plan_t plan;
+            BN_DATA_EWRAM_BSS uint8_t dist[cells];      // walking distance, filled by flood()
+            BN_DATA_EWRAM_BSS uint16_t queue[cells];
+            int dist_from = -1;
+
+            struct random_t
+            {
+                unsigned state;
+                unsigned next()
+                {
+                    state ^= state << 13;
+                    state ^= state >> 17;
+                    state ^= state << 5;
+                    return state >> 4;
+                }
+                int below(int n) { return int(next() % unsigned(n)); }
+                int between(int a, int b) { return a + below(b - a + 1); }
+                bool chance(int percent) { return below(100) < percent; }
+            };
+
+            constexpr int8_t side_u[4] = { -1, 0, 1, 0 };       // NW, NE, SE, SW on screen
+            constexpr int8_t side_v[4] = { 0, -1, 0, 1 };
+
+            bool inside(int u, int v)
+            {
+                return unsigned(u) < unsigned(size) && unsigned(v) < unsigned(size);
+            }
+
+            bool is_floor(level_cell c)
+            {
+                return c >= level_cell::ground;
+            }
+
+            bool is_bridge(level_cell c)
+            {
+                return c == level_cell::bridge_u || c == level_cell::bridge_v;
+            }
+
+            // Walking distance from a cell to every other one. Returns the
+            // number of cells reached; queue holds them nearest first.
+            int flood(int from)
+            {
+                for(uint8_t& d : dist) d = far;
+                dist[from] = 0;
+                queue[0] = uint16_t(from);
+                int count = 1;
+                for(int i = 0; i < count; ++i)
+                {
+                    int c = queue[i];
+                    int u = c % size, v = c / size;
+                    for(int s = 0; s < 4; ++s)
+                    {
+                        int nu = u + side_u[s], nv = v + side_v[s];
+                        if(! walkable(nu, nv)) continue;
+                        int n = nv * size + nu;
+                        if(dist[n] != far) continue;
+                        dist[n] = uint8_t(dist[c] + 1);
+                        queue[count++] = uint16_t(n);
+                    }
+                }
+                dist_from = from;
+                return count;
+            }
+
+            bool open_all_round(int u, int v)
+            {
+                for(int dv = -1; dv <= 1; ++dv)
+                {
+                    for(int du = -1; du <= 1; ++du)
+                    {
+                        if(! walkable(u + du, v + dv) || is_bridge(at(u + du, v + dv))) return false;
+                    }
+                }
+                return true;
+            }
+
+            // ------------------------------------------------------ templates
+
+            // Draws on the 12x12 square, turned and mirrored as the room asks.
+            struct pen
+            {
+                bool swap, flip_u, flip_v;
+
+                level_cell& cell(int a, int b) const
+                {
+                    int u = swap ? b : a, v = swap ? a : b;
+                    if(flip_u) u = side - 1 - u;
+                    if(flip_v) v = side - 1 - v;
+                    return plan.grid[(v + first) * size + u + first];
+                }
+
+                void rect(int a0, int b0, int a1, int b1, level_cell c) const
+                {
+                    for(int b = b0; b <= b1; ++b)
+                    {
+                        for(int a = a0; a <= a1; ++a) cell(a, b) = c;
+                    }
+                }
+
+                void bridge(int a0, int b0, int a1, int b1, bool along_a) const
+                {
+                    rect(a0, b0, a1, b1, along_a != swap ? level_cell::bridge_u : level_cell::bridge_v);
+                }
+            };
+
+            void draw_bend(const pen& p, random_t& r)
+            {
+                int wide = r.between(4, 5), deep = r.between(4, 5);
+                p.rect(0, 0, wide - 1, 11, level_cell::ground);
+                p.rect(0, 12 - deep, 11, 11, level_cell::ground);
+                if(r.chance(50))
+                {
+                    p.rect(1, 9, 2, 10, level_cell::stone);     // old paving on the corner
+                }
+                else
+                {
+                    p.rect(wide, 11 - deep, wide + 1, 11 - deep, level_cell::ground);   // cut the inside corner
+                }
+            }
+
+            void draw_hall(const pen& p, random_t& r)
+            {
+                int deep_a = r.between(3, 4), deep_b = r.between(3, 4);
+                int width = r.between(2, 4), at = r.between(3, 9 - width);
+                p.rect(0, r.between(0, 1), deep_a - 1, 11 - r.between(0, 1), level_cell::ground);
+                p.rect(12 - deep_b, r.between(0, 1), 11, 11 - r.between(0, 1), level_cell::ground);
+                if(r.chance(45))
+                {
+                    // The corridor runs between two pools, or over a bridge.
+                    p.rect(deep_a, 1, 11 - deep_b, 10, level_cell::water);
+                    if(r.chance(50))
+                    {
+                        p.bridge(deep_a, at, 11 - deep_b, at, true);
+                        if(width > 2) p.bridge(deep_a, at + 3, 11 - deep_b, at + 3, true);
+                        return;
+                    }
+                }
+                p.rect(deep_a, at, 11 - deep_b, at + width - 1, r.chance(35) ? level_cell::stone : level_cell::ground);
+            }
+
+            void draw_courtyard(const pen& p, random_t& r)
+            {
+                p.rect(0, 0, 11, 11, level_cell::ground);
+                p.rect(2, 2, 9, 9, level_cell::water);
+                p.rect(3, 3, 8, 8, level_cell::stone);
+                // Ways in: always two on opposite sides, sometimes three or four.
+                int ways = r.between(2, 4), gap = r.between(4, 6);
+                p.rect(2, gap, 2, gap + 1, level_cell::stone);
+                p.rect(9, gap, 9, gap + 1, level_cell::stone);
+                gap = r.between(4, 6);
+                if(ways > 2) p.rect(gap, 2, gap + 1, 2, level_cell::stone);
+                if(ways > 3) p.rect(gap, 9, gap + 1, 9, level_cell::stone);
+                if(r.chance(40)) p.rect(5, 5, 6, 6, level_cell::water);     // a well in the court
+            }
+
+            void draw_islands(const pen& p, random_t& r)
+            {
+                p.rect(0, 0, 11, 11, level_cell::water);
+                int cut_a = r.between(4, 6), cut_b = r.between(4, 6);   // first water column and row
+                int a0[2] = { r.below(2), cut_a + 2 }, a1[2] = { cut_a - 1, 11 - r.below(2) };
+                int b0[2] = { r.below(2), cut_b + 2 }, b1[2] = { cut_b - 1, 11 - r.below(2) };
+                bool three = r.chance(35);      // one long island instead of two
+                for(int j = 0; j < 2; ++j)
+                {
+                    for(int i = 0; i < 2; ++i)
+                    {
+                        p.rect(a0[i], b0[j], a1[i], b1[j], level_cell::ground);
+                    }
+                }
+                if(three) p.rect(cut_a, b0[1], cut_a + 1, b1[1], level_cell::ground);
+                // Four crossings make a loop; leave one out now and then.
+                int missing = three || r.chance(50) ? -1 : r.below(4);
+                for(int j = 0; j < 2; ++j)
+                {
+                    if(missing == j || (three && j == 1)) continue;
+                    int b = r.between(b0[j] + 1, b1[j] - 1);
+                    p.bridge(cut_a, b, cut_a + 1, b, true);
+                }
+                for(int i = 0; i < 2; ++i)
+                {
+                    if(missing == 2 + i) continue;
+                    int a = r.between(a0[i] + 1, a1[i] - 1);
+                    p.bridge(a, cut_b, a, cut_b + 1, false);
+                }
+            }
+
+            void draw_crossroads(const pen& p, random_t& r)
+            {
+                int across = r.between(3, 4), down = r.between(3, 4);
+                p.rect(0, 4, 11, 3 + across, level_cell::ground);
+                p.rect(4, 0, 3 + down, 11, level_cell::ground);
+                p.rect(3, 3, 8, 8, level_cell::ground);
+                p.rect(4, 4, 7, 7, level_cell::stone);
+                if(r.chance(50))
+                {
+                    p.rect(0, 3, 2, 8, level_cell::ground);     // one arm opens into a clearing
+                }
+                else
+                {
+                    p.rect(0, 0, 2, 2, level_cell::water);
+                    p.rect(9, 9, 11, 11, level_cell::water);
+                }
+            }
+
+            void draw_switchback(const pen& p, random_t& r)
+            {
+                level_cell between = r.chance(55) ? level_cell::water : level_cell::border;
+                p.rect(0, 0, 11, 11, level_cell::ground);
+                p.rect(0, 3, 8, 3, between);
+                p.rect(3, 8, 11, 8, between);
+                if(between == level_cell::water && r.chance(50))
+                {
+                    int a = r.between(1, 3);
+                    p.bridge(a, 3, a, 3, false);        // a short cut
+                }
+            }
+
+            void draw_lake(const pen& p, random_t& r)
+            {
+                p.rect(0, 0, 11, 11, level_cell::ground);
+                p.rect(3, 3, 8, 8, level_cell::water);
+                p.rect(5, 5, 6, 6, level_cell::stone);
+                int b = r.between(5, 6);
+                p.bridge(3, b, 4, b, true);
+                if(r.chance(60)) p.bridge(7, b, 8, b, true);
+            }
+
+            // -------------------------------------------------------- dressing
+
+            int count_sides(int u, int v, level_cell c)
+            {
+                int n = 0;
+                for(int s = 0; s < 4; ++s) n += at(u + side_u[s], v + side_v[s]) == c;
+                return n;
+            }
+
+            // Knocks off corners and pushes the tree line back here and there,
+            // so rooms don't look like they were drawn with a ruler.
+            void roughen(random_t& r)
+            {
+                for(int v = first - 1; v <= first + side; ++v)
+                {
+                    for(int u = first - 1; u <= first + side; ++u)
+                    {
+                        level_cell& c = plan.grid[v * size + u];
+                        if(c == level_cell::ground && count_sides(u, v, level_cell::border) == 2 && r.chance(45))
+                        {
+                            c = level_cell::border;
+                        }
+                        else if(c == level_cell::border && count_sides(u, v, level_cell::ground) == 1 &&
+                                count_sides(u, v, level_cell::border) == 3 && r.chance(14))
+                        {
+                            c = level_cell::ground;
+                        }
+                    }
+                }
+            }
+
+            // A patch of old paving where there's plenty of grass.
+            void pave(random_t& r)
+            {
+                for(int tries = 0; tries < 6; ++tries)
+                {
+                    int u = r.between(first + 1, first + side - 2), v = r.between(first + 1, first + side - 2);
+                    bool grass = true;
+                    for(int i = 0; i < 9 && grass; ++i)
+                    {
+                        grass = at(u - 1 + i % 3, v - 1 + i / 3) == level_cell::ground;
+                    }
+                    if(! grass) continue;
+                    for(int i = 0; i < 9; ++i) plan.grid[(v - 1 + i / 3) * size + u - 1 + i % 3] = level_cell::stone;
+                    return;
+                }
+            }
+
+            // Returns false if the plan is no good and another should be drawn.
+            bool furnish(random_t& r)
+            {
+                int total = 0, any = -1;
+                for(int c = 0; c < cells; ++c)
+                {
+                    if(is_floor(plan.grid[c]))
+                    {
+                        ++total;
+                        if(any < 0 && open_all_round(c % size, c / size)) any = c;
+                    }
+                }
+                level_probe.floor_cells = total;
+                if(any < 0) return false;
+                level_probe.unreachable = total - flood(any);
+                if(level_probe.unreachable) return false;
+
+                // The hero starts at one end of the longest walk and the way
+                // out is at the other.
+                auto farthest = [&](int from)
+                {
+                    int n = flood(from);
+                    while(--n > 0 && ! open_all_round(queue[n] % size, queue[n] / size)) { }
+                    return int(queue[n]);
+                };
+                int one = farthest(any);
+                int two = farthest(one);
+                if(dist[two] < 6) return false;
+                plan.hero = uint16_t(one);
+                plan.exit = uint16_t(two);
+                level_probe.route = dist[two];
+
+                // A worn trail between them, then the odd half-buried stone.
+                int at_cell = two;
+                while(at_cell != one)
+                {
+                    if(plan.grid[at_cell] == level_cell::ground) plan.grid[at_cell] = level_cell::path;
+                    int next = at_cell;
+                    for(int s = 0; s < 4; ++s)
+                    {
+                        int u = at_cell % size + side_u[s], v = at_cell / size + side_v[s];
+                        if(inside(u, v) && dist[v * size + u] < dist[next]) next = v * size + u;
+                    }
+                    at_cell = next;
+                }
+                for(level_cell& c : plan.grid)
+                {
+                    if(c == level_cell::ground && r.chance(6)) c = level_cell::mossy;
+                }
+
+                // The open cell nearest the centre.
+                int best = 1 << 20;
+                for(int c = 0; c < cells; ++c)
+                {
+                    int du = 2 * (c % size) - size + 1, dv = 2 * (c / size) - size + 1;
+                    if(du * du + dv * dv < best && open_all_round(c % size, c / size))
+                    {
+                        best = du * du + dv * dv;
+                        plan.middle = uint16_t(c);
+                    }
+                }
+                return true;
+            }
+
+            void draw_plan(level_layout layout, random_t& r)
+            {
+                for(level_cell& c : plan.grid) c = level_cell::border;
+                pen p = { r.chance(50), r.chance(50), r.chance(50) };
+                switch(layout)
+                {
+                case level_layout::bend:        draw_bend(p, r); break;
+                case level_layout::hall:        draw_hall(p, r); break;
+                case level_layout::courtyard:   draw_courtyard(p, r); break;
+                case level_layout::islands:     draw_islands(p, r); break;
+                case level_layout::crossroads:  draw_crossroads(p, r); break;
+                case level_layout::switchback:  draw_switchback(p, r); break;
+                case level_layout::lake:        draw_lake(p, r); break;
+                default:                        p.rect(0, 0, 11, 11, level_cell::ground); break;
+                }
+            }
+
+            // -------------------------------------------------------- picture
+            //
+            // Pieces are stacked cell by cell, back to front (dof_level_paint.h).
+
+            constexpr int map_cols = map_w / 8, map_rows = map_h / 8;
+            constexpr int max_tiles = 860;          // leaves room for the water, the weather and the text
+
+            BN_DATA_EWRAM_BSS alignas(int) uint16_t map[map_cols * map_rows];    // refs, then map cells
+            BN_DATA_EWRAM_BSS uint32_t nodes[cell_stack::max_nodes];
+            BN_DATA_EWRAM_BSS uint16_t hash[cell_stack::hash_size];
+            BN_DATA_EWRAM_BSS uint16_t used[max_tiles];                          // id drawn in each tile
+            const tilekit* kit = nullptr;
+            cell_stack cells_on_map;
+            int tile_count = 0;
+
+            void stamp(kit_piece piece, int u, int v, bool mirrored)
+            {
+                const tilekit::piece& p = kit->pieces[int(piece)];
+                int col = (map_w / 2 + (u - v) * 32 - 32) / 8 + (mirrored ? 8 - p.x - p.w : p.x);
+                int row = (map_h / 2 + (u + v - size) * 16) / 8 + p.y;
+                int top = bn::max(0, -row), bottom = bn::min(int(p.h), map_rows - row);
+                int left = bn::max(0, -col), right = bn::min(int(p.w), map_cols - col);
+                if(top >= bottom || left >= right) return;
+                const uint16_t* refs = kit->refs + p.first + top * p.w + (mirrored ? p.w - 1 - left : left);
+                stack_cells(cells_on_map, refs, p.w, mirrored ? -1 : 1, mirrored,
+                            map + (row + top) * map_cols + col + left, map_cols, right - left, bottom - top);
+            }
+
+            unsigned speckle(int u, int v)
+            {
+                unsigned h = unsigned(u + 64) * 73856093u ^ unsigned(v + 64) * 19349663u;
+                return (h ^ (h >> 13)) >> 3;
+            }
+
+            bool is_land(level_cell c)
+            {
+                return c != level_cell::water && ! is_bridge(c);
+            }
+
+            void stamp_ground(int u, int v, int thrift)
+            {
+                level_cell c = at(u, v);
+                if(c == level_cell::border)
+                {
+                    stamp(kit_piece::border, u, v, false);
+                    return;
+                }
+
+                if(! is_land(c))
+                {
+                    // Banks lie in the water, along whichever sides have land.
+                    bool land[4];
+                    for(int s = 0; s < 4; ++s) land[s] = is_land(at(u + side_u[s], v + side_v[s]));
+                    if(land[0] && land[1]) stamp(kit_piece::bank_n, u, v, false);
+                    else if(land[0]) stamp(kit_piece::bank_nw, u, v, false);
+                    else if(land[1]) stamp(kit_piece::bank_nw, u, v, true);
+                    // In a channel one cell wide the near bank is out of sight, or no water would show.
+                    bool near_right = land[2] && ! land[0], near_left = land[3] && ! land[1];
+                    if(near_right && near_left) stamp(kit_piece::bank_s, u, v, false);
+                    else if(near_right) stamp(kit_piece::bank_se, u, v, false);
+                    else if(near_left) stamp(kit_piece::bank_se, u, v, true);
+                    return;
+                }
+
+                if(c == level_cell::stone)
+                {
+                    bool edge[4];
+                    for(int s = 0; s < 4; ++s)
+                    {
+                        level_cell n = at(u + side_u[s], v + side_v[s]);
+                        edge[s] = n != level_cell::stone && ! is_bridge(n);
+                    }
+                    if(edge[0] && edge[1]) stamp(kit_piece::stone_n, u, v, false);
+                    else if(edge[2] && edge[3]) stamp(kit_piece::stone_s, u, v, false);
+                    else if(edge[0] && edge[3]) stamp(kit_piece::stone_w, u, v, false);
+                    else if(edge[1] && edge[2]) stamp(kit_piece::stone_w, u, v, true);
+                    else if(edge[0]) stamp(kit_piece::stone_nw, u, v, false);
+                    else if(edge[1]) stamp(kit_piece::stone_nw, u, v, true);
+                    else if(edge[2]) stamp(kit_piece::stone_se, u, v, false);
+                    else if(edge[3]) stamp(kit_piece::stone_se, u, v, true);
+                    else stamp(kit_piece::stone, u, v, false);
+                    return;
+                }
+
+                // Flowers and bare patches only where plain grass is all round,
+                // so each costs its own tiles and no mixtures.
+                unsigned h = speckle(u, v);
+                bool special = c == level_cell::ground && thrift < 2 && (u & 1) && (v & 1) && h % 3;
+                for(int i = 0; i < 9 && special; ++i)
+                {
+                    special = at(u - 1 + i % 3, v - 1 + i / 3) == level_cell::ground;
+                }
+                stamp(special ? kit_piece(int(kit_piece::ground0) + h % 3) : kit_piece::ground0, u, v, false);
+                if(c == level_cell::path) stamp(kit_piece::path, u, v, false);
+                if(c == level_cell::mossy) stamp(kit_piece::mossy, u, v, false);
+            }
+
+            // How many cells straight up the screen are clear of the play area.
+            int headroom(int u, int v)
+            {
+                for(int k = 0; k < 5; ++k)
+                {
+                    if(at(u - k - 1, v - k) != level_cell::border || at(u - k, v - k - 1) != level_cell::border ||
+                       at(u - k - 1, v - k - 1) != level_cell::border)
+                    {
+                        return k;
+                    }
+                }
+                return 5;
+            }
+
+            bool near_play(int u, int v)
+            {
+                for(int dv = -3; dv <= 3; ++dv)
+                {
+                    for(int du = -3; du <= 3; ++du)
+                    {
+                        if(at(u + du, v + dv) != level_cell::border) return true;
+                    }
+                }
+                return false;
+            }
+
+            void stamp_tree(int u, int v, int thrift)
+            {
+                if(at(u, v) != level_cell::border || ! near_play(u, v)) return;
+                // Each room has two kinds of tree in a tight pattern, so where
+                // they overlap repeats too and shares tiles.
+                int room = headroom(u, v);
+                int mix = thrift ? 0 : plan.trees;
+                bool odd = (u + v) & 1;
+                if(room < 2) stamp(kit_piece::bush, u, v, false);
+                else if(room >= 4 && mix && (mix == 1 ? odd : ! odd)) stamp(kit_piece::tall2, u, v, false);
+                else if(room >= 3 && mix > 1 && odd) stamp(kit_piece::tall0, u, v, false);
+                else stamp(kit_piece::tall1, u, v, false);
+
+                // Undergrowth between the trunks, so the far edge of the grass isn't a ruled line.
+                if(room >= 2 && ((at(u + 1, v) != level_cell::border && (v & 1)) ||
+                                 (at(u, v + 1) != level_cell::border && (u & 1))))
+                {
+                    stamp(kit_piece::bush, u, v, false);
+                }
+            }
+
+            // How deep among the trees each 8x8 cell is, 0 to 3, by growing the
+            // open area outward a few cells at a time: a row is 128 bits.
+            struct bits
+            {
+                uint32_t w[map_cols / 32];
+
+                bits operator|(const bits& o) const
+                {
+                    return { { w[0] | o.w[0], w[1] | o.w[1], w[2] | o.w[2], w[3] | o.w[3] } };
+                }
+
+                bits operator&(const bits& o) const
+                {
+                    return { { w[0] & o.w[0], w[1] & o.w[1], w[2] & o.w[2], w[3] & o.w[3] } };
+                }
+
+                bits right(int n) const         // toward higher columns
+                {
+                    int m = 32 - n;
+                    return { { w[0] << n, w[1] << n | w[0] >> m, w[2] << n | w[1] >> m, w[3] << n | w[2] >> m } };
+                }
+
+                bits left(int n) const
+                {
+                    int m = 32 - n;
+                    return { { w[0] >> n | w[1] << m, w[1] >> n | w[2] << m, w[2] >> n | w[3] << m, w[3] >> n } };
+                }
+
+                int get(int col) const { return w[col >> 5] >> (col & 31) & 1; }
+            };
+
+            BN_DATA_EWRAM_BSS bits open_rows[map_rows];
+
+            void find_open()
+            {
+                for(int row = 0; row < map_rows; ++row)
+                {
+                    bits b = {};
+                    int sum = (row * 8 + 4 - map_h / 2 + size * 16) * 2;
+                    for(int col = 0; col < map_cols; ++col)
+                    {
+                        int diff = col * 8 + 4 - map_w / 2;
+                        // 32 (u + v) and 32 (u - v) from the screen position.
+                        if(at((sum + diff) >> 6, (sum - diff) >> 6) != level_cell::border) b.w[col >> 5] |= 1u << (col & 31);
+                    }
+                    open_rows[row] = b;
+                }
+            }
+
+            void shade_row(int row)
+            {
+                auto open = [&](int r) { return unsigned(r) < unsigned(map_rows) ? open_rows[r] : bits(); };
+                bits here = open(row), up = open(row - 2), down = open(row + 2);
+                bits bright = here & here.left(3) & here.right(3) & up & down;
+                bits close = here | here.left(3) | here.right(3) | up | down;
+                bits high = open(row - 3), low = open(row + 3);
+                bits dim = here.left(7) | here.right(7) | open(row - 5) | open(row + 5) |
+                           high.left(5) | high.right(5) | low.left(5) | low.right(5);
+                uint16_t* out = map + row * map_cols;
+                for(int col = 0; col < map_cols; ++col)
+                {
+                    int shade = bright.get(col) ? 0 : close.get(col) ? 1 : dim.get(col) ? 2 : 3;
+                    out[col] = uint16_t(hash[out[col] >> 1] | (out[col] & 1) << 10 | shade << 12);
+                }
+            }
+
+            // Works the whole picture out. False if it needs too many tiles.
+            bool paint(int thrift)
+            {
+                bn::memory::clear(map);
+                bn::memory::clear(hash);
+                cells_on_map = { kit->tiles, kit->solid, kit->tile_count, nodes, hash, 0, false };
+
+                // Diamonds beyond the grid fill the corners of the map with woods.
+                auto each = [&](auto&& draw)
+                {
+                    for(int s = 3; s <= 2 * size - 3; ++s)
+                    {
+                        for(int d = -17; d <= 17; ++d)
+                        {
+                            if(((s + d) & 1) == 0) draw((s + d) >> 1, (s - d) >> 1);
+                        }
+                    }
+                };
+                each([&](int u, int v) { stamp_ground(u, v, thrift); });
+                each([&](int u, int v)
+                {
+                    level_cell c = at(u, v);
+                    if(is_bridge(c))
+                    {
+                        stamp(kit_piece::bridge, u, v, c == level_cell::bridge_u);
+                        stamp(kit_piece::rail, u, v, c == level_cell::bridge_u);
+                    }
+                });
+                each([&](int u, int v) { stamp_tree(u, v, thrift); });
+                level_probe.nodes = cells_on_map.node_count;
+
+                // Hand out tiles in order of appearance. The hash table's work
+                // is done, so it holds each id's tile now.
+                bn::memory::clear(hash);
+                tile_count = 1;
+                used[0] = 0;
+                bool fits = ! cells_on_map.full;
+                for(int i = 0; i < map_cols * map_rows; ++i)
+                {
+                    int id = map[i] >> 1;
+                    if(id && ! hash[id])
+                    {
+                        if(tile_count < max_tiles)
+                        {
+                            used[tile_count] = uint16_t(id);
+                            hash[id] = uint16_t(tile_count);
+                        }
+                        else
+                        {
+                            fits = false;
+                            // Out of looks to drop: borrow a tile so the room
+                            // still works, with a few wrong-looking cells.
+                            if(thrift == 2)
+                            {
+                                hash[id] = 1;
+                                continue;
+                            }
+                        }
+                        ++tile_count;
+                    }
+                }
+                level_probe.tiles = tile_count;
+                level_probe.wanted[thrift] = tile_count;
+                if(! fits && thrift < 2) return false;
+
+                find_open();
+                for(int row = 0; row < map_rows; ++row) shade_row(row);
+                return true;
+            }
+
+        }
+
+        // ---------------------------------------------------------- the level
+
+        void generate(level_layout layout, unsigned seed)
+        {
+            kit = &forest_tilekit;
+            plan.layout = layout;
+            level_probe.layout = int(layout);
+            level_probe.seed = int(seed);
+            level_probe.tries = 0;
+            random_t r = { seed * 2654435761u ^ (unsigned(layout) + 1) * 0x9E3779B1u };
+            if(! r.state) r.state = 1;
+
+            constexpr int max_tries = 12;
+            for(; level_probe.tries < max_tries; ++level_probe.tries)
+            {
+                draw_plan(layout, r);
+                if(level_probe.tries < 8) roughen(r);
+                if(r.chance(60)) pave(r);
+                if(furnish(r)) break;
+            }
+            if(level_probe.tries == max_tries)
+            {
+                ++level_probe.failed;
+                draw_plan(level_layout::count, r);
+                furnish(r);
+            }
+            plan.trees = uint8_t(r.below(3));
+            level_probe.hero_cell = plan.hero;
+            level_probe.exit_cell = plan.exit;
+
+            level_probe.thrift = 0;
+            while(! paint(level_probe.thrift) && level_probe.thrift < 2) ++level_probe.thrift;
+        }
+
+        level_layout layout()
+        {
+            return plan.layout;
+        }
+
+        bn::string_view name(level_layout layout)
+        {
+            switch(layout)
+            {
+            case level_layout::bend:        return "Crooked Path";
+            case level_layout::hall:        return "Twin Clearings";
+            case level_layout::courtyard:   return "Moated Court";
+            case level_layout::islands:     return "Stepping Isles";
+            case level_layout::crossroads:  return "Old Crossroads";
+            case level_layout::switchback:  return "Winding Trail";
+            case level_layout::lake:        return "Mirror Lake";
+            default:                        return "Clearing";
+            }
+        }
+
+        bn::string_view short_name(level_layout layout)
+        {
+            switch(layout)
+            {
+            case level_layout::bend:        return "Path";
+            case level_layout::hall:        return "Twins";
+            case level_layout::courtyard:   return "Court";
+            case level_layout::islands:     return "Isles";
+            case level_layout::crossroads:  return "Cross";
+            case level_layout::switchback:  return "Trail";
+            case level_layout::lake:        return "Lake";
+            default:                        return "Glade";
+            }
+        }
+
+        level_cell at(int u, int v)
+        {
+            return inside(u, v) ? plan.grid[v * size + u] : level_cell::border;
+        }
+
+        // The diamond at (0, 0) has its top corner at world (-328, -328), which
+        // is where a 64x32 px cell lands on the map's 8 px grid.
+        level_cell at(const bn::fixed_point& world)
+        {
+            return at((world.x().floor_integer() + 328) >> 5, (world.y().floor_integer() + 328) >> 5);
+        }
+
+        bool walkable(int u, int v)
+        {
+            return is_floor(at(u, v));
+        }
+
+        bn::fixed_point centre(int cell)
+        {
+            return bn::fixed_point(cell % size * cell_units - 312, cell / size * cell_units - 312);
+        }
+
+        bn::fixed_point hero_spot() { return centre(plan.hero); }
+        bn::fixed_point exit_spot() { return centre(plan.exit); }
+        bn::fixed_point middle_spot() { return centre(plan.middle); }
+
+        int open_spots(bn::fixed_point* out, int max_count, unsigned seed)
+        {
+            int count = 0;
+            int c = int(seed % cells);
+            for(int i = 0; i < cells && count < max_count; ++i)
+            {
+                c = (c + 147) % cells;          // no factor in common with 400: visits every cell
+                if(plan.grid[c] != level_cell::path && c != plan.hero && c != plan.exit &&
+                   open_all_round(c % size, c / size))
+                {
+                    out[count++] = centre(c);
+                }
+            }
+            return count;
+        }
+
+        bn::fixed_point push_out(bn::fixed_point p, int radius, bool over_water)
+        {
+            auto blocked = [&](int u, int v)
+            {
+                level_cell c = at(u, v);
+                return c == level_cell::border || (c == level_cell::water && ! over_water);
+            };
+
+            // Two passes settle corners, where two cells push at once.
+            for(int pass = 0; pass < 2; ++pass)
+            {
+                int cu = (p.x().floor_integer() + 328) >> 5, cv = (p.y().floor_integer() + 328) >> 5;
+
+                if(blocked(cu, cv))
+                {
+                    // A little way in: back out through the nearest open side.
+                    bn::fixed best = radius;
+                    int out = -1;
+                    for(int s = 0; s < 4; ++s)
+                    {
+                        if(blocked(cu + side_u[s], cv + side_v[s])) continue;
+                        bn::fixed in = side_u[s] < 0 ? p.x() - (cu * 32 - 328) : side_u[s] > 0 ? (cu * 32 - 296) - p.x() :
+                                       side_v[s] < 0 ? p.y() - (cv * 32 - 328) : (cv * 32 - 296) - p.y();
+                        if(in < best)
+                        {
+                            best = in;
+                            out = s;
+                        }
+                    }
+                    if(out < 0) return p;
+                    p += bn::fixed_point(side_u[out] * (best + radius), side_v[out] * (best + radius));
+                    continue;
+                }
+
+                for(int s = 0; s < 4; ++s)
+                {
+                    if(! blocked(cu + side_u[s], cv + side_v[s])) continue;
+                    if(side_u[s] < 0) p.set_x(bn::max(p.x(), bn::fixed(cu * 32 - 328 + radius)));
+                    if(side_u[s] > 0) p.set_x(bn::min(p.x(), bn::fixed(cu * 32 - 296 - radius)));
+                    if(side_v[s] < 0) p.set_y(bn::max(p.y(), bn::fixed(cv * 32 - 328 + radius)));
+                    if(side_v[s] > 0) p.set_y(bn::min(p.y(), bn::fixed(cv * 32 - 296 - radius)));
+                }
+                for(int i = 0; i < 4; ++i)
+                {
+                    int du = i & 1 ? 1 : -1, dv = i & 2 ? 1 : -1;
+                    if(! blocked(cu + du, cv + dv)) continue;
+                    bn::fixed dx = p.x() - (cu * 32 - 328 + (du > 0 ? 32 : 0));
+                    bn::fixed dy = p.y() - (cv * 32 - 328 + (dv > 0 ? 32 : 0));
+                    bn::fixed d2 = dx * dx + dy * dy;
+                    if(d2 >= radius * radius || d2 <= 0) continue;
+                    bn::fixed d = bn::sqrt(d2);
+                    if(d <= 0) continue;
+                    bn::fixed push = (radius - d) / d;
+                    p += bn::fixed_point(dx * push, dy * push);
+                }
+            }
+            return p;
+        }
+
+        namespace
+        {
+            // Room for a body to walk straight from one point to another.
+            bool clear_line(const bn::fixed_point& from, const bn::fixed_point& to)
+            {
+                bn::fixed dx = to.x() - from.x(), dy = to.y() - from.y();
+                bn::fixed longest = bn::max(bn::abs(dx), bn::abs(dy));
+                int steps = longest.round_integer() / 10 + 1;
+                if(steps > 26) return false;
+                // Two rays, one down each side.
+                bn::fixed ox = longest > 0 ? dy / longest * 8 : bn::fixed(0);
+                bn::fixed oy = longest > 0 ? -dx / longest * 8 : bn::fixed(0);
+                dx /= steps;
+                dy /= steps;
+                for(int i = 1; i < steps; ++i)
+                {
+                    bn::fixed x = from.x() + dx * i, y = from.y() + dy * i;
+                    if(! is_floor(at(bn::fixed_point(x + ox, y + oy))) || ! is_floor(at(bn::fixed_point(x - ox, y - oy))))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            int cell_index(const bn::fixed_point& p)
+            {
+                int u = (p.x().floor_integer() + 328) >> 5, v = (p.y().floor_integer() + 328) >> 5;
+                return inside(u, v) ? v * size + u : -1;
+            }
+
+            // Distances are kept while the hero stays in the same cell, and
+            // while they're in the air over water.
+            void track(const bn::fixed_point& hero)
+            {
+                int c = cell_index(hero);
+                if(c >= 0 && c != dist_from && is_floor(plan.grid[c])) flood(c);
+            }
+        }
+
+        bn::fixed_point steer(const bn::fixed_point& from, const bn::fixed_point& hero)
+        {
+            track(hero);
+            int c = cell_index(from);
+            if(c < 0 || dist[c] == far || dist[c] < 2 || clear_line(from, hero)) return hero;
+
+            // Follow the route for as long as it can be cut straight to.
+            bn::fixed_point goal = hero;
+            for(int step = 0; step < 5 && dist[c]; ++step)
+            {
+                int next = c;
+                for(int s = 0; s < 4; ++s)
+                {
+                    int u = c % size + side_u[s], v = c / size + side_v[s];
+                    if(inside(u, v) && dist[v * size + u] < dist[next]) next = v * size + u;
+                }
+                if(step && ! clear_line(from, centre(next))) break;
+                c = next;
+                goal = centre(c);
+            }
+            return goal;
+        }
+
+        bn::fixed_point spawn_near(const bn::fixed_point& hero, unsigned random)
+        {
+            track(hero);
+            int best = plan.exit;
+            int pick = int(random % cells);
+            for(int i = 0; i < cells; ++i)
+            {
+                pick = (pick + 147) % cells;
+                level_cell c = plan.grid[pick];
+                if(dist[pick] == far || is_bridge(c) || dist[pick] < 2 || dist[pick] > 6) continue;
+                bn::fixed_point p = centre(pick);
+                bn::fixed dx = p.x() - hero.x(), dy = p.y() - hero.y();
+                bn::fixed d2 = dx * dx + dy * dy;
+                if(d2 > 52 * 52 && d2 < 150 * 150)
+                {
+                    best = pick;
+                    break;
+                }
+            }
+            return centre(best) + bn::fixed_point(int(random >> 9) % 13 - 6, int(random >> 5) % 13 - 6);
+        }
+
+        bn::regular_bg_ptr create_bg()
+        {
+            bn::regular_bg_tiles_ptr tiles = bn::regular_bg_tiles_ptr::allocate(tile_count, bn::bpp_mode::BPP_4);
+            bn::span<bn::tile> vram = *tiles.vram();
+            for(int i = 0; i < tile_count; ++i) draw_cell(cells_on_map, used[i], vram[i]);
+            level_probe.vram = int(vram.data());
+            bn::bg_palette_ptr palette = bn::bg_palette_ptr::create(
+                bn::bg_palette_item(bn::span<const bn::color>(kit->colors, 64), bn::bpp_mode::BPP_4));
+            bn::regular_bg_map_item item(reinterpret_cast<const bn::regular_bg_map_cell&>(map[0]),
+                                         bn::size(map_cols, map_rows));
+            return bn::regular_bg_ptr::create(
+                0, 0, bn::regular_bg_map_ptr::create(item, bn::move(tiles), bn::move(palette)));
+        }
+    }
+}

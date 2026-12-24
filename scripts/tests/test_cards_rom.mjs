@@ -6,7 +6,7 @@
 // the run, changes the hero's stats and is saved for the next one.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { loadRom, saveScreenshot, BTN } from '../../harness/node.mjs';
+import { loadRom, saveScreenshot, BTN, setOutToGlade } from '../../harness/node.mjs';
 
 const emu = loadRom();
 const out = 'build/cards';
@@ -27,7 +27,7 @@ const probe = () => {
 };
 const hp = () => ints('combat_probe', 5)[4];
 function step(buttons = 0) { emu.setButtons(buttons); emu.step(); }
-function boot() { for (let i = 0; i < 300; i++) step(i === 210 ? BTN.START : 0); }
+function boot() { for (let i = 0; i < 300; i++) step(setOutToGlade(i)); }
 
 // 1. A fresh save: nothing owned, nothing in the hand.
 boot();

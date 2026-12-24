@@ -571,6 +571,14 @@ namespace
     {
 
     public:
+        // Moves the dice on, so two runs from the same save differ.
+        void stir(unsigned moment)
+        {
+            unsigned mixed = moment * 2654435761u;
+            for(unsigned i = mixed >> 20; i > 0; --i) _rng.update();
+            for(unsigned i = (mixed >> 8) & 4095; i > 0; --i) _gear_rng.update();
+        }
+
         explicit descent(const save_data& save) :
             _save(save),
             _camera(bn::camera_ptr::create(0, 0)),
@@ -723,6 +731,7 @@ namespace
         bn::fixed_point _last_safe_pos;
         bn::fixed_point _cam_pos;
         int _next_shape = -1;
+        unsigned _shapes_seen = 0;      // room_shape bits, so one run doesn't repeat a forest room
         int _current_room_num = 1;
         int _room_override = -1;
         int _max_hp = 3;
@@ -797,6 +806,7 @@ namespace
             cancel_combo();
             combo_probe = combo_probe_t();
             _shape_idx = int(shape) % int(room_shape::count);
+            _shapes_seen |= 1u << _shape_idx;
             _biome_idx = procedural_room::biome_for_shape(shape);
             _room.generate(shape, _biome_idx, seed, _camera);
             spawn_props_for_biome(_biome_idx);
@@ -1682,17 +1692,19 @@ namespace
             else if(next_r <= 3)
             {
                 // World 1 (Whispering Woods): stay within forest layouts until Thornhide
-                static constexpr room_shape forest_pool[6] = {
-                    room_shape::forest_clearing, room_shape::forest_river,
-                    room_shape::forest_ravine, room_shape::forest_shrine,
-                    room_shape::forest_brook, room_shape::forest_causeway
-                };
-                int start = _rng.get_int(6);
+                // Every generated template, plus the two built tile stages.
+                constexpr int n_layouts = int(level_layout::count);
+                constexpr int n_pool = n_layouts + 2;
+                int start = _rng.get_int(n_pool), stride = 1 + _rng.get_int(n_pool - 1);
+                if(stride % 3 == 0) stride = 1;     // share no factor with 9: reaches the whole pool
+                static_assert(n_pool == 9);
                 int out_i = 0;
-                for(int step = 0; step < 6 && out_i < 2; ++step)
+                for(int step = 0; step < n_pool && out_i < 2; ++step)
                 {
-                    room_shape cand = forest_pool[(start + step) % 6];
-                    if(cand != _room.current_shape())
+                    int pick = (start + step * stride) % n_pool;
+                    room_shape cand = pick < n_layouts ? generated_shape(level_layout(pick)) :
+                                      pick == n_layouts ? room_shape::forest_brook : room_shape::forest_causeway;
+                    if(! (_shapes_seen & (1u << int(cand))))
                     {
                         next_shapes[out_i++] = cand;
                     }
@@ -2438,8 +2450,12 @@ namespace
             _current_room_num = room;
             bool forest_boss = room == first_boss_room;
             bool boss_room = is_boss_room_num(room);
+            // Playtest: hold L while setting out to start in Sunlit Glade, the
+            // painted room the fight tests are written for.
+            const bool glade = room == 1 && bn::keypad::l_held();
             room_shape default_shape =
-                room <= 3  ? room_shape::forest_clearing :
+                glade      ? room_shape::forest_clearing :
+                room <= 3  ? generated_shape(level_layout(_rng.get_int(int(level_layout::count)))) :
                 room <= 6  ? room_shape::marsh_mist :
                 room <= 9  ? room_shape::sandstone_bridges :
                 room <= 11 ? room_shape::cavern_gorge :
@@ -2588,7 +2604,7 @@ namespace
                 }
                 else if(asked == pause_choice::next_arena || bn::keypad::select_pressed())
                 {
-                    // Cycle through all 18 themed arenas in World order:
+                    // Cycle through all 18 built arenas in World order, then every generated template:
                     // Act I Woods -> Act II Desert -> Sunken Marsh -> Cavern -> Frostpeak -> Act III Ember Sanctum
                     static constexpr room_shape order[18] = {
                         room_shape::forest_clearing,
@@ -2619,9 +2635,18 @@ namespace
                             break;
                         }
                     }
-                    room_shape next_s = order[(cur + 1) % 18];
+                    constexpr int n_all = int(room_shape::count);
+                    room_shape now = _room.current_shape();
+                    if(is_generated(now)) cur = int(now);
+                    int nxt = (cur + 1) % n_all;
+                    room_shape next_s = nxt < 18 ? order[nxt] : room_shape(nxt);
                     load_room_layout(next_s, unsigned(_rng.get_int(0, 65535)));
                     _pos = _room.hero_spawn();
+                    if(is_generated(next_s))
+                    {
+                        // Whoever came along starts on floor.
+                        for(enemy& e : _enemies) e.pos = random_spawn();
+                    }
                     _last_safe_pos = _pos;
                     _cam_pos = project(_pos, hero_lift);
                     _cam_pos.set_x(bn::clamp(_cam_pos.x(), bn::fixed(-_room.cam_max_x()), bn::fixed(_room.cam_max_x())));
@@ -2920,6 +2945,11 @@ namespace
 
         bn::fixed_point random_spawn()
         {
+            if(is_generated(_room.current_shape()))
+            {
+                return level::spawn_near(_pos, unsigned(_rng.get_int(0, 1 << 20)));
+            }
+
             // Pick a guaranteed walkable floor tile in a ring around the hero
             bn::fixed_point p = _room.hero_spawn();
 
@@ -5201,7 +5231,8 @@ namespace
                     enemy_probe.target_kind = int(e.kind);
                 }
                 bn::fixed d2 = dist2(e.pos, _pos);
-                bn::fixed to_hero = angle_between(e.pos, _pos);
+                // Walkers head round corners and over bridges; floaters go straight.
+                bn::fixed to_hero = angle_between(e.pos, e.kind == enemy_kind::wraith ? _pos : _room.steer(e.pos, _pos));
                 if(e.attack_tick < 0 && (e.kind != enemy_kind::thornhide || e.state == 0))
                 {
                     e.facing_left = project(_pos).x() < project(e.pos).x();
@@ -6572,9 +6603,11 @@ namespace
     };
 }
 
-run_result run_scene(const save_data& save)
+run_result run_scene(const save_data& save, unsigned moment)
 {
     descent run(save);
+    // Starts in Sunlit Glade (L held, for the tests) stay repeatable.
+    if(! bn::keypad::l_held()) run.stir(moment);
     return run.play();
 }
 

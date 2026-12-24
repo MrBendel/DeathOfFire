@@ -90,6 +90,10 @@ they become the new defaults in `include/dof_motor.h`.
   painting rules. In a run, **B+Select** shows the collision edges (cyan
   wall, orange ledge); `npm run test:room-masks` walks and dashes every room
   and checks that spawns, chests, doors and props sit on floor.
+- [`docs/LEVELS.md`](docs/LEVELS.md): the first forest rooms are laid out by
+  the game from templates (L, serifed I, courtyard, islands and more) and a kit
+  of diamond tiles. `npm run view:levels` draws samples, `npm run test:levels`
+  plays them.
 - `scripts/convert_sheet.py`: turn a hand-drawn PNG sheet into a GBA sprite.
 - [`docs/ART_SPEC.md`](docs/ART_SPEC.md): every sprite's size, frame order and colour budget.
 - [`docs/art/PIPELINE.md`](docs/art/PIPELINE.md): animation timing notes,

@@ -3,6 +3,7 @@
 #include "dof_iso.h"
 #include "dof_room_shapes.h"
 
+#include "bn_core.h"
 #include "bn_math.h"
 #include "bn_sprite_items_bridge_rail.h"
 #include "bn_sprite_items_causeway_slab.h"
@@ -74,16 +75,32 @@ namespace dof
 
     int procedural_room::map_w() const
     {
+        if(is_generated(_shape)) return level::map_w;
         return room_shapes::rooms[int(_shape)].map_w;
     }
 
     int procedural_room::map_h() const
     {
+        if(is_generated(_shape)) return level::map_h;
         return room_shapes::rooms[int(_shape)].map_h;
+    }
+
+    namespace
+    {
+        room_tile level_tile(const bn::fixed_point& world)
+        {
+            level_cell c = level::at(world);
+            return c == level_cell::border ? room_tile::wall : c == level_cell::water ? room_tile::pit : room_tile::floor;
+        }
     }
 
     room_tile procedural_room::grid_at(int gx, int gy) const
     {
+        if(is_generated(_shape))
+        {
+            return tile_at_screen(gx * tile_px + tile_px / 2 - level::map_w / 2,
+                                  gy * tile_px + tile_px / 2 - level::map_h / 2);
+        }
         const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
         int max_gx = shapes.map_w / tile_px;
         int max_gy = shapes.map_h / tile_px;
@@ -98,6 +115,10 @@ namespace dof
 
     room_tile procedural_room::tile_at_screen(bn::fixed sx, bn::fixed sy) const
     {
+        if(is_generated(_shape))
+        {
+            return level_tile(screen_to_world(sx, sy));
+        }
         const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
         int px = (sx + shapes.map_w / 2).floor_integer();
         int py = (sy + shapes.map_h / 2).floor_integer();
@@ -123,6 +144,10 @@ namespace dof
 
     room_tile procedural_room::tile_at_world(bn::fixed_point world) const
     {
+        if(is_generated(_shape))
+        {
+            return level_tile(world);
+        }
         if(in_active_bridge(world))
         {
             return room_tile::floor;
@@ -204,7 +229,8 @@ namespace dof
     bn::fixed_point procedural_room::move(const bn::fixed_point& from, const bn::fixed_point& to,
                                           int radius, bool through_ledges) const
     {
-        const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
+        const bool generated = is_generated(_shape);
+        const room_shapes::room& shapes = room_shapes::rooms[generated ? 0 : int(_shape)];
         radius = bn::min(radius, room_shapes::max_radius);
 
         // Small steps, so a fast dash cannot skip clean over an edge.
@@ -218,6 +244,11 @@ namespace dof
         {
             // Solids first, walls last: a tree beside a wall can't push you into it.
             bn::fixed_point next = push_out_of_solids(p + step, radius, through_ledges);
+            if(generated)
+            {
+                p = level::push_out(next, radius, through_ledges);
+                continue;
+            }
             bool on_dyn = in_active_bridge(next, 6);
             p = push_out(shapes, next, radius, through_ledges || on_dyn);
             if(on_dyn && ! through_ledges && tile_at_screen(project(p, 0).x(), project(p, 0).y()) == room_tile::pit)
@@ -313,7 +344,6 @@ namespace dof
             return;
         }
 
-        const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
         const bn::sprite_item& item = bn::sprite_items::collision_dot;
         int used = 0;
         bool full = false;
@@ -321,14 +351,12 @@ namespace dof
         // dropping dots when the game needs more.
         int cap = bn::max(0, bn::min(int(_overlay.max_size()), _overlay.size() + bn::sprites::available_items_count() - 32));
 
-        for(int e = 0; e < shapes.edge_count && ! full; ++e)
+        // Dots along one edge, given its start, direction and length in world units.
+        auto dot_edge = [&](const bn::fixed_point& start, const bn::fixed_point& along, bn::fixed length, bool ledge)
         {
-            const room_shapes::edge& edge = shapes.edges[e];
-            bn::fixed length = raw(edge.length);
-
             for(bn::fixed t = 3; t < length; t += 9)
             {
-                bn::fixed_point world(raw(edge.ax) + raw(edge.ux) * t, raw(edge.ay) + raw(edge.uy) * t);
+                bn::fixed_point world(start.x() + along.x() * t, start.y() + along.y() * t);
                 bn::fixed_point s = project(world, 0);
 
                 if(bn::abs(s.x() - cam_pos.x()) > 124 || bn::abs(s.y() - cam_pos.y()) > 84)
@@ -336,7 +364,7 @@ namespace dof
                     continue;
                 }
 
-                int frame = edge.ledge ? 1 : 0;
+                int frame = ledge ? 1 : 0;
 
                 if(used >= cap)
                 {
@@ -366,6 +394,31 @@ namespace dof
 
                 ++used;
             }
+        };
+
+        if(is_generated(_shape))
+        {
+            // Every side a floor cell shares with trees or water.
+            for(int c = 0; c < level::size * level::size && ! full; ++c)
+            {
+                int u = c % level::size, v = c / level::size;
+                if(! level::walkable(u, v)) continue;
+                bn::fixed_point corner = level::centre(c) - bn::fixed_point(16, 16);
+                if(! level::walkable(u - 1, v)) dot_edge(corner, bn::fixed_point(0, 1), 32, level::at(u - 1, v) == level_cell::water);
+                if(! level::walkable(u, v - 1)) dot_edge(corner, bn::fixed_point(1, 0), 32, level::at(u, v - 1) == level_cell::water);
+                if(! level::walkable(u + 1, v)) dot_edge(corner + bn::fixed_point(32, 0), bn::fixed_point(0, 1), 32, level::at(u + 1, v) == level_cell::water);
+                if(! level::walkable(u, v + 1)) dot_edge(corner + bn::fixed_point(0, 32), bn::fixed_point(1, 0), 32, level::at(u, v + 1) == level_cell::water);
+            }
+        }
+        else
+        {
+            const room_shapes::room& shapes = room_shapes::rooms[int(_shape)];
+            for(int e = 0; e < shapes.edge_count && ! full; ++e)
+            {
+                const room_shapes::edge& edge = shapes.edges[e];
+                dot_edge(bn::fixed_point(raw(edge.ax), raw(edge.ay)), bn::fixed_point(raw(edge.ux), raw(edge.uy)),
+                         raw(edge.length), edge.ledge);
+            }
         }
 
         while(_overlay.size() > used)
@@ -381,6 +434,7 @@ namespace dof
 
     bn::fixed_point procedural_room::hero_spawn() const
     {
+        if(is_generated(_shape)) return level::hero_spot();
         if(_shape == room_shape::sandstone_bridges)
         {
             // Upper-left sunlit sandstone terrace with sun medallion
@@ -426,6 +480,7 @@ namespace dof
 
     bn::fixed_point procedural_room::boss_spawn() const
     {
+        if(is_generated(_shape)) return level::middle_spot();
         if(_shape == room_shape::forest_boss || _shape == room_shape::desert_boss || _shape == room_shape::cavern_boss || _shape == room_shape::marsh_boss || _shape == room_shape::frost_boss)
         {
             // Dead center of the inlaid boss medallion ring
@@ -436,6 +491,7 @@ namespace dof
 
     bn::fixed_point procedural_room::chest_spot() const
     {
+        if(is_generated(_shape)) return level::exit_spot();
         if(_shape == room_shape::forest_boss)
         {
             // North side of the stone ring inside the octagonal arena
@@ -487,6 +543,16 @@ namespace dof
 
     void procedural_room::fill_door_spots(bn::fixed_point out_doors[2], bool out_hflip[2]) const
     {
+        if(is_generated(_shape))
+        {
+            // Either side of the far end; its eight neighbours are all floor.
+            out_doors[0] = level::exit_spot() + bn::fixed_point(-28, 28);
+            out_doors[1] = level::exit_spot() + bn::fixed_point(28, -28);
+            out_hflip[0] = false;
+            out_hflip[1] = true;
+            return;
+        }
+
         // Two built-in 64x64 angle-matched architectural gateways per arena (visually verified flush on walls)
         int gx0 = 6, gy0 = 5, gx1 = 25, gy1 = 5;
         bool hf0 = false, hf1 = true;  // Forest Glade: NW & NE mossy corner walls
@@ -690,6 +756,25 @@ namespace dof
         {
             // Wide open rectangular boss arena: zero internal obstacles for clean charge lanes!
             return 0;
+        }
+        if(is_generated(_shape))
+        {
+            bn::fixed_point spots[40];
+            int found = level::open_spots(spots, 40, seed);
+            int count = 0;
+            for(int i = 0; i < found && count < bn::min(max_count, 5); ++i)
+            {
+                // Off the middle of the cell, so trees don't stand in rows.
+                bn::fixed_point w = spots[i] + bn::fixed_point(int((seed >> (i & 7)) % 13) - 6, int((seed >> (i & 3)) % 11) - 5);
+                bool good = is_passage_clear(w, 56);
+                for(int j = 0; j < count && good; ++j)
+                {
+                    bn::fixed_point d = w - out_world[j];
+                    good = bn::abs(d.x()) + bn::abs(d.y()) > 110;
+                }
+                if(good) out_world[count++] = w;
+            }
+            return count;
         }
         if(_shape == room_shape::desert_boss || _shape == room_shape::cavern_boss || _shape == room_shape::marsh_boss || _shape == room_shape::frost_boss)
         {
@@ -966,17 +1051,32 @@ namespace dof
             n_cand = int(sizeof(sanctum_dest) / sizeof(sanctum_dest[0]));
         }
 
+        bn::fixed_point level_spots[40];
+        const bool generated = is_generated(_shape);
+        if(generated)
+        {
+            n_cand = level::open_spots(level_spots, 40, seed);
+            max_count = bn::min(max_count, 5);
+        }
+
         unsigned rng = seed ^ 0xD357u;
-        int start = int(next_rng(rng) % 2u);
+        int start = generated || ! n_cand ? 0 : int(next_rng(rng) % 2u);
 
         for(int step = 0; step < n_cand && count < max_count; ++step)
         {
             int idx = (start + step) % n_cand;
-            int gx = candidates[idx][0];
-            int gy = candidates[idx][1];
-
-            bn::fixed sx = (gx - 16) * 16 + 8;
-            bn::fixed sy = (gy - 16) * 16 + 8;
+            bn::fixed sx, sy;
+            if(generated)
+            {
+                bn::fixed_point s = project(level_spots[idx], 0);
+                sx = s.x() + int((seed >> (idx & 7)) % 17) - 8;
+                sy = s.y() + int((seed >> (idx & 3)) % 9) - 4;
+            }
+            else
+            {
+                sx = (candidates[idx][0] - 16) * 16 + 8;
+                sy = (candidates[idx][1] - 16) * 16 + 8;
+            }
 
             // Require a walkable pad around the spot, sampled where the barrel
             // actually stands. (Sampling grid cells from the map's corner only
@@ -1055,6 +1155,7 @@ namespace dof
 
     bn::string_view procedural_room::shape_name() const
     {
+        if(is_generated(_shape)) return level::name(level::layout());
         switch(_shape)
         {
         case room_shape::forest_clearing:   return "Sunlit Glade";
@@ -1081,6 +1182,7 @@ namespace dof
 
     bn::string_view procedural_room::shape_short_name(room_shape shape)
     {
+        if(is_generated(shape)) return level::short_name(level_layout(int(shape) - int(room_shape::generated)));
         switch(shape)
         {
         case room_shape::forest_clearing:   return "Glade";
@@ -1148,8 +1250,15 @@ namespace dof
         _bg.reset();
     }
 
-    void procedural_room::generate(room_shape shape, int /*biome_idx*/, unsigned /*seed*/, const bn::camera_ptr& camera)
+    void procedural_room::generate(room_shape shape, int /*biome_idx*/, unsigned seed, const bn::camera_ptr& camera)
     {
+        if(is_generated(shape) || (_bg && is_generated(_shape)))
+        {
+            // A generated room's picture is one of a kind, so its video memory
+            // is only given back on the next frame. Free the old room first.
+            suspend_visuals();
+            bn::core::update();
+        }
         _shape = shape;
         _biome = biome_for_shape(shape);
         _solids.clear();
@@ -1185,6 +1294,11 @@ namespace dof
             _dyn_max_x = 30;
             _dyn_min_y = -32;
             _dyn_max_y = 0;
+        }
+
+        if(is_generated(shape))
+        {
+            level::generate(level_layout(int(shape) - int(room_shape::generated)), seed);
         }
 
         resume_visuals(camera);
@@ -1466,6 +1580,34 @@ namespace dof
             }
             break;
         default:
+            if(is_generated(_shape))
+            {
+                _bg = level::create_bg();
+                _under_bg = bn::regular_bg_items::arena_forest_water.create_bg(0, 0);
+                _under_bg->set_camera(camera);
+                _under_bg->set_priority(3);
+                _under_bg->set_z_order(10);
+                _under_hbe_deltas.fill(0);
+                _under_hbe = bn::regular_bg_position_hbe_ptr::create_horizontal_optional(*_under_bg, _under_hbe_deltas);
+                // The near handrail of each bridge is a sprite, so the hero walks behind it.
+                for(int c = 0; c < level::size * level::size && ! _fg_rails.full(); ++c)
+                {
+                    int u = c % level::size, v = c / level::size;
+                    level_cell cell = level::at(u, v);
+                    if(cell != level_cell::bridge_u && cell != level_cell::bridge_v) continue;
+                    bool along_u = cell == level_cell::bridge_u;
+                    int x = (u - v) * 32 + (along_u ? -11 : 11);
+                    int y = (u + v - level::size) * 16 + 13;
+                    bn::optional<bn::sprite_ptr> rail = bn::sprite_items::bridge_rail.create_sprite_optional(x, y);
+                    if(! rail) break;
+                    rail->set_camera(camera);
+                    rail->set_bg_priority(3);
+                    rail->set_horizontal_flip(along_u);
+                    rail->set_z_order(depth_z(screen_to_world(x, y + 12)));
+                    _fg_rails.push_back(bn::move(*rail));
+                }
+                break;
+            }
             _bg = bn::regular_bg_items::arena.create_bg(0, 0);
             break;
         }

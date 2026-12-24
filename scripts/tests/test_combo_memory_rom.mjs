@@ -2,11 +2,11 @@
 // and animation-frame allocation churn. Controls only; no RAM modifications.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {loadRom,BTN,saveScreenshot} from '../../harness/node.mjs';
+import {loadRom,BTN,saveScreenshot, setOutToGlade } from '../../harness/node.mjs';
 const emu=loadRom(),out='build/combo-memory-check';fs.mkdirSync(out,{recursive:true});
 function ints(name,n){const b=emu.readBytes(emu.symbols.addr('dof::'+name),n*4),v=new DataView(b.buffer,b.byteOffset,b.byteLength);return Array.from({length:n},(_,i)=>v.getInt32(i*4,true));}
 function step(b=0){emu.setButtons(b);emu.step();return ints('combo_probe',18);}
-function boot(){emu.reset();for(let i=0;i<300;i++)step(i===210?BTN.START:0);}
+function boot(){emu.reset();for(let i=0;i<300;i++)step(setOutToGlade(i));}
 boot();step(BTN.R|BTN.SELECT);for(let i=0;i<80;i++)step();
 const scenes=[];
 for(let room=0;room<10;room++){

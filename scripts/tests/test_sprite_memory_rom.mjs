@@ -10,7 +10,7 @@
 // room only one landmark kind (a forest room has the giant oak or the
 // colossal redwoods, not both), and check this after adding any.
 import assert from 'node:assert/strict';
-import { loadRom, BTN } from '../../harness/node.mjs';
+import { loadRom, BTN, setOutToGlade } from '../../harness/node.mjs';
 
 // What a room needs left after its props (and, in the first room, the chest
 // and its prompt): two elites changing pose, the spin and a card reveal at
@@ -24,13 +24,14 @@ const pal = emu.symbols.addr('dof::palette_probe');
 const i32 = (a, i) => new DataView(emu.readBytes(a + i * 4, 4).buffer).getInt32(0, true);
 // room_shape order (include/dof_room_gen.h); add a name when adding an arena.
 const NAMES = ['clearing', 'sandstone', 'sanctum', 'ravine', 'shrine', 'river', 'boss',
-               'brook', 'causeway', 'chasm', 'ember', 'gorge', 'desert boss', 'cavern boss', 'marsh', 'marsh boss', 'frost', 'frost boss'];
+               'brook', 'causeway', 'chasm', 'ember', 'gorge', 'desert boss', 'cavern boss', 'marsh', 'marsh boss', 'frost', 'frost boss',
+               'bend', 'hall', 'courtyard', 'islands', 'crossroads', 'switchback', 'lake'];
 const BOSS = 6;
 const run = (n, b = 0) => { for (let i = 0; i < n; i++) { emu.setButtons(b); emu.step(); } };
 const tap = b => { run(2, b); run(2); };
 
 emu.reset();
-for (let i = 0; i < 330; i++) { emu.setButtons(i === 210 ? BTN.START : 0); emu.step(); }
+for (let i = 0; i < 330; i++) { emu.setButtons(setOutToGlade(i)); emu.step(); }
 
 const seen = new Map();
 for (let k = 0; k < NAMES.length; k++) {

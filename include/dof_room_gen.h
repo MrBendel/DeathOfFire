@@ -13,6 +13,7 @@
 #include "bn_vector.h"
 
 #include "dof_ambient.h"
+#include "dof_level_gen.h"
 
 namespace dof
 {
@@ -44,8 +45,21 @@ namespace dof
         marsh_boss = 15,
         frost_span = 16,
         frost_boss = 17,
-        count = 18,
+        painted_count = 18,
+        // Laid out while the game runs, one value per template (dof_level_gen.h).
+        generated = painted_count,
+        count = generated + int(level_layout::count),
     };
+
+    constexpr room_shape generated_shape(level_layout layout)
+    {
+        return room_shape(int(room_shape::generated) + int(layout));
+    }
+
+    constexpr bool is_generated(room_shape shape)
+    {
+        return shape >= room_shape::generated;
+    }
 
     // Self-check of a room's spots against its collision mask, read by
     // scripts/tests/test_room_masks_rom.mjs: every spot must be standable.
@@ -129,6 +143,13 @@ namespace dof
         static bn::string_view biome_short_name(int biome_idx);
         static int biome_for_shape(room_shape shape);
         room_shape current_shape() const { return _shape; }
+
+        // Where an enemy should walk to get at the hero (round corners and
+        // over bridges in generated rooms, straight at them in painted ones).
+        [[nodiscard]] bn::fixed_point steer(const bn::fixed_point& from, const bn::fixed_point& hero) const
+        {
+            return is_generated(_shape) ? level::steer(from, hero) : hero;
+        }
         int current_biome() const { return _biome; }
         int map_w() const;
         int map_h() const;

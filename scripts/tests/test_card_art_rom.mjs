@@ -1,12 +1,12 @@
 // A real pickup reveals a rarity back, then the correct illustrated front.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {loadRom,BTN,saveScreenshot} from '../../harness/node.mjs';
+import {loadRom,BTN,saveScreenshot, setOutToGlade } from '../../harness/node.mjs';
 const e=loadRom(),out='build/card-art/rom-check';fs.mkdirSync(out,{recursive:true});
 const address=e.symbols.addr('dof::card_reveal_probe');
 function probe(){const b=e.readBytes(address,20),v=new DataView(b.buffer,b.byteOffset,b.byteLength);return Array.from({length:5},(_,i)=>v.getInt32(i*4,true));}
 function step(b=0){e.setButtons(b);e.step();return probe();}
-e.reset();for(let i=0;i<300;i++)step(i===210?BTN.START:0);
+e.reset();for(let i=0;i<300;i++)step(setOutToGlade(i));
 step(BTN.R|BTN.SELECT);for(let i=0;i<80;i++)step();
 step(BTN.R|BTN.START);
 let back=false,front=false,edge=false,tier;

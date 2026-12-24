@@ -1,7 +1,7 @@
 // Exercise the native boss through controls only; no RAM writes.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {loadRom,saveScreenshot,BTN} from '../../harness/node.mjs';
+import {loadRom,saveScreenshot,BTN, setOutToGlade } from '../../harness/node.mjs';
 const e=loadRom(),out='build/boss-art/thornhide/rom-check';fs.mkdirSync(out,{recursive:true});
 function ints(name,n){const b=e.readBytes(e.symbols.addr('dof::'+name),n*4),v=new DataView(b.buffer,b.byteOffset,b.byteLength);return Array.from({length:n},(_,i)=>v.getInt32(i*4,true))}
 function probe(){return ints('boss_probe',31)}
@@ -15,7 +15,7 @@ function reward(){
  while(selected!==target){step(selected<target?BTN.RIGHT:BTN.LEFT);step();selected+=selected<target?1:-1;}
  step(BTN.A);for(let i=0;i<100;i++){step();if(ints('combat_probe',18)[14]===0)break;}step();
 }
-function boot(upgraded=false){e.reset();for(let i=0;i<300;i++)step(i===210?BTN.START:0);
+function boot(upgraded=false){e.reset();for(let i=0;i<300;i++)step(setOutToGlade(i));
  if(upgraded)for(let i=0;i<3;i++)reward();
  step(BTN.R|BTN.B|BTN.SELECT);step();for(let i=0;i<170;i++)step();saveScreenshot(e,`${out}/entrance.png`,3);assert.equal(ints('run_probe',2)[0],4);assert.equal(probe()[21],2);assert.equal(probe()[5],30)}
 // The hero starts far across the arena, so Thornhide opens with a charge that

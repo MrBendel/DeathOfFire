@@ -116,11 +116,11 @@ press(BTN.B); press(BTN.DOWN); press(BTN.A); assert.deepEqual([menu().item, menu
 let textWidth = menu().text_width;
 press(BTN.START); assert.equal(menu().screen, 0, 'START closes it from anywhere');
 
-// ---- 6. Every arena, with its enemies: windows and all.
+// ---- 6. Every arena and every generated template, with its enemies: windows and all.
 const tight = [];
-for (let room = 0; room < 18; room++) {
+for (let room = 0; room < 25; room++) {
   const shape = ints('room_probe', 1)[0];
-  debug(1); press(BTN.A, 20);
+  debug(1); press(BTN.A, 60);       // a generated room takes a moment to lay out
   assert.notEqual(ints('room_probe', 1)[0], shape, 'Next arena');
   step(BTN.R | BTN.L | BTN.DOWN); idle(40);      // a few more foes (not in boss rooms)
   press(BTN.START);

@@ -3,6 +3,7 @@
 #include "bn_core.h"
 #include "bn_colors.h"
 #include "bn_bg_palettes.h"
+#include "bn_timer.h"
 
 #include "dof_scenes.h"
 #include "dof_cards.h"
@@ -12,6 +13,8 @@ int main()
     bn::core::init();
     bn::bg_palettes::set_transparent_color(bn::color(1, 0, 1));
 
+    // How long the player took to set out picks the run's dice.
+    bn::timer clock;
     dof::save_data save = dof::load_save();
     dof::load_cards();
     dof::scene next = dof::scene::title;
@@ -46,7 +49,7 @@ int main()
 
         default:
         {
-            dof::run_result result = dof::run_scene(save);
+            dof::run_result result = dof::run_scene(save, unsigned(clock.elapsed_ticks()));
             bn::core::update();     // see below
             dof::result_scene(save, result);
             next = dof::scene::title;

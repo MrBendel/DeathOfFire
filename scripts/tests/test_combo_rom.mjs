@@ -1,13 +1,13 @@
 // Combo buffering, airborne finisher, damage, collision and cancellation in ROM.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {loadRom,saveScreenshot,BTN} from '../../harness/node.mjs';
+import {loadRom,saveScreenshot,BTN, setOutToGlade } from '../../harness/node.mjs';
 const emu=loadRom(),out='build/combo-check';fs.mkdirSync(out,{recursive:true});
 function ints(name,n){const b=emu.readBytes(emu.symbols.addr('dof::'+name),n*4),v=new DataView(b.buffer,b.byteOffset,b.byteLength);return Array.from({length:n},(_,i)=>v.getInt32(i*4,true));}
 const names=['stage','normals','finishers','tick','queued','hits','cancels','pose','lift','parts'];
 function probe(){return Object.fromEntries(ints('combo_probe',10).map((v,i)=>[names[i],v]));}
 function step(buttons=0){emu.setButtons(buttons);emu.step();return probe();}
-function boot(){emu.reset();for(let i=0;i<300;i++)step(i===210?BTN.START:0);}
+function boot(){emu.reset();for(let i=0;i<300;i++)step(setOutToGlade(i));}
 boot();let starts=[],old=0,poses=new Set(),peak=0,shot=false,spinStart,spinEnd,tileIds,swings=[];
 for(let i=0;i<90;i++){
  const p=step([0,5,17,29].includes(i)?BTN.A:0);

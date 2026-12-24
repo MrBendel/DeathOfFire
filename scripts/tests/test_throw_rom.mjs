@@ -1,13 +1,13 @@
 // Fresh ROM boots and button input only; no game RAM is modified.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {loadRom,saveScreenshot} from '../../harness/node.mjs';
+import {loadRom,saveScreenshot,setOutToGlade} from '../../harness/node.mjs';
 const emu=loadRom(),addr=emu.symbols.addr('dof::throw_probe'),motor=emu.symbols.addr('dof::motor_probe'),enemy=emu.symbols.addr('dof::enemy_probe');
 const names=['stage','tick','body_pose','launches','catches','outward_hits','return_hits','x','y','face_x','face_y','max_distance','obstacle_returns','cancels','chain_segments','chain_length','chain_bend','chain_peak_length','aimed','aim_facing_error','aim_target_error'];
 function ints(addr,n){const b=emu.readBytes(addr,n*4),v=new DataView(b.buffer,b.byteOffset,b.byteLength);return Array.from({length:n},(_,i)=>v.getInt32(i*4,true))}
 function probe(){return Object.fromEntries(ints(addr,names.length).map((v,i)=>[names[i],v]))}
 function step(buttons=0){emu.setButtons(buttons);emu.step();return probe()}
-function boot(){emu.reset();for(let i=0;i<300;i++)step(i===210?8:0)}
+function boot(){emu.reset();for(let i=0;i<300;i++)step(setOutToGlade(i))}
 fs.mkdirSync('build/throw-art/rom-check',{recursive:true});
 const results=[];
 for(const [label,buttons,x,y] of [['S',128,0,1],['SE',144,1,1],['E',16,1,0],['NE',80,1,-1],['N',64,0,-1],['NW',96,-1,-1],['W',32,-1,0],['SW',160,-1,1]]){

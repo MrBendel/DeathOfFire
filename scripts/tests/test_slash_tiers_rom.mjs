@@ -1,11 +1,11 @@
 // Earn both upgrades through the live reward UI, without editing game RAM.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {loadRom,saveScreenshot,BTN} from '../../harness/node.mjs';
+import {loadRom,saveScreenshot,BTN, setOutToGlade } from '../../harness/node.mjs';
 const emu=loadRom(),address=emu.symbols.addr('dof::combat_probe');
 function probe(){const b=emu.readBytes(address,72),v=new DataView(b.buffer,b.byteOffset,b.byteLength);return Array.from({length:18},(_,i)=>v.getInt32(i*4,true))}
 function step(buttons=0){emu.setButtons(buttons);emu.step();return probe()}
-function boot(){emu.reset();for(let i=0;i<300;i++)step(i===210?BTN.START:0)}
+function boot(){emu.reset();for(let i=0;i<300;i++)step(setOutToGlade(i))}
 const out='build/combat-check/tiers';fs.mkdirSync(out,{recursive:true});
 function swing(tier){
  for(let i=0;i<28;i++)step();

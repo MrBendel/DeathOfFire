@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {loadRom,saveScreenshot,BTN} from '../../harness/node.mjs';
+import {loadRom,saveScreenshot,BTN, setOutToGlade } from '../../harness/node.mjs';
 const emu=loadRom(),out='build/fall-art/rom-check';fs.mkdirSync(out,{recursive:true});
 const routeResult=spawnSync('python',['scripts/tests/fall_routes.py'],{encoding:'utf8'});assert.equal(routeResult.status,0,routeResult.stderr);
 const routes=JSON.parse(routeResult.stdout);
@@ -10,7 +10,7 @@ function ints(name,n){const b=emu.readBytes(emu.symbols.addr('dof::'+name),n*4),
 function step(buttons=0){emu.setButtons(buttons);emu.step();return ints('fall_anim_probe',6)}
 function tap(b){step(b);step();}
 function pos(){const [x,y]=ints('motor_probe',2).map(v=>v/4096);return [x-y,(x+y)/2+8]}
-function boot(){emu.reset();for(let i=0;i<330;i++)step(i===210?BTN.START:0);tap(BTN.SELECT);for(let i=0;i<120;i++)step();tap(BTN.R|BTN.SELECT);for(let i=0;i<100;i++)step();}
+function boot(){emu.reset();for(let i=0;i<330;i++)step(setOutToGlade(i));tap(BTN.SELECT);for(let i=0;i<120;i++)step();tap(BTN.R|BTN.SELECT);for(let i=0;i<100;i++)step();}
 const results=[];
 for(const [name,view,buttons]of[['e',0,BTN.RIGHT],['s',1,BTN.DOWN],['ne',2,BTN.UP|BTN.RIGHT],['n',3,BTN.UP]]){
  boot();let node=1;

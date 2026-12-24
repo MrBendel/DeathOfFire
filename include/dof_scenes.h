@@ -109,7 +109,8 @@ namespace dof
     scene bestiary_scene();
     scene hand_scene();
     scene workshop_scene(save_data& save);
-    run_result run_scene(const save_data& save);
+    // moment: anything that differs from run to run.
+    run_result run_scene(const save_data& save, unsigned moment);
     void result_scene(save_data& save, const run_result& result);
 
     // Screen fades shared by every scene.

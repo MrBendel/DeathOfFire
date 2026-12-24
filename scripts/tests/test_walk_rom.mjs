@@ -1,11 +1,11 @@
 // Compare gait cadence in the actual ROM without changing movement or RAM.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {loadRom,saveScreenshot,BTN} from '../../harness/node.mjs';
+import {loadRom,saveScreenshot,BTN, setOutToGlade } from '../../harness/node.mjs';
 const e=loadRom(),out='build/walk-check';fs.mkdirSync(out,{recursive:true});
 function read(name,n){const b=e.readBytes(e.symbols.addr('dof::'+name),n*4),v=new DataView(b.buffer,b.byteOffset,b.byteLength);return Array.from({length:n},(_,i)=>v.getInt32(i*4,true))}
 function step(b=0){e.setButtons(b);e.step();return {motor:read('motor_probe',6),frame:read('combat_probe',11)[10],gait:read('gait_probe',6)}}
-function boot(){e.reset();for(let i=0;i<300;i++)step(i===210?BTN.START:0)}
+function boot(){e.reset();for(let i=0;i<300;i++)step(setOutToGlade(i))}
 const verticalHeads=fs.readFileSync('include/dof_vertical_run_art.h','utf8').match(/head_rows\[\] = \{ ([^}]+) \}/)[1].split(',').map(Number);
 const results=[];
 for(const [name,dx,dy] of [['e',1,0],['w',-1,0],['n',0,-1],['s',0,1],['ne',1,-1],['nw',-1,-1],['se',1,1],['sw',-1,1]]){

@@ -1,7 +1,7 @@
 // Exercise the cosmetic streak through real kills, without changing game RAM.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {loadRom,saveScreenshot,BTN} from '../../harness/node.mjs';
+import {loadRom,saveScreenshot,BTN, setOutToGlade } from '../../harness/node.mjs';
 const emu=loadRom();
 const out='build/streak-check';fs.mkdirSync(out,{recursive:true});
 function ints(name,n){const b=emu.readBytes(emu.symbols.addr('dof::'+name),n*4),v=new DataView(b.buffer,b.byteOffset,b.byteLength);return Array.from({length:n},(_,i)=>v.getInt32(i*4,true));}
@@ -19,7 +19,7 @@ function fight(frame){
  if(phase<20)return away|(phase===16?BTN.B:0);
  return away|(frame%12===0?BTN.R:0);
 }
-emu.reset();for(let i=0;i<300;i++)step(i===210?BTN.START:0);
+emu.reset();for(let i=0;i<300;i++)step(setOutToGlade(i));
 assert.deepEqual(streak(),[0,0,38,0]);
 let kills=0,peak=0,first=false,pop=false,expired=false,hidden=false,old=streak();
 for(let frame=0;frame<9000&&!(pop&&hidden);frame++){

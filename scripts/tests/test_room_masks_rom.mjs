@@ -5,7 +5,7 @@
 // overlay on (B+SELECT) go to build/room-masks/ for a look.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { loadRom, saveScreenshot, BTN } from '../../harness/node.mjs';
+import { loadRom, saveScreenshot, BTN, setOutToGlade } from '../../harness/node.mjs';
 
 const emu = loadRom();
 const address = emu.symbols.addr('dof::room_probe');
@@ -48,7 +48,7 @@ function clearEnemies() {
 function reach(room) {
   emu.reset();
   for (let i = 0; i < 330; i++) {
-    emu.setButtons(i === 210 ? BTN.START : 0);
+    emu.setButtons(setOutToGlade(i));
     emu.step();
   }
   clearEnemies();                // clear room 1's enemies before they reach the hero

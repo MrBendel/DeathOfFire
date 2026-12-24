@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {loadRom,saveScreenshot,BTN} from '../../harness/node.mjs';
+import {loadRom,saveScreenshot,BTN, setOutToGlade } from '../../harness/node.mjs';
 const emu=loadRom(),out='build/ledge-check';fs.mkdirSync(out,{recursive:true});
 const routeResult=spawnSync('python',['scripts/tests/fall_routes.py'],{encoding:'utf8'});assert.equal(routeResult.status,0,routeResult.stderr);
 const routes=JSON.parse(routeResult.stdout);
@@ -15,7 +15,7 @@ function tap(b){step(b);step();}
 function pos(){const [x,y]=ints('motor_probe',2).map(v=>v/4096);return [x-y,(x+y)/2+8]}
 const ledge=()=>{const [nudges,hangs,saves,state]=ints('ledge_probe',4);return {nudges,hangs,saves,state}};
 const falls=()=>ints('fall_probe',1)[0];
-function boot(){emu.reset();for(let i=0;i<330;i++)step(i===210?BTN.START:0);tap(BTN.SELECT);for(let i=0;i<120;i++)step();tap(BTN.R|BTN.SELECT);for(let i=0;i<100;i++)step();}
+function boot(){emu.reset();for(let i=0;i<330;i++)step(setOutToGlade(i));tap(BTN.SELECT);for(let i=0;i<120;i++)step();tap(BTN.R|BTN.SELECT);for(let i=0;i<100;i++)step();}
 const OPPOSITE={[BTN.RIGHT]:BTN.LEFT,[BTN.DOWN]:BTN.UP,[BTN.UP|BTN.RIGHT]:BTN.DOWN|BTN.LEFT,[BTN.UP]:BTN.DOWN};
 // Walk to a route's pit approach, then back off `back` frames.
 function approach(name,dir,back){

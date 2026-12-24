@@ -1,13 +1,13 @@
 // Test the stone relative through button input; never modify game RAM.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {loadRom,saveScreenshot,BTN} from '../../harness/node.mjs';
+import {loadRom,saveScreenshot,BTN, setOutToGlade } from '../../harness/node.mjs';
 const emu=loadRom(),enemy=emu.symbols.addr('dof::enemy_probe'),motor=emu.symbols.addr('dof::motor_probe');
 const names=['move','attack','death','spawned','back_move','back_attack','thrown','landed','damage_age','attack_tick','target_x','target_y','stone_age','lift','stone_x','stone_y','active'];
 function ints(addr,n){const b=emu.readBytes(addr,n*4),v=new DataView(b.buffer,b.byteOffset,b.byteLength);return Array.from({length:n},(_,i)=>v.getInt32(i*4,true))}
 function probe(){return Object.fromEntries(ints(enemy+45*4,names.length).map((v,i)=>[names[i],v]))}
 function step(buttons=0){emu.setButtons(buttons);emu.step();return probe()}
-function boot(){emu.reset();for(let i=0;i<300;i++)step(i===210?BTN.START:0);step(BTN.R|BTN.L|BTN.B);step();}
+function boot(){emu.reset();for(let i=0;i<300;i++)step(setOutToGlade(i));step(BTN.R|BTN.L|BTN.B);step();}
 const out='build/enemy-art/hurler-rom-check';fs.mkdirSync(out,{recursive:true});
 boot();let p,peak=0,sawRelease=false,prior=-1,locked;
 for(let i=0;i<1800;i++){

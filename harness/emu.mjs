@@ -12,6 +12,9 @@ export const BTN = {
   RIGHT: 0x010, LEFT: 0x020, UP: 0x040, DOWN: 0x080,
   R: 0x100, L: 0x200,
 };
+// Buttons for a run that starts in Sunlit Glade, by frame: START at 210, then
+// L held until the room has loaded. Other runs start in a generated room.
+export const setOutToGlade = (frame) => (frame === 210 ? BTN.START : frame > 210 && frame < 260 ? BTN.L : 0);
 export const BTN_NAMES = Object.keys(BTN);
 
 export const SCREEN_W = 240;
