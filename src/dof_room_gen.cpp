@@ -684,12 +684,52 @@ namespace dof
 
     int procedural_room::fill_prop_spots(bn::fixed_point* out_world, int max_count, unsigned seed) const
     {
+        // Endless columns only stand where the camera never gets high enough to
+        // show where they stop. For each 32 px strip of the room, how far down the
+        // screen a base may be, going by the highest place the hero can get to
+        // while that strip is in view.
+        constexpr int strips = 34;
+        int16_t lowest_base[strips];
+        const bool endless = has_endless_columns(_shape);
+        if(endless)
+        {
+            int16_t highest[strips];
+            for(int16_t& h : highest) h = 1000;
+            for(int wy = -320; wy < 320; wy += 16)
+            {
+                for(int wx = -320; wx < 320; wx += 16)
+                {
+                    // Water counts: a dash crosses it.
+                    if(! can_stand(bn::fixed_point(wx, wy), true)) continue;
+                    bn::fixed_point hero = project(bn::fixed_point(wx, wy), hero_lift);
+                    int cx = bn::clamp(hero.x().integer(), -cam_max_x(), cam_max_x());
+                    int cy = bn::clamp(hero.y().integer() - 16, -cam_max_y(), cam_max_y());
+                    int16_t& h = highest[(cx + strips * 16) >> 5];
+                    h = int16_t(bn::min(int(h), cy));
+                }
+            }
+            for(int s = 0; s < strips; ++s)
+            {
+                // Half a screen, half a column and a little for the camera's lead: 5 strips.
+                int top = 1000;
+                for(int o = bn::max(s - 5, 0); o <= bn::min(s + 5, strips - 1); ++o) top = bn::min(top, int(highest[o]));
+                lowest_base[s] = int16_t(top - 80 + endless_column_height - 5);
+            }
+        }
+        auto top_hidden = [&](const bn::fixed_point& w)
+        {
+            if(! endless) return true;
+            bn::fixed_point base = project(w, 0);
+            int s = bn::clamp((base.x().integer() + strips * 16) >> 5, 0, strips - 1);
+            return base.y() <= lowest_base[s];
+        };
+
         // Unified passage-clearance validator: ensures a tree, column, spire, or
         // monolith stands on solid open floor and NEVER pinches a corridor, bridge
         // mouth, or doorway between walls or pits!
         auto is_passage_clear = [&](const bn::fixed_point& w, int min_spawn_dist) -> bool
         {
-            if(! can_stand(w, false))
+            if(! can_stand(w, false) || ! top_hidden(w))
             {
                 return false;
             }
@@ -760,19 +800,25 @@ namespace dof
         if(is_generated(_shape))
         {
             bn::fixed_point spots[40];
-            int found = level::open_spots(spots, 40, seed);
-            int count = 0;
-            for(int i = 0; i < found && count < bn::min(max_count, 5); ++i)
+            int count = 0, tried = 0;
+            const int wanted = bn::min(max_count, 5);
+            while(count < wanted)
             {
-                // Off the middle of the cell, so trees don't stand in rows.
-                bn::fixed_point w = spots[i] + bn::fixed_point(int((seed >> (i & 7)) % 13) - 6, int((seed >> (i & 3)) % 11) - 5);
-                bool good = is_passage_clear(w, 56);
-                for(int j = 0; j < count && good; ++j)
+                int found = level::open_spots(spots, 40, seed, &tried);
+                for(int i = 0; i < found && count < wanted; ++i)
                 {
-                    bn::fixed_point d = w - out_world[j];
-                    good = bn::abs(d.x()) + bn::abs(d.y()) > 110;
+                    // Off the middle of the cell, so trees don't stand in rows.
+                    bn::fixed_point w = spots[i] + bn::fixed_point(int((seed >> (i & 7)) % 13) - 6, int((seed >> (i & 3)) % 11) - 5);
+                    bool good = is_passage_clear(w, 56);
+                    for(int j = 0; j < count && good; ++j)
+                    {
+                        bn::fixed_point d = w - out_world[j];
+                        good = bn::abs(d.x()) + bn::abs(d.y()) > 110;
+                    }
+                    if(good) out_world[count++] = w;
                 }
-                if(good) out_world[count++] = w;
+                // Few places suit an endless column, so look through the whole room.
+                if(found < 40 || ! endless) break;
             }
             return count;
         }

@@ -100,9 +100,23 @@ namespace dof
         int solids = 0;
         int bad_x = 0, bad_y = 0;   // world position of the last bad one
         int inside_solid = 0;   // moves that ended inside a wall or low solid (must stay 0)
+        int tops_shown = 0;     // frames with the cut-off top of an endless column on screen (must stay 0)
+        int columns = 0;        // endless columns in this room
     };
 
     extern room_probe_t room_probe;
+
+    // The stalagmites and ice spires are drawn without a top: they go on up out
+    // of the picture. Their middle is repeated for height, which costs no sprite
+    // memory. This is how far above its base the art stops.
+    constexpr int endless_column_middles = 2;
+    constexpr int endless_column_height = 111 + 64 * endless_column_middles;
+
+    [[nodiscard]] inline bool has_endless_columns(room_shape shape)
+    {
+        level_biome b = level_biome_of(shape);
+        return b == level_biome::cavern || b == level_biome::frost;
+    }
 
     // Painted 512x512 2:1 isometric Hades room controller with pixel-aligned
     // 64x64 (8x8 px) walk / pit-dash / wall collision masks.

@@ -90,7 +90,7 @@ namespace dof
         [[nodiscard]] bn::fixed_point exit_spot();
         [[nodiscard]] bn::fixed_point middle_spot();
         // Cells with floor all round, in an order picked by the seed.
-        int open_spots(bn::fixed_point* out, int max_count, unsigned seed);
+        int open_spots(bn::fixed_point* out, int max_count, unsigned seed, int* tried = nullptr);
 
         // Keeps a circle out of trees and, unless over_water, off the water.
         [[nodiscard]] bn::fixed_point push_out(bn::fixed_point p, int radius, bool over_water);

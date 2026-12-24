@@ -484,7 +484,7 @@ def biome_kit(name):
         kit['tall1'] = block(top, cliff, line, depth, 24)
         kit['tall2'] = standing({
             'desert': lambda: prop('prop_pillar', COLUMN, (46, 118)),
-            'cavern': lambda: taper(prop('prop_stalagmite', COLUMN, (60, 112))),
+            'cavern': lambda: taper(prop('prop_stalagmite', COLUMN, (60, 112)), .04),
             'frost': lambda: spire(s['spire']),
             'ember': lambda: prop('prop_monolith', [(0, 0, 0)], (54, 68)),
         }[name](), 2, 24)

@@ -614,38 +614,11 @@ namespace
                 _gear_rng.update();
             }
 
-            int c_tier = camp_tier(save);
             _max_hp = 3 + save.up_hp;
+            _hp = _max_hp;
             _damage = 1 + save.up_damage;
             _tuning = tuning();  // whatever the Movement Lab is set to
             _tuning.recharge_frames = bn::max(_tuning.recharge_frames - save.up_dash * 5, 6);
-
-            // Camp Lv 2+ Hero Signatures: Sky gets brisker dash recovery; Kael gets heavier brawn
-            if(c_tier >= 1)
-            {
-                if(save.active_hero == 0)
-                {
-                    _tuning.recharge_frames = bn::max(_tuning.recharge_frames - 4, 6);
-                }
-                else
-                {
-                    _max_hp += 1;
-                    if(c_tier >= 2)
-                    {
-                        _damage += 1;
-                    }
-                }
-            }
-
-            // Pip's Bazaar Heart Blessing (+1 Max Heart for this expedition)
-            if(save.run_blessing > 0)
-            {
-                _max_hp += 1;
-                save_data consumed = load_save();
-                consumed.run_blessing = 0;
-                store_save(consumed);
-            }
-            _hp = _max_hp;
 
             // The hand's stats, through the same totals gear used.
             _gear = _cards.gear;
@@ -1922,7 +1895,10 @@ namespace
                 sh.set_blending_enabled(true);
                 int8_t tall_off = -1;
                 uint8_t tall_parts = 0;
-                if(is_tall_3part && _giant_tree_parts.size() + 2 <= _giant_tree_parts.max_size())
+                const bool endless = (&cur_item == &bn::sprite_items::prop_stalagmite ||
+                                      &cur_item == &bn::sprite_items::prop_icespire);
+                const int uppers = endless ? endless_column_middles + 1 : 2;
+                if(is_tall_3part && _giant_tree_parts.size() + uppers <= _giant_tree_parts.max_size())
                 {
                     // Stack middle & upper 64x64 sections directly on top (192px colossal towering scale!)
                     tall_off = int8_t(_giant_tree_parts.size());
@@ -1932,16 +1908,16 @@ namespace
                                                  &cur_item == &bn::sprite_items::prop_pillar);
                     const bn::sprite_item& trunk_item = is_redwood
                         ? bn::sprite_items::prop_redwood_trunk : bn::sprite_items::prop_pillar_trunk;
-                    for(int part_idx = 1; part_idx <= 2; ++part_idx)
+                    for(int part_idx = 1; part_idx <= uppers; ++part_idx)
                     {
                         bn::sprite_ptr seg = (part_idx == 1 && has_trim_trunk)
                             ? trunk_item.create_sprite(project(p, obs_lift + 64), 0)
-                            : cur_item.create_sprite(project(p, obs_lift + part_idx * 64), part_idx);
+                            : cur_item.create_sprite(project(p, obs_lift + part_idx * 64), part_idx == uppers ? 2 : 1);
                         seg.set_camera(_camera);
                         seg.set_z_order(z);
                         _giant_tree_parts.push_back(bn::move(seg));
                     }
-                    tall_parts = 2;
+                    tall_parts = uint8_t(uppers);
                 }
                 uint8_t pillar_hp = is_causeway ? 3 : 0;
                 _props.push_back(arena_prop{ bn::move(spr), bn::move(sh), p, is_brazier, tall_off, tall_parts, pillar_hp, 0, false, false });
@@ -2270,12 +2246,21 @@ namespace
                 m.set_z_order(depth_z(world_pos) - 2);
             };
 
+            const bool endless = has_endless_columns(_room.current_shape());
+            bool top_shown = false;
+            room_probe.columns = 0;
             for(arena_prop& pr : _props)
             {
                 if(pr.brazier)
                 {
                     set_frame(pr.sprite, bn::sprite_items::props, flame_frame);
                     continue;
+                }
+                if(endless && pr.extra_parts > 2 && ! pr.destroyed)
+                {
+                    bn::fixed_point top = project(pr.pos, endless_column_height) - _camera.position();
+                    top_shown |= bn::abs(top.x()) < 120 + 16 && top.y() >= -80 && top.y() < 80;
+                    ++room_probe.columns;
                 }
 
                 // Classic 16-bit screen-door checkered occlusion:
@@ -2284,8 +2269,8 @@ namespace
                 // dither over strictly-behind characters (never triggered in front!).
                 bn::fixed_point base = project(pr.pos, 0);
                 int tree_z = depth_z(pr.pos);
-                bn::fixed half_w = pr.extra_parts >= 3 ? bn::fixed(36) : (pr.extra_parts > 0 ? bn::fixed(26) : bn::fixed(26));
-                bn::fixed tall = pr.extra_parts > 0 ? bn::fixed(160) : bn::fixed(54);
+                bn::fixed half_w = pr.extra_parts >= 3 && ! endless ? bn::fixed(36) : (pr.extra_parts > 0 ? bn::fixed(26) : bn::fixed(26));
+                bn::fixed tall = endless && pr.extra_parts > 2 ? bn::fixed(endless_column_height) : pr.extra_parts > 0 ? bn::fixed(160) : bn::fixed(54);
 
                 auto is_behind = [&](const bn::fixed_point& world_pos, const bn::fixed_point& scr) -> bool
                 {
@@ -2327,6 +2312,7 @@ namespace
                 }
             }
 
+            room_probe.tops_shown += top_shown;
             for(int i = mask_used; i < _dither_masks.size(); ++i)
             {
                 _dither_masks[i].set_visible(false);

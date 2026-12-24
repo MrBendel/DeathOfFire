@@ -807,11 +807,12 @@ namespace dof
         bn::fixed_point exit_spot() { return centre(plan.exit); }
         bn::fixed_point middle_spot() { return centre(plan.middle); }
 
-        int open_spots(bn::fixed_point* out, int max_count, unsigned seed)
+        int open_spots(bn::fixed_point* out, int max_count, unsigned seed, int* tried)
         {
             int count = 0;
-            int c = int(seed % cells);
-            for(int i = 0; i < cells && count < max_count; ++i)
+            int i = tried ? *tried : 0;         // carry on after the last batch
+            int c = int((seed % cells + i * 147) % cells);
+            for(; i < cells && count < max_count; ++i)
             {
                 c = (c + 147) % cells;          // no factor in common with 400: visits every cell
                 if(plan.grid[c] != level_cell::path && c != plan.hero && c != plan.exit &&
@@ -820,6 +821,7 @@ namespace dof
                     out[count++] = centre(c);
                 }
             }
+            if(tried) *tried = i;
             return count;
         }
 

@@ -75,6 +75,21 @@ paint. Enemies use it to walk round corners and over bridges (`level::steer`).
   `names` in `src/dof_level_gen.cpp`, and its water, weather and drifting
   particles in `src/dof_room_gen.cpp`.
 
+## Endless columns
+
+The cavern's stalagmites and the ice spires are drawn without a top: they run
+on up out of the picture, and where the art stops must never be seen. So
+`fill_prop_spots` in `src/dof_room_gen.cpp` works out how high the camera can
+get in each strip of the room and only stands them where their top stays off
+screen, which is mostly the upper half. Their middle is repeated for height
+(`endless_column_middles`). `scripts/tests/test_column_tops_rom.mjs` takes the
+hero to the highest spots of every cavern and frost room to check.
+
+## Gaps
+
+One dash clears a gap one cell wide, a double dash two cells. Anything wider
+needs a bridge.
+
 ## Looking and testing
 
 - `npm run view:levels -- 3` draws whole rooms to `build/levels/`, three of each;
