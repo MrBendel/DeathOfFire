@@ -14,6 +14,7 @@
 #include "bn_regular_bg_ptr.h"
 #include "bn_bg_palettes.h"
 #include "bn_math.h"
+#include "bn_random.h"
 #include "bn_sprite_palettes.h"
 #include "bn_sprite_text_generator.h"
 #include "bn_sprite_tiles.h"
@@ -98,29 +99,6 @@ namespace
     {
         bn::fixed sum = (sy - 8) * 2;
         return bn::fixed_point((sum + sx) / 2, (sum - sx) / 2);
-    }
-
-    int compute_camp_tier(const save_data& save)
-    {
-        int rescued = 0;
-        if(save.rescued_mask & rescue_sage)  ++rescued;
-        if(save.rescued_mask & rescue_smith) ++rescued;
-        if(save.rescued_mask & rescue_shop)  ++rescued;
-        if(save.rescued_mask & rescue_ash)   ++rescued;
-        int upgrades = save.up_hp + save.up_damage + save.up_dash;
-        if(rescued >= 4 || save.wins > 0 || upgrades >= 4 || save.heat > 0)
-        {
-            return 3;
-        }
-        if(rescued >= 2 || upgrades >= 2 || save.runs >= 3)
-        {
-            return 2;
-        }
-        if(rescued >= 1 || upgrades >= 1 || save.runs >= 1)
-        {
-            return 1;
-        }
-        return 0;
     }
 
     // The camp menu (SELECT): everywhere you can go from camp.
@@ -303,7 +281,7 @@ scene title_scene(save_data& save)
         }
     };
 
-    int tier = compute_camp_tier(save);
+    int tier = camp_tier(save);
     auto rebuild_camp_tier = [&](int t)
     {
         tier_props.clear();
@@ -439,8 +417,9 @@ scene title_scene(save_data& save)
                 "Training",
                 "Camp record",
                 "Bram: Card Smith",
-                "Pip: Gem Shop",
+                "Pip: Gem Bazaar",
                 "Kael: Switch Hero",
+                "Stoke the Fire",
             };
             add(bn::sprite_items::card_ui_keys, -105, menu::help_y, menu::key_a, prompt);
             write(-94, menu::help_y, names[station], prompt);
@@ -470,12 +449,143 @@ scene title_scene(save_data& save)
         }
     };
 
-    // Pip, the Gem Peddler: interactive Embers -> Gems trade shop right in Camp!
+    // Central Campfire: Stoke the Fire with Embers to level up the Camp (Lv 1 -> 4),
+    // expanding physical quarters and unlocking deeper capabilities for every recruit!
+    auto open_stoke_fire = [&](int frame)
+    {
+        menu::direction_keys keys;
+        prompt.clear();
+        station_props.clear();
+        bn::sound_items::sfx_select.play(0.5);
+        bn::core::update();
+        hud.set_item(bn::regular_bg_items::menu_camp_open_bg);
+
+        bool dirty = true;
+        menu::hand_cursor cursor(-108, -14, 0);
+        while(true)
+        {
+            int cost = camp_stoke_cost(tier);
+            bool at_max = (tier >= 3);
+            bool can_stoke = (! at_max) && (save.embers >= cost);
+            if(dirty)
+            {
+                dirty = false;
+                lines.clear();
+                menu::plain_text(text);
+                text.set_left_alignment();
+                bn::string<24> hdr = "Campfire Lv ";
+                hdr += bn::to_string<4>(tier + 1);
+                hdr += "/4";
+                write(-104, -42, hdr, lines);
+
+                if(at_max)
+                {
+                    menu::color_text(text, fonts.dim);
+                    write(-96, -16, "Max Flame!", lines);
+                }
+                else
+                {
+                    if(can_stoke) menu::plain_text(text);
+                    else menu::color_text(text, fonts.dim);
+                    bn::string<24> row = "Stoke (";
+                    row += bn::to_string<8>(cost);
+                    row += " E)";
+                    write(-96, -16, row, lines);
+                }
+
+                // Right panel: recruited count + next Camp Level capability unlocks
+                int rescued = 0;
+                if(save.rescued_mask & rescue_sage)  ++rescued;
+                if(save.rescued_mask & rescue_smith) ++rescued;
+                if(save.rescued_mask & rescue_shop)  ++rescued;
+                if(save.rescued_mask & rescue_ash)   ++rescued;
+                menu::plain_text(text);
+                bn::string<24> rec = "Recruits ";
+                rec += bn::to_string<4>(rescued);
+                rec += "/4";
+                write(32, -42, rec, lines);
+
+                menu::color_text(text, fonts.dim);
+                if(tier == 0)
+                {
+                    write(32, -20, "Lv2 Unlocks:", lines);
+                    write(32, -5,  "Fuse, Pack", lines);
+                    write(32, 10,  "Hero Perks", lines);
+                }
+                else if(tier == 1)
+                {
+                    write(32, -20, "Lv3 Unlocks:", lines);
+                    write(32, -5,  "Awaken Card", lines);
+                    write(32, 10,  "Heart Buff", lines);
+                }
+                else if(tier == 2)
+                {
+                    write(32, -20, "Lv4 Unlocks:", lines);
+                    write(32, -5,  "Max Skills", lines);
+                    write(32, 10,  "Grand HQ!", lines);
+                }
+                else
+                {
+                    write(32, -20, "Grand Camp:", lines);
+                    write(32, -5,  "All Perks", lines);
+                    write(32, 10,  "Unlocked!", lines);
+                }
+
+                cursor.point_at(-107, -13);
+                help.draw(text, at_max ? "The flame burns at full power!" :
+                                can_stoke ? "A: Stoke Fire to level up!" : "Need more Embers!",
+                          can_stoke);
+                draw_header();
+            }
+            cursor.update();
+            animate_camp(++frame);
+            bn::core::update();
+            keys.update();
+
+            if(bn::keypad::a_pressed())
+            {
+                if(can_stoke)
+                {
+                    save.embers -= cost;
+                    save.camp_level = tier + 1;
+                    store_save(save);
+                    tier = camp_tier(save);
+                    bn::sound_items::sfx_ember.play(0.8);
+                    dirty = true;
+                }
+                else
+                {
+                    bn::sound_items::sfx_hurt.play(0.3);
+                }
+            }
+            else if(bn::keypad::b_pressed() || bn::keypad::select_pressed())
+            {
+                break;
+            }
+        }
+        bn::sound_items::sfx_select.play(0.5);
+        lines.clear();
+        help.clear();
+        bn::core::update();
+        hud.set_item(bn::regular_bg_items::menu_camp_bg);
+        rebuild_camp_tier(tier);
+    };
+
+    // Pip, the Gem Peddler: expanding Bazaar whose wares unlock as you Stoke the Fire!
     auto open_gem_shop = [&](int frame)
     {
-        constexpr int offer_cost[2] = { 12, 32 };
-        constexpr int offer_gems[2] = { 1, 3 };
-        const char* offer_names[2] = { "1 Gem  (12 E)", "3 Gems (32 E)" };
+        constexpr int offer_count = 4;
+        constexpr int offer_cost[offer_count] = { 12, 30, 20, 18 };
+        constexpr int offer_req[offer_count]  = {  0,  1,  1,  2 };  // required Camp tier (0=Lv1, 1=Lv2, 2=Lv3)
+        const char* offer_names[offer_count] = {
+            "1 Gem 12E",
+            "3 Gem 30E",
+            "Card  20E",
+            "Heart 18E",
+        };
+        bn::random shop_rng;
+        for(int s = 0; s < (frame & 63) + 1; ++s) shop_rng.update();
+
         menu::direction_keys keys;
         prompt.clear();
         station_props.clear();
@@ -485,31 +595,69 @@ scene title_scene(save_data& save)
 
         int sel = 0;
         bool dirty = true;
-        menu::hand_cursor cursor(-108, -14, 0);
+        bn::string<24> last_note;
+        menu::hand_cursor cursor(26, -39, 0);
         while(true)
         {
-            bool can_buy = save.embers >= offer_cost[sel];
+            bool unlocked = (tier >= offer_req[sel]);
+            bool already_blessed = (sel == 3 && save.run_blessing > 0);
+            bool can_buy = unlocked && ! already_blessed && (save.embers >= offer_cost[sel]);
             if(dirty)
             {
                 dirty = false;
                 lines.clear();
                 menu::plain_text(text);
                 text.set_left_alignment();
-                write(-104, -42, "Pip's Gem Shop", lines);
+                // Left panel: Shop title, Gem count, and item note
+                write(-104, -44, "Pip's Bazaar", lines);
                 bn::string<24> owned = "Gems: ";
                 owned += bn::to_string<8>(card_gems());
-                write(34, -42, owned, lines);
+                write(-104, -24, owned, lines);
+
                 menu::color_text(text, fonts.dim);
-                write(34, -16, "For Bram's", lines);
-                write(34, -2, "Card Forge", lines);
-                for(int i = 0; i < 2; ++i)
+                if(! last_note.empty())
                 {
-                    if(save.embers >= offer_cost[i]) menu::plain_text(text);
-                    else menu::color_text(text, fonts.dim);
-                    write(-96, -16 + i * 22, offer_names[i], lines);
+                    menu::plain_text(text);
+                    write(-104, -4, last_note, lines);
                 }
-                cursor.point_at(-107, -13 + sel * 22);
-                help.draw(text, can_buy ? "A: Trade Embers for Gems" : "Need more Embers!", can_buy);
+                else if(sel == 0 || sel == 1)
+                {
+                    write(-104, -4, "For Card Forge", lines);
+                }
+                else if(sel == 2)
+                {
+                    write(-104, -4, "Mystery Card", lines);
+                }
+                else
+                {
+                    write(-104, -4, save.run_blessing > 0 ? "Blessing On!" : "+1 Heart Run", lines);
+                }
+
+                // Taller right panel: all 4 Bazaar wares fit comfortably!
+                for(int i = 0; i < offer_count; ++i)
+                {
+                    bool row_ok = (tier >= offer_req[i]) && !(i == 3 && save.run_blessing > 0) && (save.embers >= offer_cost[i]);
+                    if(row_ok) menu::plain_text(text);
+                    else menu::color_text(text, fonts.dim);
+                    write(38, -42 + i * 21, offer_names[i], lines);
+                }
+                cursor.point_at(27, -39 + sel * 21);
+
+                if(! unlocked)
+                {
+                    bn::string<32> req = "Stoke Fire to Camp Lv ";
+                    req += bn::to_string<4>(offer_req[sel] + 1);
+                    req += "!";
+                    help.draw(text, req, false);
+                }
+                else if(already_blessed)
+                {
+                    help.draw(text, "Blessing ready for next run!", false);
+                }
+                else
+                {
+                    help.draw(text, can_buy ? "A: Buy with Embers" : "Need more Embers!", can_buy);
+                }
                 draw_header();
             }
             cursor.update();
@@ -517,10 +665,12 @@ scene title_scene(save_data& save)
             bn::core::update();
             keys.update();
 
-            int next = keys.up ? 0 : keys.down ? 1 : sel;
+            int next = keys.up ? bn::max(sel - 1, 0) :
+                       keys.down ? bn::min(sel + 1, offer_count - 1) : sel;
             if(next != sel)
             {
                 sel = next;
+                last_note.clear();
                 dirty = true;
                 bn::sound_items::sfx_select.play(0.3);
             }
@@ -529,8 +679,28 @@ scene title_scene(save_data& save)
                 if(can_buy)
                 {
                     save.embers -= offer_cost[sel];
+                    if(sel == 0)
+                    {
+                        add_gems(1);
+                        last_note = "+1 Gem!";
+                    }
+                    else if(sel == 1)
+                    {
+                        add_gems(3);
+                        last_note = "+3 Gems!";
+                    }
+                    else if(sel == 2)
+                    {
+                        card_id rolled = roll_card(shop_rng, 2 + tier * 2, best_hand(), tier >= 2 ? 1 : 0);
+                        add_card(rolled);
+                        last_note = "New Card!";
+                    }
+                    else if(sel == 3)
+                    {
+                        save.run_blessing = 1;
+                        last_note = "Blessed!";
+                    }
                     store_save(save);
-                    add_gems(offer_gems[sel]);
                     bn::sound_items::sfx_ember.play(0.7);
                     dirty = true;
                 }
@@ -762,9 +932,13 @@ scene title_scene(save_data& save)
         {
             station = 2;  // SE Quarter: Kael's Training Dummy -> Movement Lab
         }
-        else if((has_vesper && (near(vesper_w, 34) || near(rune_w, 28))) || near(fire_w, 34))
+        else if(has_vesper && (near(vesper_w, 34) || near(rune_w, 28)))
         {
-            station = 1;  // SW Quarter: Vesper's Ember Sanctum / Campfire -> Skill Tree
+            station = 1;  // SW Quarter: Vesper's Ember Sanctum -> Skill Tree
+        }
+        else if(near(fire_w, 38))
+        {
+            station = 7;  // Central Campfire -> Stoke the Fire (Level Up Camp!)
         }
         else if(tier >= 2 && near(tent_w, 44))
         {
@@ -831,6 +1005,11 @@ scene title_scene(save_data& save)
                 bn::sound_items::sfx_ember.play(0.7);
                 hovered_station = -2;
             }
+            if(station == 7)
+            {
+                open_stoke_fire(frame);
+                hovered_station = -2;
+            }
         }
 
         bn::core::update();
@@ -858,6 +1037,8 @@ scene hearth_scene(save_data& save)
     menu::hand_cursor cursor(-104, top + 3);
     int selected = 0;
 
+    int tier = camp_tier(save);
+
     auto draw = [&]()
     {
         header.clear();
@@ -872,6 +1053,7 @@ scene hearth_scene(save_data& save)
         {
             const hearth_upgrade& up = hearth_upgrades[i];
             int level = upgrade_level(save, i);
+            int cap = hearth_cap_for_tier(tier, i);
             int cost = upgrade_cost(save, i);
             int y = top + i * gap;
             rows.push_back(bn::sprite_items::card_ui_stats.create_sprite(-84, y, int(icons[i])));
@@ -888,6 +1070,13 @@ scene hearth_scene(save_data& save)
                 menu::color_text(text, fonts.tiers[card_tier_count - 1]);
                 text.generate(108, y, "Full", rows);
             }
+            else if(level >= cap)
+            {
+                menu::color_text(text, fonts.dim);
+                bn::string<12> req = "Camp ";
+                req += bn::to_string<4>(tier + 2);
+                text.generate(108, y, req, rows);
+            }
             else
             {
                 if(cost <= save.embers) menu::plain_text(text);
@@ -902,11 +1091,20 @@ scene hearth_scene(save_data& save)
         menu::plain_text(text);
         text.set_left_alignment();
         text.generate(-104, 42, sel.description, rows);
+        int level = upgrade_level(save, selected);
+        int cap = hearth_cap_for_tier(tier, selected);
         int cost = upgrade_cost(save, selected);
-        bool full = upgrade_level(save, selected) >= sel.max_level;
-        bool works = ! full && save.embers >= cost;
+        bool full = level >= sel.max_level;
+        bool capped = ! full && level >= cap;
+        bool works = ! full && ! capped && save.embers >= cost;
         bn::string<32> line = "Fully kindled";
-        if(! full)
+        if(capped)
+        {
+            line = "Stoke Fire to Camp Lv ";
+            line += bn::to_string<4>(tier + 2);
+            line += "!";
+        }
+        else if(! full)
         {
             line = works ? "Buy for " : "Needs ";
             line += bn::to_string<8>(cost);
@@ -936,9 +1134,10 @@ scene hearth_scene(save_data& save)
         else if(bn::keypad::a_pressed())
         {
             int& level = upgrade_level(save, selected);
+            int cap = hearth_cap_for_tier(tier, selected);
             int cost = upgrade_cost(save, selected);
 
-            if(level < hearth_upgrades[selected].max_level && save.embers >= cost)
+            if(level < cap && level < hearth_upgrades[selected].max_level && save.embers >= cost)
             {
                 save.embers -= cost;
                 ++level;

@@ -25,7 +25,9 @@ namespace dof
         int up_damage;
         int up_dash;
         int rescued_mask;  // bitmask of rescue_* camp residents
-        int active_hero;   // 0 = Sky, 1 = Ash
+        int active_hero;   // 0 = Sky, 1 = Kael
+        int camp_level;    // 0..3 (Camp Lv 1..4), raised by stoking the central Campfire
+        int run_blessing;  // 0 = none, 1 = +1 Max Heart bought at Pip's Bazaar for next run
     };
 
     struct hearth_upgrade
@@ -37,15 +39,18 @@ namespace dof
     };
 
     constexpr hearth_upgrade hearth_upgrades[] = {
-        { "Ember Heart", "+1 max health", 10, 3 },
-        { "Forged Edge", "+1 slash damage", 15, 2 },
-        { "Ashen Step", "Faster dash recovery", 8, 3 },
+        { "Ember Heart", "+1 max health", 10, 4 },
+        { "Forged Edge", "+1 slash damage", 15, 3 },
+        { "Ashen Step", "Faster dash recovery", 8, 4 },
     };
 
     constexpr int hearth_upgrades_count = 3;
 
     int& upgrade_level(save_data& save, int index);
     int upgrade_cost(const save_data& save, int index);
+    int camp_tier(const save_data& save);
+    int camp_stoke_cost(int current_tier);
+    int hearth_cap_for_tier(int tier, int index);
 
     save_data load_save();
     void store_save(const save_data& save);

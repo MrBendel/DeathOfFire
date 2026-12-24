@@ -177,6 +177,7 @@ namespace
 
 scene workshop_scene(save_data& save)
 {
+    int c_tier = camp_tier(save);
     scene back = workshop_back;
     workshop_back = scene::title;
     workshop_probe = workshop_probe_t();
@@ -396,7 +397,7 @@ scene workshop_scene(save_data& save)
         case enhance:
             return can_enhance(c);
         case fuse:
-            if(has_recipe(c))
+            if(c_tier >= 1 && has_recipe(c))
             {
                 for(int t = 0; t < card_tier_count; ++t)
                 {
@@ -956,7 +957,12 @@ scene workshop_scene(save_data& save)
                     card_attribute attributes[5];
                     card_attributes(card(), attributes);
                     int next = card_next_milestone(card());
-                    if(attributes[chip_at].locked && attributes[chip_at].source == next && awaken_card(card()))
+                    if(c_tier < 2 && attributes[chip_at].locked && attributes[chip_at].source == next)
+                    {
+                        note = "Stoke Fire: Camp Lv 3!";
+                        bn::sound_items::sfx_hurt.play(0.3);
+                    }
+                    else if(attributes[chip_at].locked && attributes[chip_at].source == next && awaken_card(card()))
                     {
                         bn::sound_items::sfx_ember.play(0.8);
                         note = "Awakened Lv";

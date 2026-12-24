@@ -614,11 +614,38 @@ namespace
                 _gear_rng.update();
             }
 
+            int c_tier = camp_tier(save);
             _max_hp = 3 + save.up_hp;
-            _hp = _max_hp;
             _damage = 1 + save.up_damage;
             _tuning = tuning();  // whatever the Movement Lab is set to
             _tuning.recharge_frames = bn::max(_tuning.recharge_frames - save.up_dash * 5, 6);
+
+            // Camp Lv 2+ Hero Signatures: Sky gets brisker dash recovery; Kael gets heavier brawn
+            if(c_tier >= 1)
+            {
+                if(save.active_hero == 0)
+                {
+                    _tuning.recharge_frames = bn::max(_tuning.recharge_frames - 4, 6);
+                }
+                else
+                {
+                    _max_hp += 1;
+                    if(c_tier >= 2)
+                    {
+                        _damage += 1;
+                    }
+                }
+            }
+
+            // Pip's Bazaar Heart Blessing (+1 Max Heart for this expedition)
+            if(save.run_blessing > 0)
+            {
+                _max_hp += 1;
+                save_data consumed = load_save();
+                consumed.run_blessing = 0;
+                store_save(consumed);
+            }
+            _hp = _max_hp;
 
             // The hand's stats, through the same totals gear used.
             _gear = _cards.gear;
