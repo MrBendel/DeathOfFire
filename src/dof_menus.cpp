@@ -30,6 +30,7 @@
 #include "bn_sprite_items_camp_tent.h"
 #include "bn_sprite_items_camp_pavilion.h"
 #include "bn_sprite_items_camp_npcs.h"
+#include "bn_sprite_items_camp_stations.h"
 #include "bn_sprite_items_hero_ash.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_door_forest.h"
@@ -101,16 +102,21 @@ namespace
 
     int compute_camp_tier(const save_data& save)
     {
+        int rescued = 0;
+        if(save.rescued_mask & rescue_sage)  ++rescued;
+        if(save.rescued_mask & rescue_smith) ++rescued;
+        if(save.rescued_mask & rescue_shop)  ++rescued;
+        if(save.rescued_mask & rescue_ash)   ++rescued;
         int upgrades = save.up_hp + save.up_damage + save.up_dash;
-        if(save.wins > 0 || upgrades >= 4 || save.heat > 0)
+        if(rescued >= 4 || save.wins > 0 || upgrades >= 4 || save.heat > 0)
         {
             return 3;
         }
-        if(upgrades >= 2 || save.runs >= 3)
+        if(rescued >= 2 || upgrades >= 2 || save.runs >= 3)
         {
             return 2;
         }
-        if(upgrades >= 1 || save.runs >= 1)
+        if(rescued >= 1 || upgrades >= 1 || save.runs >= 1)
         {
             return 1;
         }
@@ -152,22 +158,39 @@ scene title_scene(save_data& save)
     bn::fixed_point start_world = camp_screen_to_world(0, 42);
     motor.reset(start_world, 0, -1);
 
-    // Key camp station & resident world positions
+    // Key camp station & resident physical quarter coordinates (512x256 clearing)
     const bn::fixed_point fire_w = camp_screen_to_world(0, 14);
     const bn::fixed_point gate_w = camp_screen_to_world(0, -82);
-    const bn::fixed_point tent_w = camp_screen_to_world(-92, 4);
-    const bn::fixed_point pav_w  = camp_screen_to_world(92, 4);
-    const bn::fixed_point tent2_w = camp_screen_to_world(-122, 62);
     const bn::fixed_point braz_l = camp_screen_to_world(-46, -68);
     const bn::fixed_point braz_r = camp_screen_to_world(46, -68);
-    const bn::fixed_point barrel_a = camp_screen_to_world(-56, -2);
-    const bn::fixed_point barrel_b = camp_screen_to_world(-124, 18);
+    const bn::fixed_point barrel_a = camp_screen_to_world(-34, -8);
 
-    // Rescued Camp Residents living around the campfire, forge, and pavilion!
-    const bn::fixed_point vesper_w = camp_screen_to_world(-32, 22);  // Ember Sage (Skill Tree / Hearth)
-    const bn::fixed_point bram_w   = camp_screen_to_world(-78, 24);  // Card Smith (Card Workshop)
-    const bn::fixed_point pip_w    = camp_screen_to_world( 76, 24);  // Gem Peddler (Embers -> Gems Shop)
-    const bn::fixed_point kael_w   = camp_screen_to_world( 32, 22);  // Playable Companion by the fire!
+    // 1. NW Quarter — Bram's Card Forge (Anvil -> Forge Tent + Coal Furnace -> Brazier & Supplies)
+    const bn::fixed_point bram_w     = camp_screen_to_world(-96, -2);
+    const bn::fixed_point anvil_w    = camp_screen_to_world(-122, 4);
+    const bn::fixed_point furnace_w  = camp_screen_to_world(-74, -12);
+    const bn::fixed_point tent_w     = camp_screen_to_world(-118, -32);
+    const bn::fixed_point barrel_b   = camp_screen_to_world(-146, 12);
+    const bn::fixed_point braz_nw    = camp_screen_to_world(-62, -26);
+
+    // 2. NE Quarter — Pip's Gem Bazaar (Gem Stall -> Timber Pavilion -> Market Brazier & Supplies)
+    const bn::fixed_point pip_w      = camp_screen_to_world(96, -2);
+    const bn::fixed_point stall_w    = camp_screen_to_world(122, 4);
+    const bn::fixed_point pav_w      = camp_screen_to_world(118, -28);
+    const bn::fixed_point barrel_c   = camp_screen_to_world(146, 12);
+    const bn::fixed_point braz_ne    = camp_screen_to_world(64, -24);
+
+    // 3. SW Quarter — Vesper's Ember Sanctum (Runestone -> Scholar Tent -> Sacred Brazier)
+    const bn::fixed_point vesper_w   = camp_screen_to_world(-86, 54);
+    const bn::fixed_point rune_w     = camp_screen_to_world(-64, 46);
+    const bn::fixed_point tent2_w    = camp_screen_to_world(-134, 62);
+    const bn::fixed_point braz_sw    = camp_screen_to_world(-62, 72);
+
+    // 4. SE Quarter — Kael's Warrior Camp (Weapon Rack -> Training Dummy & Pennant -> Watch Brazier)
+    const bn::fixed_point kael_w     = camp_screen_to_world(86, 52);
+    const bn::fixed_point rack_w     = camp_screen_to_world(114, 46);
+    const bn::fixed_point dummy_w    = camp_screen_to_world(142, 68);
+    const bn::fixed_point braz_se    = camp_screen_to_world(70, 66);
 
     // Always-present Campfire + North Expedition Gateway + starter supply barrel
     bn::sprite_ptr campfire = bn::sprite_items::camp_fire.create_sprite(project(fire_w, 10), 0);
@@ -182,9 +205,10 @@ scene title_scene(save_data& save)
     b0.set_camera(camera);
     b0.set_z_order(depth_z(barrel_a));
 
-    // Growing camp structures + rescued camp residents
+    // Growing camp structures + modular station props + rescued camp residents
     bn::vector<bn::sprite_ptr, 16> tier_props;
-    bn::vector<bn::sprite_ptr, 2> braziers;
+    bn::vector<bn::sprite_ptr, 8> station_props;
+    bn::vector<bn::sprite_ptr, 6> braziers;
     struct camp_npc
     {
         bn::sprite_ptr sprite;
@@ -249,49 +273,119 @@ scene title_scene(save_data& save)
         residents.push_back(camp_npc{ bn::move(*spr), bn::move(*sh), base_frame, is_companion });
     };
 
+    auto add_station_prop = [&](const bn::fixed_point& world_pos, int frame_idx)
+    {
+        if(auto spr = bn::sprite_items::camp_stations.create_sprite_optional(project(world_pos, 13), frame_idx))
+        {
+            spr->set_camera(camera);
+            spr->set_z_order(depth_z(world_pos));
+            station_props.push_back(bn::move(*spr));
+        }
+    };
+
+    auto add_brazier = [&](const bn::fixed_point& world_pos)
+    {
+        if(auto br = bn::sprite_items::props.create_sprite_optional(project(world_pos, 14), 0))
+        {
+            br->set_camera(camera);
+            br->set_z_order(depth_z(world_pos));
+            braziers.push_back(bn::move(*br));
+        }
+    };
+
+    auto add_barrel = [&](const bn::fixed_point& world_pos)
+    {
+        if(auto b = bn::sprite_items::destructibles.create_sprite_optional(project(world_pos, 13), 0))
+        {
+            b->set_camera(camera);
+            b->set_z_order(depth_z(world_pos));
+            tier_props.push_back(bn::move(*b));
+        }
+    };
+
     int tier = compute_camp_tier(save);
     auto rebuild_camp_tier = [&](int t)
     {
         tier_props.clear();
+        station_props.clear();
         braziers.clear();
         residents.clear();
 
-        if(t >= 1)
-        {
-            add_large_structure(bn::sprite_items::camp_tent, tent_w);
-
-            bn::sprite_ptr b1 = bn::sprite_items::destructibles.create_sprite(project(barrel_b, 13), 0);
-            b1.set_camera(camera);
-            b1.set_z_order(depth_z(barrel_b));
-            tier_props.push_back(bn::move(b1));
-        }
-        if(t >= 2)
-        {
-            add_large_structure(bn::sprite_items::camp_pavilion, pav_w);
-        }
-        if(t >= 3)
-        {
-            add_large_structure(bn::sprite_items::camp_tent, tent2_w);
-
-            for(const bn::fixed_point& bp : { braz_l, braz_r })
-            {
-                bn::sprite_ptr br = bn::sprite_items::props.create_sprite(project(bp, 14), 0);
-                br.set_camera(camera);
-                br.set_z_order(depth_z(bp));
-                braziers.push_back(bn::move(br));
-            }
-        }
-
-        // Populate rescued Camp residents (or preview them via R-key camp tiers!)
+        // Populate rescued Camp residents (or preview full growth via R-key camp tiers!)
         has_vesper = ((save.rescued_mask & rescue_sage) != 0) || (t >= 1);
         has_bram   = ((save.rescued_mask & rescue_smith) != 0) || (t >= 1);
         has_pip    = ((save.rescued_mask & rescue_shop) != 0) || (t >= 2);
         has_kael   = ((save.rescued_mask & rescue_ash) != 0) || (t >= 3);
 
-        if(has_vesper) add_resident(vesper_w, 4, false);
-        if(has_bram)   add_resident(bram_w,   0, false);
-        if(has_pip)    add_resident(pip_w,    2, false);
-        if(has_kael)   add_resident(kael_w,   0, true);
+        // 1. NW Quarter — Bram's Card Forge (expands: Anvil -> Forge Tent + Coal Furnace -> Brazier + Barrel)
+        if(has_bram)
+        {
+            add_resident(bram_w, 0, false);
+            add_station_prop(anvil_w, 0);
+            if(t >= 2)
+            {
+                add_large_structure(bn::sprite_items::camp_tent, tent_w);
+                add_station_prop(furnace_w, 1);
+            }
+            if(t >= 3)
+            {
+                add_barrel(barrel_b);
+                add_brazier(braz_nw);
+            }
+        }
+
+        // 2. NE Quarter — Pip's Gem Bazaar (expands: Gem Stall -> Timber Pavilion -> Brazier + Barrel)
+        if(has_pip)
+        {
+            add_resident(pip_w, 2, false);
+            add_station_prop(stall_w, 2);
+            if(t >= 2)
+            {
+                add_large_structure(bn::sprite_items::camp_pavilion, pav_w);
+            }
+            if(t >= 3)
+            {
+                add_barrel(barrel_c);
+                add_brazier(braz_ne);
+            }
+        }
+
+        // 3. SW Quarter — Vesper's Ember Sanctum (expands: Runestone -> Scholar Tent -> Sacred Brazier)
+        if(has_vesper)
+        {
+            add_resident(vesper_w, 4, false);
+            add_station_prop(rune_w, 3);
+            if(t >= 2)
+            {
+                add_large_structure(bn::sprite_items::camp_tent, tent2_w);
+            }
+            if(t >= 3)
+            {
+                add_brazier(braz_sw);
+            }
+        }
+
+        // 4. SE Quarter — Kael's Warrior Camp (expands: Weapon Rack -> Training Dummy & Pennant -> Watch Brazier)
+        if(has_kael)
+        {
+            add_resident(kael_w, 0, true);
+            add_station_prop(rack_w, 4);
+            if(t >= 2)
+            {
+                add_station_prop(dummy_w, 5);
+            }
+            if(t >= 3)
+            {
+                add_brazier(braz_se);
+            }
+        }
+
+        // North Expedition Gate twin braziers at max Camp HQ level
+        if(t >= 3)
+        {
+            add_brazier(braz_l);
+            add_brazier(braz_r);
+        }
     };
     rebuild_camp_tier(tier);
 
@@ -384,6 +478,7 @@ scene title_scene(save_data& save)
         const char* offer_names[2] = { "1 Gem  (12 E)", "3 Gems (32 E)" };
         menu::direction_keys keys;
         prompt.clear();
+        station_props.clear();
         bn::sound_items::sfx_select.play(0.5);
         bn::core::update();
         hud.set_item(bn::regular_bg_items::menu_camp_open_bg);
@@ -454,6 +549,7 @@ scene title_scene(save_data& save)
         help.clear();
         bn::core::update();
         hud.set_item(bn::regular_bg_items::menu_camp_bg);
+        rebuild_camp_tier(tier);
     };
 
     int menu_item = 0;      // remembered while you stay in camp
@@ -467,6 +563,7 @@ scene title_scene(save_data& save)
         menu::direction_keys keys;
         menu_probe.screen = 1;
         prompt.clear();
+        station_props.clear();
         bn::sound_items::sfx_select.play(0.5);
         bn::core::update();     // hand back what was just freed
         hud.set_item(bn::regular_bg_items::menu_camp_open_bg);
@@ -552,6 +649,7 @@ scene title_scene(save_data& save)
         help.clear();
         bn::core::update();     // also uses up the B, so it isn't a dash
         hud.set_item(bn::regular_bg_items::menu_camp_bg);
+        rebuild_camp_tier(tier);
         return to;
     };
 
@@ -648,29 +746,29 @@ scene title_scene(save_data& save)
         {
             station = 0;  // North Expedition Gateway
         }
-        else if(has_bram && near(bram_w, 30))
+        else if(has_bram && (near(bram_w, 34) || near(anvil_w, 28) || (tier >= 2 && near(furnace_w, 28))))
         {
-            station = 4;  // Bram, the Card Smith -> Card Workshop
+            station = 4;  // NW Quarter: Bram's Card Forge -> Card Workshop
         }
-        else if(has_pip && near(pip_w, 30))
+        else if(has_pip && (near(pip_w, 34) || near(stall_w, 28)))
         {
-            station = 5;  // Pip, the Gem Peddler -> Gem Shop
+            station = 5;  // NE Quarter: Pip's Gem Bazaar -> Gem Shop
         }
-        else if(has_kael && near(kael_w, 28))
+        else if(has_kael && (near(kael_w, 34) || near(rack_w, 28)))
         {
-            station = 6;  // Kael by the fire -> Switch Playable Hero
+            station = 6;  // SE Quarter: Kael's Warrior Camp -> Switch Playable Hero
         }
-        else if((has_vesper && near(vesper_w, 30)) || near(fire_w, 34))
+        else if(has_kael && tier >= 2 && near(dummy_w, 28))
         {
-            station = 1;  // Vesper / Central Campfire -> Skill Tree & Hearth Upgrades
+            station = 2;  // SE Quarter: Kael's Training Dummy -> Movement Lab
         }
-        else if(near(pav_w, 44))
+        else if((has_vesper && (near(vesper_w, 34) || near(rune_w, 28))) || near(fire_w, 34))
         {
-            station = 2;  // East Pavilion / Training -> Movement Lab
+            station = 1;  // SW Quarter: Vesper's Ember Sanctum / Campfire -> Skill Tree
         }
-        else if(tier >= 1 && near(tent_w, 44))
+        else if(tier >= 2 && near(tent_w, 44))
         {
-            station = 3;  // Main Canvas Tent -> Camp Ledger
+            station = 3;  // Forge Tent -> Camp Ledger
         }
 
         if(station != hovered_station)
