@@ -90,6 +90,7 @@
 #include "bn_sprite_items_thief_knife.h"
 #include "bn_sprite_items_vfx_chain.h"
 #include "bn_sprite_items_vfx_flame.h"
+#include "bn_sprite_items_vfx_gadgets.h"
 #include "bn_sprite_items_chest.h"
 #include "bn_sprite_items_relics.h"
 #include "bn_sprite_items_card.h"
@@ -120,6 +121,11 @@
 #include "dof_motor.h"
 #include "dof_avatar.h"
 #include "dof_fx.h"
+#include "dof_impact.h"
+#include "dof_knight.h"
+#include "bn_memory.h"
+#include "bn_sprite_tiles_item.h"
+#include "bn_sprite_items_sir_scrape.h"
 #include "dof_boons.h"
 #include "dof_room_gen.h"
 #include "dof_combat_probe.h"
@@ -145,6 +151,7 @@ ledge_probe_t ledge_probe;
 pressure_probe_t pressure_probe;
 kill_streak_t kill_streak;
 combo_probe_t combo_probe;
+knight_probe_t knight_probe;
 card_reveal_probe_t card_reveal_probe;
 
 
@@ -156,6 +163,9 @@ boss_probe_t boss_probe;
 
 namespace
 {
+    // Only one descent is active. Keep streaming buffers in EWRAM rather
+    // than adding4KiB to the run's already substantial IWRAM stack frame.
+    BN_DATA_EWRAM_BSS bn::array<bn::array<bn::tile,64>,2> knight_tile_buffers;
     const bn::sprite_item* const slash_small[] = {
         &bn::sprite_items::slash_grand_q0, &bn::sprite_items::slash_grand_q1,
         &bn::sprite_items::slash_grand_q2, &bn::sprite_items::slash_grand_q3,
@@ -209,6 +219,7 @@ namespace
         thornhide,
         brood_glob,
         briarbill,
+        sir_scrape,
     };
 
     bool is_boss(enemy_kind kind)
@@ -325,13 +336,15 @@ namespace
         case enemy_kind::hurler: return bn::sprite_items::cairn_hurler;
         case enemy_kind::thornhide: return bn::sprite_items::thornhide_l;
         case enemy_kind::briarbill: return bn::sprite_items::briarbill;
+        case enemy_kind::sir_scrape: return bn::sprite_items::sir_scrape;
         default: return bn::sprite_items::warden;
         }
     }
 
     int enemy_death_duration(enemy_kind kind)
     {
-        return kind == enemy_kind::imp ? enemy_art::hound::death_duration :
+        return kind == enemy_kind::sir_scrape ? knight_art::death_duration :
+               kind == enemy_kind::imp ? enemy_art::hound::death_duration :
                kind == enemy_kind::glob ? enemy_art::glob::death_duration :
                kind == enemy_kind::brood_glob ? enemy_art::brood_glob::death_duration :
                kind == enemy_kind::briarbill ? 36 :
@@ -343,7 +356,8 @@ namespace
 
     int enemy_attack_duration(enemy_kind kind)
     {
-        return kind == enemy_kind::imp ? enemy_art::hound::attack_duration :
+        return kind == enemy_kind::sir_scrape ? knight_art::attack_duration :
+               kind == enemy_kind::imp ? enemy_art::hound::attack_duration :
                kind == enemy_kind::glob ? enemy_art::glob::attack_duration :
                kind == enemy_kind::brood_glob ? enemy_art::brood_glob::attack_duration :
                kind == enemy_kind::bramble ? enemy_art::bramble::attack_duration :
@@ -383,6 +397,11 @@ namespace
         bool elite = false;                     // tougher, faster, wears an ember crest
         bool champion = false;                  // a mini-boss, or an act's boss without its own kind
         bn::optional<bn::sprite_ptr> crest {};
+        int generation = 0; // unique for this run, independent of vector slots
+        int knight_slot = -1;
+        int shown_frame = -1;
+        int block_cooldown = 0;
+        int block_jolt = 0;
     };
 
     struct projectile
@@ -506,6 +525,28 @@ namespace
         bn::fixed_point pos;
         int life = 120;
         int tick_cd = 0;
+    };
+
+    struct cinder_bomb_obj
+    {
+        bn::sprite_ptr sprite;
+        bn::sprite_ptr shadow;
+        bn::fixed_point start;
+        bn::fixed_point target;
+        bn::fixed_point pos;
+        int tick = 0;
+        int flight = 30;
+        int fuse = 16;
+    };
+
+    struct volt_boomerang_obj
+    {
+        bn::sprite_ptr sprite;
+        bn::fixed_point pos;
+        bn::fixed_point vel;
+        int tick = 0;
+        bool returning = false;
+        int pass_id = 0;
     };
 
     struct arena_hazard
@@ -632,9 +673,11 @@ namespace
             _camera(bn::camera_ptr::create(0, 0)),
             _avatar(_camera),
             _fx(_camera),
+            _impacts(_camera),
             _text(dof::sprite_font)
         {
             enemy_probe = enemy_probe_t();
+            knight_probe = knight_probe_t();
             boss_probe = boss_probe_t();
             flame_probe = flame_probe_t();
             fall_probe = 0;
@@ -751,6 +794,10 @@ namespace
         hero_motor _motor;
         hero_avatar _avatar;
         fx_layer _fx;
+        impact_layer _impacts;
+        int _enemy_generation = 0;
+        bool _last_hit_critical = false;
+        int _last_hit_damage = 0;
         int _spawn_sfx_wait = 0;
 
         // Enemy arrival: a flickering scorch mark for the telegraph, then a
@@ -778,6 +825,8 @@ namespace
         bn::vector<lightning_bolt, 6> _bolts;
         bn::vector<phantom_knife, 4> _knives;
         bn::vector<ember_pool, 10> _flames;
+        bn::vector<cinder_bomb_obj, 3> _bombs;
+        bn::vector<volt_boomerang_obj, 3> _boomerangs;
         bn::vector<loot_drop, 12> _loot;
         bn::optional<room_chest> _chest;
         bn::optional<arena_hazard> _hazard;
@@ -789,6 +838,11 @@ namespace
         int _knife_launch_cd = 0;
         int _flame_lvl = 0;
         int _flame_drop_cd = 0;
+        int _bomb_lvl = 0;
+        int _bomb_cd = 0;
+        int _boom_lvl = 0;
+        int _boom_cd = 0;
+        int _boom_pass_serial = 1000;
         boon_book _book;          // this run's boons and their levels
         int _dash_serial = 0;     // counts dashes, so Thunder Dash charges a foe once a dash
         int _debug_reward = 0;    // L cycles boon screens for testing
@@ -1367,6 +1421,7 @@ namespace
         // damage is a 10% chance of 2), then a critical hit doubles it.
         int hero_hit(int base, int bonus_pct)
         {
+            _last_hit_critical = false;
             int damage = base;
 
             if(bonus_pct > 0)
@@ -1385,11 +1440,81 @@ namespace
             {
                 damage *= 2;
                 ++gear_probe.crits;
-                hit_pause(4);
-                _shake = bn::max(_shake, 3);
+                _last_hit_critical = true;
             }
 
+            _last_hit_damage = damage;
             return damage;
+        }
+
+        static impact_material material_of(enemy_kind kind)
+        {
+            switch(kind)
+            {
+            case enemy_kind::hurler: return impact_material::stone;
+            case enemy_kind::wraith: return impact_material::spirit;
+            case enemy_kind::warden: return impact_material::metal;
+            case enemy_kind::sir_scrape: return impact_material::metal;
+            case enemy_kind::glob:
+            case enemy_kind::brood_glob: return impact_material::slime;
+            case enemy_kind::imp:
+            case enemy_kind::bramble:
+            case enemy_kind::mauler:
+            case enemy_kind::thornhide:
+            case enemy_kind::briarbill: return impact_material::soft;
+            default: return impact_material::soft;
+            }
+        }
+
+        void strike_feedback(enemy& e, impact_beat beat, int attack, int source = 0, bool pause = true)
+        {
+            // This consumes the crit result of the actual damage roll, never
+            // another gameplay RNG draw. Existing hit gates remain authoritative.
+            _impacts.submit({e.generation, attack, source, _save.active_hero,
+                    material_of(e.kind), beat, e.pos, _avatar.palette(), e.sprite.palette(),
+                    project(e.pos).x() < project(_pos).x(), e.hp <= 0, _last_hit_critical, _last_hit_damage});
+            if(_last_hit_critical) hit_pause(4);
+            else if(pause) hit_pause(e.hp <= 0 || (beat != impact_beat::normal && beat != impact_beat::ranged) ? 2 : 1);
+            _shake = bn::max(_shake, 3);
+            if(e.kind == enemy_kind::sir_scrape)
+            {
+                ++knight_probe.damage_hits;
+                knight_probe.hurt_hero_mask |= 1 << _save.active_hero;
+            }
+        }
+
+        static bool knight_armored(const enemy& e)
+        {
+            return e.kind == enemy_kind::sir_scrape && !knight_art::exposed(e.attack_tick);
+        }
+
+        bool block_knight(enemy& e, const bn::fixed_point& from, bool ranged = false)
+        {
+            if(!knight_armored(e)) return false;
+            ++knight_probe.blocks;
+            if(ranged) ++knight_probe.ranged_blocks;
+            knight_probe.blocked_hero_mask |= 1 << _save.active_hero;
+            // Record the collision before this helper; never roll damage/crit,
+            // apply strike boons, hitstop, or restart its attack through armor.
+            if(e.block_cooldown == 0)
+            {
+                e.block_cooldown = 6;
+                e.block_jolt = 4;
+                if(e.attack_tick < 0) e.knock = from_angle(angle_between(from,e.pos),bn::fixed(1.5));
+                _fx.spawn(fx_kind::sparks,e.pos,false,1);
+                bn::sound_items::sfx_hit.play_optional(0.3,1.8,0);
+            }
+            return true;
+        }
+
+        void show_enemy_frame(enemy& e, const bn::sprite_item& item, int frame)
+        {
+            if(e.kind != enemy_kind::sir_scrape) { set_frame(e.sprite,item,frame); return; }
+            if(e.shown_frame == frame) return;
+            bn::memory::copy(item.tiles_item().tiles_ref()[frame*64],64,knight_tile_buffers[e.knight_slot][0]);
+            bn::sprite_tiles_ptr tiles=e.sprite.tiles();
+            tiles.reload_tiles_ref();
+            e.shown_frame=frame;
         }
 
         void add_embers(int amount)
@@ -1505,6 +1630,7 @@ namespace
             _hearts.clear();        // behind the windows: the menu has its own
             _ember_hud.clear();
             _fx.clear();
+            _impacts.clear();
             _canopy.reset();
             bn::core::update();     // hand back what was just freed
 
@@ -2174,6 +2300,7 @@ namespace
                                 }
                                 if(dist2(d.pos, e.pos) < blast_r * blast_r)
                                 {
+                                    if(knight_armored(e)) continue;
                                     e.hp -= (_damage + 4);
                                     e.flash = 8;
                                     if(! is_boss(e.kind))
@@ -2264,6 +2391,7 @@ namespace
                     }
                     if(dist2(pr.pos, e.pos) < 46 * 46)
                     {
+                        if(knight_armored(e)) continue;
                         e.hp -= (_damage + 4);
                         e.flash = 8;
                         if(e.kind != enemy_kind::warden)
@@ -2540,7 +2668,7 @@ namespace
         static int radius(enemy_kind kind)
         {
             return kind == enemy_kind::imp || kind == enemy_kind::bramble ? 5 : kind == enemy_kind::wraith ? 7 :
-                   kind == enemy_kind::glob ? 6 : kind == enemy_kind::mauler || kind == enemy_kind::hurler ? 11 :
+                   kind == enemy_kind::glob ? 6 : kind == enemy_kind::sir_scrape ? 8 : kind == enemy_kind::mauler || kind == enemy_kind::hurler ? 11 :
                    kind == enemy_kind::brood_glob ? 15 :
                    kind == enemy_kind::briarbill ? 18 :
                    kind == enemy_kind::thornhide ? 20 : 14;
@@ -2593,12 +2721,15 @@ namespace
             _throw_tick = -1;
             _throw_cd = 0;
             _fx.clear();
+            _impacts.clear();
             _projectiles.clear();
             clear_stones();
             _pickups.clear();
             _enemies.clear();
             _bolts.clear();
             _flames.clear();
+            _bombs.clear();
+            _boomerangs.clear();
             sync_knives();
             _boss_bar.clear();
             _boss_name.clear();
@@ -2659,6 +2790,15 @@ namespace
                         add_enemy(enemy_kind::brood_glob, random_spawn());
                         show_banner("Brood Glob Mini-Boss!");
                     }
+                    else if(bn::keypad::b_held() && bn::keypad::down_held())
+                    {
+                        add_enemy(enemy_kind::sir_scrape,random_spawn());
+                        if(bn::keypad::left_held())
+                        {
+                            add_enemy(enemy_kind::sir_scrape,random_spawn());
+                            add_enemy(enemy_kind::imp,random_spawn());
+                        }
+                    }
                     else if(bn::keypad::b_held()) add_enemy(enemy_kind::hurler, random_spawn());
                     else if(bn::keypad::a_held()) add_enemy(enemy_kind::wraith, random_spawn());
                     else if(bn::keypad::left_held()) add_enemy(enemy_kind::imp, random_spawn());
@@ -2699,6 +2839,20 @@ namespace
                     }
                 }
 
+                if(asked==pause_choice::sir_scrape && !boss_room)
+                {
+                    _enemies.clear();
+                    _impacts.clear();
+                    clear_stones();
+                    _projectiles.clear();
+                    _doors.clear();
+                    doors_unlocked=false;
+                    wave=waves;
+                    cleared=false;
+                    add_enemy(enemy_kind::sir_scrape,random_spawn());
+                    show_banner("Sir Scrape!");
+                    banner_timer=75;
+                }
                 if((asked == pause_choice::clear_room || (bn::keypad::r_held() && bn::keypad::select_pressed())) &&
                    ! boss_room)
                 {
@@ -2844,6 +2998,7 @@ namespace
                     _menu_press = false;
                     update_enemies();
                     _fx.update();
+                    _impacts.update();
                     update_projectiles();
                     update_stones();
                     update_thorns();
@@ -3094,15 +3249,42 @@ namespace
             }
 
             const bn::sprite_item& item = enemy_item(kind);
+            bn::optional<bn::sprite_ptr> knight_sprite;
+            int knight_slot = -1;
+            if(kind == enemy_kind::sir_scrape)
+            {
+                for(int slot=0;slot<2;++slot)
+                {
+                    bool used=false;
+                    for(const enemy& other:_enemies) if(other.knight_slot==slot) used=true;
+                    if(!used) { knight_slot=slot; break; }
+                }
+                if(knight_slot<0 || !fx_fits(item,1,decor_reserve_tiles))
+                { ++knight_probe.spawn_skipped; return; }
+                bn::memory::copy(item.tiles_item().tiles_ref()[0],64,knight_tile_buffers[knight_slot][0]);
+                bn::sprite_tiles_item tiles(bn::span<const bn::tile>(knight_tile_buffers[knight_slot].data(),64),bn::bpp_mode::BPP_4);
+                bn::sprite_item streamed(item.shape_size(),tiles,item.palette_item());
+                knight_sprite=streamed.create_sprite_optional(project(p));
+                if(!knight_sprite) { ++knight_probe.spawn_skipped; return; }
+            }
             int base_hp = kind == enemy_kind::imp || kind == enemy_kind::glob || kind == enemy_kind::bramble ? small_foe_hp :
                           kind == enemy_kind::brood_glob ? 42 :
-                          kind == enemy_kind::mauler ? 34 : kind == enemy_kind::hurler ? 26 : 12;
+                          kind == enemy_kind::mauler ? 34 : kind == enemy_kind::hurler || kind == enemy_kind::sir_scrape ? 26 : 12;
             int hp = is_boss(kind) ? boss_hp() : scaled_hp(base_hp);
             if(! is_boss(kind)) ++pressure_probe.room_enemies;
             if(base_hp == small_foe_hp) pressure_probe.fodder_hp = hp;
-            _enemies.push_back(enemy{ kind, item.create_sprite(project(p)), bn::sprite_items::shadow.create_sprite(project(p)),
+            _enemies.push_back(enemy{ kind, knight_sprite ? bn::move(*knight_sprite) : item.create_sprite(project(p)), bn::sprite_items::shadow.create_sprite(project(p)),
                                       p, bn::fixed_point(), hp, hp });
             enemy& e = _enemies.back();
+            e.generation = ++_enemy_generation;
+            e.knight_slot=knight_slot;
+            if(kind==enemy_kind::sir_scrape)
+            {
+                e.shown_frame=0;
+                ++knight_probe.spawned;
+                if(knight_slot==0) knight_probe.tile_id0=e.sprite.tiles().id();
+                else knight_probe.tile_id1=e.sprite.tiles().id();
+            }
             e.boss_phase = kind == enemy_kind::thornhide ? 1 : 0;   // the others count from their first summons
             if(! is_boss(kind)) ++enemy_probe.spawned;
             if(kind == enemy_kind::wraith) ++enemy_probe.wisp_spawned;
@@ -3313,6 +3495,7 @@ namespace
                     }
                     if(dist2(hp_pos, e.pos) < r * r)
                     {
+                        if(knight_armored(e)) continue;
                         e.hp -= 6;
                         e.flash = 8;
                         if(! is_boss(e.kind))
@@ -3422,6 +3605,14 @@ namespace
 
         bn::sprite_ptr boon_icon(boon_id id, int x, int y)
         {
+            if(id == boon_id::cinder_bomb)
+            {
+                return bn::sprite_items::vfx_gadgets.create_sprite(x, y, 0);
+            }
+            if(id == boon_id::volt_boomerang)
+            {
+                return bn::sprite_items::vfx_gadgets.create_sprite(x, y, 2);
+            }
             if(int(id) <= int(boon_id::ember_wake))
             {
                 return bn::sprite_items::boons.create_sprite(x, y, int(id));
@@ -3610,6 +3801,8 @@ namespace
             _lightning_lvl = _book.level(boon_id::stormcall);
             _knife_lvl = _book.level(boon_id::phantom_knives);
             _flame_lvl = _book.level(boon_id::ember_wake);
+            _bomb_lvl = _book.level(boon_id::cinder_bomb);
+            _boom_lvl = _book.level(boon_id::volt_boomerang);
             sync_knives();
         }
 
@@ -3654,7 +3847,7 @@ namespace
 
         void add_burn(enemy& e, int stacks)
         {
-            if(stacks <= 0 || e.hp <= 0)
+            if(stacks <= 0 || e.hp <= 0 || knight_armored(e))
             {
                 return;
             }
@@ -3669,7 +3862,7 @@ namespace
 
         void add_charge(enemy& e, int stacks)
         {
-            if(stacks <= 0 || e.hp <= 0 || e.status.overload_cool)
+            if(stacks <= 0 || e.hp <= 0 || e.status.overload_cool || knight_armored(e))
             {
                 return;
             }
@@ -3677,8 +3870,9 @@ namespace
             e.status.charge = uint8_t(bn::min(e.status.charge + stacks, overload_charge));
         }
 
-        void flame_damage(enemy& e, int amount, int flash)
+        void flame_damage(enemy& e, int amount, int flash, bool applied_status = false)
         {
+            if(knight_armored(e) && !applied_status) return;
             e.hp -= amount * 2;     // boon numbers are in the old, half-size units
             e.flash = bn::max(e.flash, flash);
         }
@@ -3717,7 +3911,7 @@ namespace
             int damage = _book.overload_damage();
             int firestorm = _book.level(boon_id::firestorm);
             bolt_at(source.pos);
-            flame_damage(source, damage, 8);
+            flame_damage(source, damage, 8, true);
             add_burn(source, firestorm);
             const enemy* struck[5] = { &source };
             int struck_count = 1;
@@ -3838,7 +4032,7 @@ namespace
 
                 if(s.burn && --s.burn_timer == 0)
                 {
-                    flame_damage(e, _book.burn_damage(s.burn), 4);
+                    flame_damage(e, _book.burn_damage(s.burn), 4, true);
                     --s.burn;
                     ++flame_probe.burn_ticks;
                     s.burn_timer = uint8_t(_book.burn_period());
@@ -3874,6 +4068,7 @@ namespace
 
         void spawn_lightning_at(enemy& target)
         {
+            if(knight_armored(target)) return;
             if(_bolts.full())
             {
                 return;
@@ -4071,6 +4266,7 @@ namespace
                             }
                             if(dist2(k.pos, e.pos) < (radius(e.kind) + 8) * (radius(e.kind) + 8))
                             {
+                                if(knight_armored(e)) continue;
                                 e.hp -= 2 + _knife_lvl;
                                 e.flash = 6;
                                 bn::sound_items::sfx_hit.play_optional(0.45, 1.4, 0);
@@ -4105,6 +4301,7 @@ namespace
                         }
                         if(dist2(it->pos, e.pos) < 16 * 16)
                         {
+                            if(knight_armored(e)) continue;
                             e.hp -= 2;
                             add_burn(e, _flame_lvl + 1);
                             e.flash = 5;
@@ -4117,6 +4314,213 @@ namespace
                 if(it->life <= 0)
                 {
                     it = _flames.erase(it);
+                }
+                else
+                {
+                    ++it;
+                }
+            }
+
+            // 5) Cinder Bomb: periodically auto-lobs arcing burning grenades at enemy clusters!
+            if(_bomb_cd > 0) --_bomb_cd;
+            if(_bomb_lvl > 0 && _bomb_cd == 0 && ! _bombs.full())
+            {
+                enemy* best = nullptr;
+                bn::fixed best_d2 = 160 * 160;
+                for(enemy& e : _enemies)
+                {
+                    if(e.spawn > 0 || e.hp <= 0) continue;
+                    bn::fixed d2 = dist2(_pos, e.pos);
+                    if(d2 < best_d2)
+                    {
+                        best_d2 = d2;
+                        best = &e;
+                    }
+                }
+                if(best)
+                {
+                    int toss_count = (_bomb_lvl >= 3) ? 2 : 1;
+                    for(int n = 0; n < toss_count && ! _bombs.full(); ++n)
+                    {
+                        bn::fixed_point tgt = best->pos;
+                        if(n > 0)
+                        {
+                            tgt += from_angle(bn::fixed(_rng.get_int(360)), bn::fixed(24));
+                        }
+                        if(auto spr = bn::sprite_items::vfx_gadgets.create_sprite_optional(project(_pos, 16), 0))
+                        {
+                            if(auto sh = bn::sprite_items::shadow.create_sprite_optional(project(_pos, 2)))
+                            {
+                                spr->set_camera(_camera);
+                                spr->set_z_order(depth_z(_pos) - 4);
+                                sh->set_camera(_camera);
+                                sh->set_z_order(998);
+                                sh->set_blending_enabled(true);
+                                _bombs.push_back(cinder_bomb_obj{ bn::move(*spr), bn::move(*sh), _pos, tgt, _pos, 0, 30, 16 });
+                            }
+                        }
+                    }
+                    _bomb_cd = bn::max(140 - (_bomb_lvl - 1) * 26, 84);
+                    bn::sound_items::sfx_slash.play_optional(0.35, 0.85, 0);
+                }
+            }
+            for(auto it = _bombs.begin(); it != _bombs.end();)
+            {
+                ++it->tick;
+                if(it->tick <= it->flight)
+                {
+                    bn::fixed t = bn::fixed(it->tick) / it->flight;
+                    it->pos = it->start + (it->target - it->start) * t;
+                    bn::fixed arc_z = bn::fixed(4 * 26) * t * (bn::fixed(1) - t);
+                    it->sprite.set_position(project(it->pos, 8 + arc_z.round_integer()));
+                    it->shadow.set_position(project(it->pos, 2));
+                    it->sprite.set_z_order(depth_z(it->pos) - 4);
+                    set_frame(it->sprite, bn::sprite_items::vfx_gadgets, (it->tick / 6) % 2);
+                    ++it;
+                }
+                else if(it->tick <= it->flight + it->fuse)
+                {
+                    it->pos = it->target;
+                    it->sprite.set_position(project(it->pos, 8));
+                    it->shadow.set_position(project(it->pos, 2));
+                    it->sprite.set_z_order(depth_z(it->pos) - 2);
+                    // Rapid sizzling hot-amber flash before detonation
+                    set_frame(it->sprite, bn::sprite_items::vfx_gadgets, (it->tick / 3) % 2);
+                    ++it;
+                }
+                else
+                {
+                    // BOOM! Fiery AoE blast with Burn + knockback
+                    int blast_r = 40 + _bomb_lvl * 6;
+                    int blast_dmg = 4 + _bomb_lvl;
+                    for(enemy& e : _enemies)
+                    {
+                        if(e.spawn > 0 || e.hp <= 0) continue;
+                        if(e.kind == enemy_kind::thornhide && e.state == 8) continue;
+                        if(dist2(it->pos, e.pos) <= blast_r * blast_r)
+                        {
+                            if(knight_armored(e)) continue;
+                            e.hp -= blast_dmg;
+                            e.flash = 8;
+                            add_burn(e, 2 + _bomb_lvl);
+                            if(! is_boss(e.kind))
+                            {
+                                e.knock = from_angle(angle_between(it->pos, e.pos), bn::fixed(3.4));
+                            }
+                        }
+                    }
+                    _fx.spawn(fx_kind::burst, it->pos, false, 4);
+                    if(! _flames.full())
+                    {
+                        if(auto fl = bn::sprite_items::vfx_flame.create_sprite_optional(project(it->pos, 8), 0))
+                        {
+                            fl->set_camera(_camera);
+                            fl->set_z_order(depth_z(it->pos) + 1);
+                            _flames.push_back(ember_pool{ bn::move(*fl), it->pos, 72, 10 });
+                        }
+                    }
+                    bn::sound_items::sfx_boom.play_optional(0.75, 1.1, 0);
+                    _shake = bn::max(_shake, 5);
+                    it = _bombs.erase(it);
+                }
+            }
+
+            // 6) Volt Boomerang: whips out crackling boomerangs that STUN + Charge and return to you!
+            if(_boom_cd > 0) --_boom_cd;
+            if(_boom_lvl > 0 && _boom_cd == 0 && ! _boomerangs.full())
+            {
+                enemy* best = nullptr;
+                bn::fixed best_d2 = 160 * 160;
+                for(enemy& e : _enemies)
+                {
+                    if(e.spawn > 0 || e.hp <= 0) continue;
+                    bn::fixed d2 = dist2(_pos, e.pos);
+                    if(d2 < best_d2)
+                    {
+                        best_d2 = d2;
+                        best = &e;
+                    }
+                }
+                if(best)
+                {
+                    bn::fixed base_ang = angle_between(_pos, best->pos);
+                    int count = bn::min(_boom_lvl, 3);
+                    static constexpr int spreads[3][3] = {
+                        { 0, 0, 0 },
+                        { -16, 16, 0 },
+                        { -24, 0, 24 },
+                    };
+                    for(int n = 0; n < count && ! _boomerangs.full(); ++n)
+                    {
+                        bn::fixed ang = base_ang + spreads[count - 1][n];
+                        if(ang < 0) ang += 360;
+                        if(ang >= 360) ang -= 360;
+                        if(auto spr = bn::sprite_items::vfx_gadgets.create_sprite_optional(project(_pos, 14), 2))
+                        {
+                            spr->set_camera(_camera);
+                            spr->set_z_order(depth_z(_pos) - 3);
+                            _boomerangs.push_back(volt_boomerang_obj{
+                                bn::move(*spr), _pos, from_angle(ang, bn::fixed(4.5)), 0, false, ++_boom_pass_serial });
+                        }
+                    }
+                    _boom_cd = bn::max(125 - (_boom_lvl - 1) * 24, 76);
+                    bn::sound_items::sfx_slash.play_optional(0.45, 1.6, 0);
+                }
+            }
+            for(auto it = _boomerangs.begin(); it != _boomerangs.end();)
+            {
+                ++it->tick;
+                if(! it->returning)
+                {
+                    it->pos += it->vel;
+                    if(it->tick >= 24 || _room.blocks_projectile(it->pos))
+                    {
+                        it->returning = true;
+                        it->pass_id = ++_boom_pass_serial;  // fresh pass can hit enemies again on return!
+                    }
+                }
+                else
+                {
+                    bn::fixed to_hero = angle_between(it->pos, _pos);
+                    bn::fixed_point desired = from_angle(to_hero, bn::fixed(4.8));
+                    it->vel = bn::fixed_point(
+                        it->vel.x() + (desired.x() - it->vel.x()) / 4,
+                        it->vel.y() + (desired.y() - it->vel.y()) / 4);
+                    it->pos += it->vel;
+                }
+
+                it->sprite.set_position(project(it->pos, 14));
+                it->sprite.set_z_order(depth_z(it->pos) - 3);
+                set_frame(it->sprite, bn::sprite_items::vfx_gadgets, 2 + ((it->tick / 3) % 4));
+
+                for(enemy& e : _enemies)
+                {
+                    if(e.spawn > 0 || e.hp <= 0 || e.status.boom_pass == uint16_t(it->pass_id)) continue;
+                    if(e.kind == enemy_kind::thornhide && e.state == 8) continue;
+                    int r = radius(e.kind) + 10;
+                    if(dist2(it->pos, e.pos) <= r * r)
+                    {
+                        e.status.boom_pass = uint16_t(it->pass_id);
+                        if(knight_armored(e)) continue;
+                        e.hp -= 2 + _boom_lvl;
+                        e.flash = 8;
+                        add_charge(e, 1);
+                        if(! is_boss(e.kind))
+                        {
+                            int stun = 42 + _boom_lvl * 12;
+                            if(stun > e.status.stun_timer)
+                            {
+                                e.status.stun_timer = uint8_t(bn::min(stun, 120));
+                            }
+                        }
+                        bn::sound_items::sfx_hit.play_optional(0.5, 1.5, 0);
+                    }
+                }
+
+                bool caught = it->returning && (dist2(it->pos, _pos) <= 16 * 16 || it->tick >= 76);
+                if(caught)
+                {
+                    it = _boomerangs.erase(it);
                 }
                 else
                 {
@@ -4209,11 +4613,13 @@ namespace
                     int reach = (rose_hero() ? 34 : 30) * (5 + bn::min(_book.level(boon_id::wide_arc),2)) / 5 + radius(e.kind);
                     if(bn::abs(dx) > reach || bn::abs(dy) > reach || dx*dx+dy*dy > reach*reach) continue;
                     e.last_swing = _swing_id;
+                    if(block_knight(e,_pos)) continue;
                     e.hp -= hero_hit(_damage*2, _gear[gear_stat::damage]);
                     e.flash = 6;
                     ++combo_probe.hits;
                     ++combat_probe.hits;
-                    if(!_spin_impacted) { hit_pause(2); _spin_impacted = true; }
+                    strike_feedback(e, impact_beat::spin, _swing_id, 0, !_spin_impacted);
+                    _spin_impacted = true;
                     on_strike_hit(e);
                     trigger_stormcall(e.pos, nullptr);
                     bn::sound_items::sfx_hit.play_optional(0.7);
@@ -4293,17 +4699,15 @@ namespace
                 if(dx * dx + dy * dy <= reach * reach)
                 {
                     e.last_swing = _swing_id;
+                    if(block_knight(e,_pos)) continue;
                     e.hp -= hero_hit(_damage * 2, _gear[gear_stat::damage]);
                     e.flash = 6;
                     ++combo_probe.hits;
                     ++combat_probe.hits;
                     // One crisp impact for the whole orbit, rather than a
                     // fresh freeze each time the chain crosses another foe.
-                    if(! _spin_impacted)
-                    {
-                        hit_pause(2);
-                        _spin_impacted = true;
-                    }
+                    strike_feedback(e, impact_beat::spin, _swing_id, 0, !_spin_impacted);
+                    _spin_impacted = true;
                     on_strike_hit(e);
                     trigger_stormcall(e.pos, nullptr);
                     bn::sound_items::sfx_hit.play_optional(0.7);
@@ -4720,8 +5124,9 @@ namespace
                         if(e.spawn == 0 && e.hp > 0 && last != _throw_id && dist2(_throw_pos, e.pos) < r * r)
                         {
                             last = _throw_id;
+                            if(block_knight(e,_throw_pos,true)) continue;
                             e.hp -= hero_hit(_damage, _gear[gear_stat::damage] + _gear[gear_stat::knife]);
-                            hit_pause(e.hp <= 0 ? 3 : 1);
+                            strike_feedback(e, impact_beat::ranged, _throw_id, _throw_returning ? 2 : 1);
                             e.flash = 6;
                             if(_throw_returning) ++throw_probe.return_hits;
                             else ++throw_probe.outward_hits;
@@ -4932,12 +5337,13 @@ namespace
                 if(in_sweep(e.pos, radius(e.kind)))
                 {
                     e.last_swing = _swing_id;
+                    if(block_knight(e,_pos)) continue;
                     // Heavy third cut and the lunge hit half again as hard.
                     int damage = heavy || _lunge ? _damage + (_damage + 1) / 2 : _damage;
                     e.hp -= hero_hit(damage, _gear[gear_stat::damage]);
                     ++combat_probe.hits;
                     if(_lunge) ++combo_probe.lunge_hits;
-                    hit_pause(e.hp <= 0 || heavy ? 2 : 1);
+                    strike_feedback(e, _lunge ? impact_beat::lunge : heavy ? impact_beat::heavy : impact_beat::normal, _swing_id);
                     e.flash = 6;
 
                     if(e.kind != enemy_kind::warden)
@@ -5354,6 +5760,66 @@ namespace
             _toast_timer = 75;
         }
 
+        void update_knight(enemy& e, bn::fixed d2, bn::fixed to_hero)
+        {
+            knight_probe.tick=e.attack_tick;
+            if(e.attack_tick<0)
+            {
+                if(e.timer>0) --e.timer;
+                if(e.state==1 && e.timer>knight_art::cooldown-12)
+                {
+                    e.pos-=from_angle(e.attack_angle,bn::fixed(0.35));
+                    e.facing_left=project(e.attack_target).x()>=project(e.pos).x();
+                }
+                else
+                {
+                    e.state=0;
+                    if(d2>24*24) e.pos+=from_angle(to_hero,chase(0.45));
+                    else if(d2<14*14) e.pos-=from_angle(to_hero,bn::fixed(0.2));
+                }
+                if(e.timer==0 && d2<42*42)
+                {
+                    // Never begin an invisible attack if its essential reticle
+                    // cannot be allocated. Retry after room resources settle.
+                    e.attack_marker=bn::sprite_items::mauler_mark.create_sprite_optional(project(e.pos));
+                    if(!e.attack_marker) { e.timer=12; return; }
+                    e.attack_marker->set_camera(_camera);
+                    e.attack_marker->set_z_order(900);
+                    e.attack_tick=0;
+                    e.knock=bn::fixed_point();
+                }
+            }
+            if(e.attack_tick>=0)
+            {
+                e.knock=bn::fixed_point(); // planted feet through lock and impact
+                if(e.attack_tick<knight_art::lock_tick)
+                {
+                    e.attack_angle=angle_between(e.pos,_pos);
+                    e.attack_target=dist2(e.pos,_pos)<=knight_art::reach*knight_art::reach ?
+                        _pos : e.pos+from_angle(e.attack_angle,knight_art::reach);
+                    e.facing_left=project(e.attack_target).x()<project(e.pos).x();
+                }
+                if(e.attack_marker)
+                {
+                    if(e.attack_tick>knight_art::impact_tick) e.attack_marker.reset();
+                    else
+                    {
+                        e.attack_marker->set_position(project(e.attack_target));
+                        set_frame(*e.attack_marker,bn::sprite_items::mauler_mark,
+                            e.attack_tick==knight_art::impact_tick ? 2 : e.attack_tick>=knight_art::lock_tick ? 1 : 0);
+                    }
+                }
+                if(e.attack_tick==knight_art::impact_tick)
+                {
+                    knight_probe.last_slam_tick=e.attack_tick;
+                    ++knight_probe.slams;
+                    _fx.spawn(fx_kind::step_dust,e.attack_target,e.facing_left,2);
+                    bn::sound_items::sfx_boom.play_optional(0.5,0.7,0);
+                    _shake=bn::max(_shake,3);
+                }
+            }
+        }
+
         void update_enemies()
         {
             bn::vector<bn::fixed_point, 4> brood_spawns;
@@ -5362,6 +5828,7 @@ namespace
             enemy_kind boss_miniboss_kind[2] = { enemy_kind::hurler, enemy_kind::brood_glob };
             int nearest_target = 2147483647;
             enemy_probe.target_kind = -1;
+            knight_probe.active=0;
             if(_spawn_sfx_wait > 0)
             {
                 --_spawn_sfx_wait;
@@ -5370,6 +5837,9 @@ namespace
             for(enemy& e : _enemies)
             {
                 ++e.anim;
+                if(e.block_cooldown>0) --e.block_cooldown;
+                if(e.block_jolt>0) --e.block_jolt;
+                if(e.kind==enemy_kind::sir_scrape && e.hp>0) ++knight_probe.active;
 
                 if(e.spawn > 0)
                 {
@@ -5403,6 +5873,7 @@ namespace
                     }
 
                     int flash_frame = e.kind == enemy_kind::imp ? enemy_art::hound::flash_frame :
+                            e.kind == enemy_kind::sir_scrape ? knight_art::flash_frame :
                             e.kind == enemy_kind::wraith ? enemy_art::wisp::flash_frame :
                             e.kind == enemy_kind::glob ? enemy_art::glob::flash_frame :
                             e.kind == enemy_kind::brood_glob ? enemy_art::brood_glob::flash_frame :
@@ -5412,7 +5883,7 @@ namespace
                             e.kind == enemy_kind::hurler ? enemy_art::hurler::flash_frame :
                             e.kind == enemy_kind::thornhide ? boss_art::flash_frame : 4;
                     const bn::sprite_item& item = enemy_item(e.kind);
-                    set_frame(e.sprite, item, (e.spawn / 3) % 2 ? flash_frame : 0);
+                    show_enemy_frame(e, item, (e.spawn / 3) % 2 ? flash_frame : 0);
                     if(e.body_part) e.body_part->set_tiles(bn::sprite_items::thornhide_r.tiles_item(), (e.spawn / 3) % 2 ? flash_frame : 0);
                     place_enemy(e);
                     if(e.spawn == 0 && e.kind == enemy_kind::glob) e.anim = 0;
@@ -5445,6 +5916,11 @@ namespace
                                 }
                             }
                             e.death_tick = 0;
+                            if(e.kind==enemy_kind::sir_scrape) ++knight_probe.deaths;
+                            if(material_of(e.kind) == impact_material::stone)
+                                _impacts.submit({e.generation, 0, 3, _save.active_hero,
+                                    material_of(e.kind), impact_beat::normal, e.pos, _avatar.palette(),
+                                    e.sprite.palette(), false, true, false, 0});
                             e.attack_tick = -1;
                             e.knock = bn::fixed_point();
                             e.flash = 0;
@@ -5494,6 +5970,16 @@ namespace
                     continue;
                 }
 
+                // Volt Boomerang / shock stun: enemy freezes in place with a crackling flash
+                if(e.status.stun_timer > 0)
+                {
+                    --e.status.stun_timer;
+                    e.flash = ((e.status.stun_timer / 4) % 2) ? 2 : 0;
+                    place_enemy(e);
+                    update_enemy_sprite(e);
+                    continue;
+                }
+
                 bn::fixed_point prev_epos = e.pos;
                 int tx = (e.pos.x() - _pos.x()).round_integer();
                 int ty = (e.pos.y() - _pos.y()).round_integer();
@@ -5516,6 +6002,9 @@ namespace
 
                 switch(e.kind)
                 {
+                case enemy_kind::sir_scrape:
+                    update_knight(e,d2,to_hero);
+                    break;
                 case enemy_kind::thornhide:
                     update_thornhide(e, d2, to_hero);
                     break;
@@ -5795,6 +6284,8 @@ namespace
                 }
 
                 if(e.elite && e.attack_tick < 0) e.pos += (e.pos - prev_epos) / 3;
+                if(e.kind==enemy_kind::sir_scrape && e.attack_tick>=0) e.knock=bn::fixed_point();
+                if(e.kind==enemy_kind::sir_scrape && (bn::abs(e.knock.x())+bn::abs(e.knock.y()))>bn::fixed(0.1)) ++knight_probe.push_frames;
                 if(e.kind != enemy_kind::thornhide && e.kind != enemy_kind::briarbill) e.pos += (e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler || e.kind == enemy_kind::brood_glob) ? e.knock / 4 : e.knock;
                 e.knock = bn::fixed_point(e.knock.x() * bn::fixed(0.75), e.knock.y() * bn::fixed(0.75));
                 bool can_float = e.kind == enemy_kind::wraith || (e.kind == enemy_kind::briarbill && e.state == 2);
@@ -5837,7 +6328,9 @@ namespace
                 bool mauler_hit = e.kind == enemy_kind::mauler &&
                         e.attack_tick >= enemy_art::mauler::active_start && e.attack_tick < enemy_art::mauler::active_end &&
                         dist2(e.attack_target, _pos) < (enemy_art::mauler::splash_radius + 4) * (enemy_art::mauler::splash_radius + 4);
-                if(e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler) can_hurt = false;
+                if(e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler || e.kind==enemy_kind::sir_scrape) can_hurt = false;
+                bool knight_hit=e.kind==enemy_kind::sir_scrape && e.attack_tick==knight_art::impact_tick &&
+                    dist2(e.attack_target,_pos)<(knight_art::impact_radius+hero_radius)*(knight_art::impact_radius+hero_radius);
                 bool boar_hit = false;
                 if(e.kind == enemy_kind::thornhide)
                 {
@@ -5866,10 +6359,11 @@ namespace
                         touch = 30;
                     }
                 }
-                if((can_hurt && dist2(e.pos, _pos) < touch * touch) || mauler_hit || boar_hit)
+                if((can_hurt && dist2(e.pos, _pos) < touch * touch) || mauler_hit || boar_hit || knight_hit)
                 {
                     int old_hp = _hp;
                     hurt_hero();
+                    if(e.kind==enemy_kind::sir_scrape && _hp<old_hp) knight_probe.hero_damage_tick=e.attack_tick;
                     if(e.kind == enemy_kind::imp && _hp < old_hp) enemy_probe.hound_damage_tick = e.attack_tick;
                     if(e.kind == enemy_kind::glob && _hp < old_hp) enemy_probe.glob_damage_tick = e.attack_tick;
                     if(e.kind == enemy_kind::bramble && _hp < old_hp) enemy_probe.bramble_damage_tick = e.attack_tick;
@@ -5900,6 +6394,7 @@ namespace
                                 e.kind == enemy_kind::bramble ? bn::max(24, 38 - heat() * 2) :
                                 e.kind == enemy_kind::mauler ? bn::max(20, 36 - heat() * 2) :
                                 e.kind == enemy_kind::hurler ? bn::max(30, 50 - heat() * 2) :
+                                e.kind == enemy_kind::sir_scrape ? knight_art::cooldown :
                                 bn::max(45, 100 - heat() * 8) + _rng.get_int(40);
                         if(e.kind == enemy_kind::mauler && fierce(e))
                         {
@@ -5908,6 +6403,7 @@ namespace
                             if(e.boss_combo) e.timer = 5;
                         }
                         if(e.elite) e.timer = e.timer * 3 / 5;
+                        if(e.kind==enemy_kind::sir_scrape) { e.state=1; e.anim=0; }
                         if(e.kind == enemy_kind::glob || e.kind == enemy_kind::brood_glob) e.anim = 0;
                     }
                 }
@@ -6484,6 +6980,14 @@ namespace
         }
         void place_enemy(enemy& e)
         {
+            if(e.kind==enemy_kind::sir_scrape)
+            {
+                bn::fixed_point jolt(e.block_jolt ? (e.block_jolt%2 ? 1 : -1) : 0,0);
+                e.sprite.set_position(project(e.pos,24)+jolt);
+                e.sprite.set_z_order(depth_z(e.pos));
+                e.shadow.set_position(project(e.pos));
+                return;
+            }
             if(e.kind == enemy_kind::thornhide)
             {
                 bn::fixed_point center = project(e.pos, 29);
@@ -6603,6 +7107,29 @@ namespace
 
             switch(e.kind)
             {
+            case enemy_kind::sir_scrape:
+            {
+                item=&bn::sprite_items::sir_scrape;
+                bool dead=e.death_tick>=0,attacking=e.attack_tick>=0;
+                int pose=dead ? combat_art::pose_at(e.death_tick,knight_art::death_ticks) :
+                    attacking ? combat_art::pose_at(e.attack_tick,knight_art::attack_ticks) :
+                    combat_art::pose_at(e.anim%knight_art::move_duration,knight_art::move_ticks);
+                frame=dead ? knight_art::death_start+pose : e.flash ? knight_art::flash_frame :
+                    attacking ? knight_art::attack_start+pose : knight_art::move_start+pose;
+                if(!e.flash || dead)
+                {
+                    int& mask=dead ? knight_probe.death_mask : attacking ? knight_probe.attack_mask : knight_probe.move_mask;
+                    mask|=1<<pose;
+                }
+                knight_probe.state=dead ? 4 : !attacking ? 0 : e.attack_tick<48 ? 1 : e.attack_tick<54 ? 2 : 3;
+                knight_probe.tick=e.attack_tick;
+                knight_probe.hp=bn::max(0,e.hp);knight_probe.max_hp=e.max_hp;
+                knight_probe.x=e.pos.x().data();knight_probe.y=e.pos.y().data();
+                knight_probe.target_x=e.attack_target.x().data();knight_probe.target_y=e.attack_target.y().data();
+                knight_probe.frame=frame;
+                knight_probe.min_free_tiles=bn::min(knight_probe.min_free_tiles,bn::sprite_tiles::available_tiles_count());
+                break;
+            }
             case enemy_kind::hurler:
             {
                 item = &bn::sprite_items::cairn_hurler;
@@ -6735,7 +7262,12 @@ namespace
                 break;
             }
 
-            set_frame(e.sprite, *item, frame);
+            show_enemy_frame(e, *item, frame);
+            if(e.kind==enemy_kind::sir_scrape)
+            {
+                if(e.knight_slot==0) knight_probe.tile_id0=e.sprite.tiles().id();
+                else knight_probe.tile_id1=e.sprite.tiles().id();
+            }
             if(e.kind != enemy_kind::warden && frame < 18)
             {
                 int bit = 1 << (frame % 6);
@@ -6961,14 +7493,21 @@ namespace
             _hud_retry = ! _text.generate_optional(92, -72, bn::to_string<8>(_run_embers), _ember_hud);
         }
     };
+
+    // Run state exceeds16KiB with streamed warrior/effect buffers. Keeping it
+    // on the small IWRAM stack can overwrite globals during room generation.
+    // Construct/destroy per expedition, but retain its storage in EWRAM.
+    BN_DATA_EWRAM_BSS bn::optional<descent> active_descent;
 }
 
 run_result run_scene(const save_data& save, unsigned moment)
 {
-    descent run(save);
+    descent& run=active_descent.emplace(save);
     // Starts in Sunlit Glade (L held, for the tests) stay repeatable.
     if(! bn::keypad::l_held()) run.stir(moment);
-    return run.play();
+    run_result result=run.play();
+    active_descent.reset();
+    return result;
 }
 
 }

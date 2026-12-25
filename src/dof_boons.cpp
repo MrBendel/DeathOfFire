@@ -32,6 +32,9 @@ namespace dof
             { "Overvolt", "Overloads hit harder", flame::spark, boon_slot::passive, 3 },
 
             { "Firestorm", "Burn Charges, bolts Burn", flame::duo, boon_slot::passive, 2 },
+
+            { "Cinder Bomb", "Auto-lobs burning grenades", flame::cinder, boon_slot::passive, 3 },
+            { "Volt Boomerang", "Throws stunning boomerangs", flame::spark, boon_slot::passive, 3 },
         };
 
         bool pool_has(flame source, const boon_def& def)

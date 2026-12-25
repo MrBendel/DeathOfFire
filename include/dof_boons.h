@@ -55,6 +55,9 @@ namespace dof
 
         firestorm,
 
+        cinder_bomb,
+        volt_boomerang,
+
         count
     };
 
@@ -108,6 +111,8 @@ namespace dof
         uint8_t charge = 0;         // overloads at overload_charge
         uint8_t overload_cool = 0;  // frames before it can gain Charge again
         uint8_t dash_mark = 0;      // last dash that charged it
+        uint8_t stun_timer = 0;     // frames enemy is shocked/stunned in place
+        uint16_t boom_pass = 0;     // last Volt Boomerang pass that hit this enemy
         bool dead = false;          // death already handled
     };
 
