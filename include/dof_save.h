@@ -29,6 +29,7 @@ namespace dof
         int camp_level;    // 0..3 (Camp Lv 1..4), raised by stoking the central Campfire
         int run_blessing;  // 0 = none, 1 = +1 Max Heart bought at Pip's Bazaar for next run
         int camp_layout;   // packed plot assignment for the 4 quarters (0 = default NW/NE/SW/SE)
+        int camp_skin;     // 0 = Woodland, 1 = Autumn (Lv2), 2 = Winter (Lv3), 3 = Volcanic (Lv4)
     };
 
     struct hearth_upgrade

@@ -12,6 +12,7 @@
 #include "bn_sprite_ptr.h"
 #include "bn_sprite_double_size_mode.h"
 #include "bn_regular_bg_ptr.h"
+#include "bn_bg_palette_item.h"
 #include "bn_bg_palettes.h"
 #include "bn_math.h"
 #include "bn_random.h"
@@ -126,6 +127,40 @@ scene title_scene(save_data& save)
     bn::regular_bg_ptr bg = bn::regular_bg_items::arena_camp.create_bg(0, 0);
     bg.set_priority(3);
     bg.set_camera(camera);
+
+    // 4 Unlockable Camp Skins (0=Woodland Lv1, 1=Autumn Lv2, 2=Winter Lv3, 3=Volcanic Lv4)
+    static constexpr bn::color camp_autumn_colors[16] = {
+        bn::color( 0,  0,  0), bn::color( 4,  2,  3), bn::color( 6,  3,  3), bn::color( 8,  4,  4),
+        bn::color(10,  5,  4), bn::color(12,  6,  4), bn::color(14,  7,  4), bn::color(15,  8,  5),
+        bn::color(17,  9,  5), bn::color(18, 11,  6), bn::color(19, 12,  6), bn::color(21, 13,  7),
+        bn::color(22, 15,  8), bn::color(24, 17,  9), bn::color(25, 19, 11), bn::color(27, 22, 14),
+    };
+    static constexpr bn::color camp_winter_colors[16] = {
+        bn::color( 0,  0,  0), bn::color( 2,  3,  6), bn::color( 4,  5,  9), bn::color( 5,  7, 11),
+        bn::color( 7,  9, 13), bn::color( 8, 11, 15), bn::color(10, 13, 17), bn::color(12, 15, 19),
+        bn::color(14, 17, 21), bn::color(16, 19, 23), bn::color(18, 21, 25), bn::color(20, 23, 26),
+        bn::color(22, 24, 27), bn::color(24, 26, 28), bn::color(26, 28, 30), bn::color(29, 30, 31),
+    };
+    static constexpr bn::color camp_volcanic_colors[16] = {
+        bn::color( 0,  0,  0), bn::color( 2,  1,  3), bn::color( 3,  2,  4), bn::color( 5,  3,  5),
+        bn::color( 6,  4,  6), bn::color( 7,  5,  7), bn::color( 8,  6,  8), bn::color(10,  7,  9),
+        bn::color(11,  8, 10), bn::color(13,  9, 10), bn::color(15, 10, 10), bn::color(17, 11, 10),
+        bn::color(19, 12, 10), bn::color(21, 13, 10), bn::color(24, 15, 10), bn::color(27, 17, 11),
+    };
+    static constexpr bn::bg_palette_item camp_pal_autumn(camp_autumn_colors, bn::bpp_mode::BPP_4);
+    static constexpr bn::bg_palette_item camp_pal_winter(camp_winter_colors, bn::bpp_mode::BPP_4);
+    static constexpr bn::bg_palette_item camp_pal_volcanic(camp_volcanic_colors, bn::bpp_mode::BPP_4);
+    static constexpr const char* camp_skin_names[4] = { "Woodland", "Autumn", "Winter", "Volcanic" };
+
+    auto apply_camp_skin = [&](int skin)
+    {
+        int s = bn::clamp(skin, 0, 3);
+        if(s == 1)      bg.set_palette(camp_pal_autumn);
+        else if(s == 2) bg.set_palette(camp_pal_winter);
+        else if(s == 3) bg.set_palette(camp_pal_volcanic);
+        else            bg.set_palette(bn::regular_bg_items::arena_camp.palette_item());
+    };
+    apply_camp_skin(save.camp_skin);
 
     bn::sprite_text_generator text(dof::sprite_font);
     text.set_bg_priority(0);
@@ -625,7 +660,7 @@ scene title_scene(save_data& save)
                 if(at_max)
                 {
                     menu::color_text(text, fonts.dim);
-                    write(-96, -16, "Max Flame!", lines);
+                    write(-96, -20, "Max Flame!", lines);
                 }
                 else
                 {
@@ -634,11 +669,16 @@ scene title_scene(save_data& save)
                     bn::string<24> row = "Stoke (";
                     row += bn::to_string<8>(cost);
                     row += " E)";
-                    write(-96, -16, row, lines);
+                    write(-96, -20, row, lines);
                 }
 
                 menu::plain_text(text);
-                write(-96, 6, "Move Camp", lines);
+                write(-96, -2, "Move Camp", lines);
+
+                int cur_skin = bn::clamp(save.camp_skin, 0, 3);
+                bn::string<24> skin_row = "Skin:";
+                skin_row += camp_skin_names[cur_skin];
+                write(-96, 16, skin_row, lines);
 
                 // Right panel: recruited count + next Camp Level capability unlocks
                 int rescued = 0;
@@ -659,35 +699,48 @@ scene title_scene(save_data& save)
                     write(32, -5,  "the 4 Camp", lines);
                     write(32, 10,  "buildings!", lines);
                 }
+                else if(sel == 2)
+                {
+                    bn::string<24> unl = "Skins ";
+                    unl += bn::to_string<4>(tier + 1);
+                    unl += "/4";
+                    write(32, -20, unl, lines);
+                    write(32, -5,  "Stoke Fire", lines);
+                    write(32, 10,  "for more!", lines);
+                }
                 else if(tier == 0)
                 {
                     write(32, -20, "Lv2 Unlocks:", lines);
                     write(32, -5,  "Fuse, Pack", lines);
-                    write(32, 10,  "Hero Perks", lines);
+                    write(32, 10,  "Autumn Skin", lines);
                 }
                 else if(tier == 1)
                 {
                     write(32, -20, "Lv3 Unlocks:", lines);
                     write(32, -5,  "Awaken Card", lines);
-                    write(32, 10,  "Heart Buff", lines);
+                    write(32, 10,  "Winter Skin", lines);
                 }
                 else if(tier == 2)
                 {
                     write(32, -20, "Lv4 Unlocks:", lines);
                     write(32, -5,  "Max Skills", lines);
-                    write(32, 10,  "Grand HQ!", lines);
+                    write(32, 10,  "Ember Skin!", lines);
                 }
                 else
                 {
                     write(32, -20, "Grand Camp:", lines);
-                    write(32, -5,  "All Perks", lines);
-                    write(32, 10,  "Unlocked!", lines);
+                    write(32, -5,  "All Perks &", lines);
+                    write(32, 10,  "Skins Open!", lines);
                 }
 
-                cursor.point_at(-107, -13 + sel * 22);
+                cursor.point_at(-107, -17 + sel * 18);
                 if(sel == 1)
                 {
                     help.draw(text, "A: Rearrange Camp buildings", true);
+                }
+                else if(sel == 2)
+                {
+                    help.draw(text, tier > 0 ? "A: Cycle unlocked Camp skins" : "Stoke Fire for more skins!", tier > 0);
                 }
                 else
                 {
@@ -702,19 +755,38 @@ scene title_scene(save_data& save)
             bn::core::update();
             keys.update();
 
-            int next = keys.up ? 0 : keys.down ? 1 : sel;
+            int next = keys.up ? bn::max(sel - 1, 0) :
+                       keys.down ? bn::min(sel + 1, 2) : sel;
             if(next != sel)
             {
                 sel = next;
                 dirty = true;
                 bn::sound_items::sfx_select.play(0.3);
             }
-            else if(bn::keypad::a_pressed())
+            else if(bn::keypad::a_pressed() || (sel == 2 && (keys.left || keys.right)))
             {
                 if(sel == 1)
                 {
                     enter_edit = true;
                     break;
+                }
+                if(sel == 2)
+                {
+                    int max_skins = tier + 1;
+                    if(max_skins > 1)
+                    {
+                        int delta = keys.left ? (max_skins - 1) : 1;
+                        save.camp_skin = (bn::clamp(save.camp_skin, 0, max_skins - 1) + delta) % max_skins;
+                        store_save(save);
+                        apply_camp_skin(save.camp_skin);
+                        bn::sound_items::sfx_ember.play(0.6);
+                        dirty = true;
+                    }
+                    else
+                    {
+                        bn::sound_items::sfx_hurt.play(0.3);
+                    }
+                    continue;
                 }
                 if(can_stoke)
                 {
@@ -741,6 +813,7 @@ scene title_scene(save_data& save)
         bn::core::update();
         hud.set_item(bn::regular_bg_items::menu_camp_bg);
         rebuild_camp_tier(tier);
+        draw_header();
         return enter_edit;
     };
 
