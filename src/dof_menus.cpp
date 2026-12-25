@@ -34,6 +34,7 @@
 #include "bn_sprite_items_camp_npcs.h"
 #include "bn_sprite_items_camp_stations.h"
 #include "bn_sprite_items_camp_buildings.h"
+#include "bn_sprite_items_camp_seating.h"
 #include "bn_sprite_items_hero_ash.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_door_forest.h"
@@ -177,7 +178,7 @@ scene title_scene(save_data& save)
     const bn::fixed_point gate_w = camp_screen_to_world(0, -82);
     const bn::fixed_point braz_l = camp_screen_to_world(-46, -68);
     const bn::fixed_point braz_r = camp_screen_to_world(46, -68);
-    const bn::fixed_point barrel_a = camp_screen_to_world(-34, -8);
+    const bn::fixed_point barrel_a = camp_screen_to_world(-48, -14);
 
     // 4 Rearrangeable Camp Plots (0=NW, 1=NE, 2=SW, 3=SE) so players can move any building/quarter!
     struct plot_geom
@@ -220,8 +221,8 @@ scene title_scene(save_data& save)
     b0.set_camera(camera);
     b0.set_z_order(depth_z(barrel_a));
 
-    // Growing bespoke camp buildings + modular station props + rescued camp residents
-    bn::vector<bn::sprite_ptr, 16> tier_props;
+    // Growing bespoke camp buildings + seating ring + modular station props + rescued camp residents
+    bn::vector<bn::sprite_ptr, 24> tier_props;
     bn::vector<bn::sprite_ptr, 8> station_props;
     bn::vector<bn::sprite_ptr, 6> braziers;
     struct camp_npc
@@ -310,6 +311,18 @@ scene title_scene(save_data& save)
             b->set_camera(camera);
             b->set_z_order(depth_z(world_pos));
             tier_props.push_back(bn::move(*b));
+        }
+    };
+
+    auto add_seat = [&](int sx, int sy, int frame_idx, bool flip_x = false)
+    {
+        bn::fixed_point wp = camp_screen_to_world(sx, sy);
+        if(auto s = bn::sprite_items::camp_seating.create_sprite_optional(project(wp, 13), frame_idx))
+        {
+            s->set_camera(camera);
+            s->set_z_order(depth_z(wp));
+            s->set_horizontal_flip(flip_x);
+            tier_props.push_back(bn::move(*s));
         }
     };
 
@@ -412,6 +425,24 @@ scene title_scene(save_data& save)
                     add_brazier(camp_screen_to_world(pg.brz_x, pg.brz_y));
                 }
             }
+        }
+
+        // Growing campfire seating circle around (0, 14) — south approach stays open!
+        add_seat(-30, 12, 0);               // Lv 1: lone mossy log seat
+        if(t >= 1)
+        {
+            add_seat( 28, 10, 1);           // Lv 2: pair of carved oak stump stools
+            add_seat(-22, -4, 1);
+        }
+        if(t >= 2)
+        {
+            add_seat( 22, -4, 2);           // Lv 3: crimson-cushioned camp stools
+            add_seat( 30, 26, 2);
+        }
+        if(t >= 3)
+        {
+            add_seat(  0, -10, 3);          // Lv 4: crafted timber hearth bench + final stool
+            add_seat(-30,  26, 2, true);
         }
 
         // North Expedition Gate twin braziers at max Camp HQ level
@@ -977,6 +1008,7 @@ scene title_scene(save_data& save)
         constexpr int list_y = -42;
         constexpr int gap = 19;
         menu::direction_keys keys;
+        bn::vector<bn::sprite_ptr, 16> hero_lines;
         menu_probe.screen = 1;
         prompt.clear();
         station_props.clear();
@@ -1014,10 +1046,17 @@ scene title_scene(save_data& save)
                 dirty = false;
                 help.draw(text, open ? camp_items[menu_item].help : "No cards yet: find them!", open);
                 cursor.point_at(34, list_y + menu_item * gap + 3);
+                hero_lines.clear();
+                text.set_left_alignment();
+                bn::string<24> hero_line = "Hero: ";
+                hero_line += save.active_hero == 2 ? "Sai" : save.active_hero == 1 ? "Kael" : "Sky";
+                write(-108, 27, hero_line, hero_lines);
+                write(-108, 43, "L/R: Change hero", hero_lines);
             }
             cursor.update();
             animate_camp(++frame);
             menu_probe.item = menu_item;
+            menu_probe.index = save.active_hero;
             menu_probe.works = open;
             menu_probe.help_width = help.widest;
             menu_probe.free_tiles = bn::sprite_tiles::available_tiles_count();
@@ -1032,6 +1071,20 @@ scene title_scene(save_data& save)
                 menu_item = next;
                 dirty = true;
                 bn::sound_items::sfx_select.play(0.3);
+            }
+            else if(bn::keypad::l_pressed() || bn::keypad::r_pressed())
+            {
+                int step = bn::keypad::r_pressed() ? 1 : -1;
+                do
+                {
+                    save.active_hero = (save.active_hero + step + 3) % 3;
+                }
+                while(save.active_hero == 1 && !has_kael);
+                store_save(save);
+                avatar.set_hero_variant(save.active_hero);
+                avatar.update(motor, 2);
+                dirty = true;
+                bn::sound_items::sfx_select.play(0.5);
             }
             else if(bn::keypad::a_pressed())
             {
@@ -1244,7 +1297,7 @@ scene title_scene(save_data& save)
             }
             if(station == 6)
             {
-                save.active_hero = (save.active_hero == 0) ? 1 : 0;
+                save.active_hero = (save.active_hero + 1) % 3;
                 store_save(save);
                 avatar.set_hero_variant(save.active_hero);
                 rebuild_camp_tier(tier);
