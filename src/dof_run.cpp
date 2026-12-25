@@ -31,6 +31,7 @@
 #include "bn_sprite_text_generator.h"
 
 #include "bn_regular_bg_items_canopy.h"
+#include "bn_sprite_items_pip.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_slash_grand_q0.h"
 #include "bn_sprite_items_slash_grand_q1.h"
@@ -410,6 +411,15 @@ namespace
 
     // After a swing ends, how long the next press still continues the chain.
     constexpr int combo_grace_ticks = 14;
+
+    // After a finisher (the spin or the lunge) the blade rests before the next
+    // chain. Moving, dashing and throwing still work. A press this late in the
+    // rest is remembered, so the next chain starts on time.
+    constexpr int combo_rest_ticks = 26;
+    constexpr int combo_rest_ticks_sai = 18;    // its whole chain is shorter
+    constexpr int combo_rest_buffer = 8;
+    constexpr int combo_ready_ticks = 10;       // how long the ready mark shows
+    constexpr int lunge_ticks = 10;
 
     struct thrown_stone
     {
@@ -835,6 +845,9 @@ namespace
         int _spin_tick = -1;
         int _combo_stage = 0;       // swings so far in the chain (1-3); 4 while the spin plays
         int _combo_window = 0;
+        int _combo_rest = 0;        // ticks until the blade is ready again, set as a finisher starts
+        int _combo_ready = 0;
+        bn::optional<bn::sprite_ptr> _rest_mark;
         int _swing_stage = 0;       // the swing on screen: 2 is a backhand, 3 the heavy cut
         bool _lunge = false;        // A A Dash: the dash cuts everything it passes
         bool _attack_queued = false;
@@ -3216,8 +3229,8 @@ namespace
                 return;
             }
 
-            int imps = bn::min(4 + (_depth - 1) / 5 + wave / 3 + heat() / 2, 8);
-            int wraiths = wave == 0 ? 0 : bn::min((_depth + 1) / 3 + heat() / 3, 2);
+            int imps = bn::min(4 + (_depth - 1) / 7 + wave / 3 + heat() / 2, 8);
+            int wraiths = wave == 0 ? 0 : bn::min((_depth + 1) / 5 + heat() / 3, 2);
             bool big_two = _depth >= 5 && wave % 2 == 1;    // a second big foe
 
             for(int i = 0; i < imps; ++i)
@@ -4127,6 +4140,33 @@ namespace
         int hero_normal_duration() const { return rose_hero() ? rose_art::attack_duration(_swing_stage) : sai_hero() ? sai_art::attack_duration(_swing_stage) : combat_art::attack_duration; }
         int hero_link_tick() const { return rose_hero() ? rose_art::link_tick(_swing_stage) : sai_hero() ? sai_art::link_tick(_swing_stage) : combo_art::normal_link_tick; }
 
+        int hero_rest() const { return sai_hero() ? combo_rest_ticks_sai : combo_rest_ticks; }
+
+        // An empty pip over the hero while the blade rests; it fills when ready.
+        void update_combo_rest()
+        {
+            if(_combo_rest > 0 && --_combo_rest == 0) _combo_ready = combo_ready_ticks;
+            else if(_combo_ready > 0) --_combo_ready;
+            combo_probe.rest = _combo_rest;
+
+            bool resting = _combo_rest > 0 && _spin_tick < 0 && ! _lunge;
+            if(_hp <= 0 || (! resting && _combo_ready == 0))
+            {
+                _rest_mark.reset();
+                return;
+            }
+
+            if(! _rest_mark)
+            {
+                _rest_mark = bn::sprite_items::pip.create_sprite_optional(0, 0);
+                if(! _rest_mark) return;
+                _rest_mark->set_camera(_camera);
+                _rest_mark->set_z_order(-900);
+            }
+            _rest_mark->set_position(project(_pos, 32));
+            _rest_mark->set_tiles(bn::sprite_items::pip.tiles_item(), resting ? 1 : 0);
+        }
+
         void cancel_combo()
         {
             _spin_tick = -1;
@@ -4382,6 +4422,7 @@ namespace
                 // everything it passes, keeping the dash's invulnerability.
                 cancel_combo();
                 _lunge = true;
+                _combo_rest = lunge_ticks + hero_rest();
                 _attack_queued = false;
                 _attack_x = _motor.dash_x();
                 _attack_y = _motor.dash_y();
@@ -4441,11 +4482,12 @@ namespace
             }
 
             if(_combo_window > 0 && --_combo_window == 0 && _spin_tick < 0) _combo_stage = 0;
-            if(pressed(1) && _hp > 0 && ! _motor.dashing() && _throw_tick < 0)
+            update_combo_rest();
+            if(pressed(1) && _hp > 0 && ! _motor.dashing() && _throw_tick < 0 && _combo_rest <= combo_rest_buffer)
                 _attack_queued = true;
             // Store one follow-up press during a swing, including hitstop.
             // Link immediately after the normal attack's active cut.
-            if(_attack_queued && _hp > 0 && ! _motor.dashing() && _throw_tick < 0 &&
+            if(_attack_queued && _hp > 0 && ! _motor.dashing() && _throw_tick < 0 && _combo_rest == 0 &&
                     _spin_tick < 0 && (_swing_tick < 0 || _swing_tick >= hero_link_tick()))
             {
                 _attack_queued = false;
@@ -4456,6 +4498,8 @@ namespace
                 {
                     _combo_stage = 4;
                     _spin_tick = 0;
+                    // Counted from the start, so dashing out of the spin doesn't skip it.
+                    _combo_rest = hero_spin_duration() + hero_rest();
                     _spin_impacted = false;
                     _cyclone_fx_skipped = false;
                     _swing_tick = -1;

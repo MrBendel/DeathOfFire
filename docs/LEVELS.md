@@ -114,6 +114,10 @@ Six acts of eight rooms, 48 in all (`include/dof_scenes.h`). In each act:
   small foe has 10 health: a fresh hero needs a whole combo for it, and
   mowing them down is earned. They toughen half as fast as big foes, so it
   does come.
+- After a finisher (the spin or the lunge) the blade rests before the next
+  chain (`combo_rest_ticks`): an empty pip shows over the hero, and fills when
+  it's ready. Moving, dashing and throwing still work, and dashing out of the
+  spin doesn't skip it.
 - Every other small foe drops an ember, as rooms are long.
 - Boss health is a table by act (`boss_hp`), mini-boss health a rule
   (`mini_boss_hp`): both keep up with the hero's boons.

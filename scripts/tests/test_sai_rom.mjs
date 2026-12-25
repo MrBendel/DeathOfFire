@@ -64,8 +64,8 @@ saveScreenshot(emu,`${out}/returned.png`,3);
 // Repeated finishers in a real decorated room; optional VFX must never exhaust VRAM.
 step(BTN.R|BTN.SELECT); idle(80); // training shortcut: clear foes for allocation stress
 const beforeStress=ints('combo_probe',3)[2];
-for(let i=0;i<420;i++) {
-  const phase=i%42;
+for(let i=0;i<600;i++) {
+  const phase=i%60;      // the chain, its spin and the blade's rest
   const p=step([0,3,10].includes(phase)?BTN.A:0);
   assert.ok(p[5]>0); minTiles=Math.min(minTiles,p[5]);
 }

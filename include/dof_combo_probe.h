@@ -23,6 +23,7 @@ namespace dof
         int lunges = 0;         // A A Dash: dashes that became a cutting lunge
         int lunge_hits = 0;
         int lunging = 0;
+        int rest = 0;           // ticks until the next chain can start
     };
     extern combo_probe_t combo_probe;
 }

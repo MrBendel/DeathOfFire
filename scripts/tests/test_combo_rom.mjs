@@ -30,14 +30,25 @@ assert.deepEqual(swings,[1,2,3],'Swing, backhand, heavy cut');
 assert.ok(starts[1]-starts[0]<=13&&starts[2]-starts[1]<=13,'Follow-ups start at recovery tick 12, with no dead cooldown');
 assert.equal(poses.size,12,'All twelve approved cyclone poses play');assert.equal(peak,6,'The body and VFX jump together');assert.ok(shot);
 assert.equal(probe().tick,-1);assert.equal(probe().parts,0,'Finisher VFX are released');
-// A fourth press during the spin flows straight back into the normal chain.
-boot();let finisherAt=-1,nextAt=-1;
-for(let i=0;i<80;i++){
- const p=step([0,5,17,29,45].includes(i)?BTN.A:0);
+// After the finisher the blade rests for under half a second. Early presses do
+// nothing; one in the last few frames is kept and starts the next chain on time.
+const rest=()=>ints('combo_probe',23)[22];
+boot();let finisherAt=-1,nextAt=-1,restShot=false;
+for(let i=0;i<120;i++){
+ const late=finisherAt>=0&&rest()>0&&rest()<=4;
+ const p=step([0,5,17,29,45,58].includes(i)||late&&nextAt<0?BTN.A:0);
+ if(!restShot&&p.tick<0&&finisherAt>=0&&rest()===20){saveScreenshot(emu,`${out}/rest.png`,3);restShot=true;}
+ if(finisherAt>=0&&rest()>8)assert.equal(p.queued,0,'Presses early in the rest are ignored');
  if(finisherAt<0&&p.finishers===1)finisherAt=i;
  if(nextAt<0&&p.normals===4)nextAt=i;
 }
-assert.ok(nextAt-finisherAt>=22&&nextAt-finisherAt<=23,'Queued attack starts as the 22-frame spin ends');
+assert.ok(nextAt-finisherAt>=47&&nextAt-finisherAt<=49,`The next chain starts after the 22-frame spin and 26 of rest (${nextAt-finisherAt})`);
+assert.ok(restShot);
+// Dashing out of the spin doesn't skip the rest, and moving still works in it.
+boot();for(let i=0;i<40;i++)step([0,5,17,29].includes(i)?BTN.A:0);
+{assert.ok(probe().tick>=0);step(BTN.B);const n=probe().normals;let wait=0;
+ for(;wait<80&&probe().normals===n;wait++)step(wait%2?BTN.A:0);
+ assert.ok(wait>=26&&wait<=46,`A dashed-out finisher still rests (${wait})`);}
 // Directional movement is released on landing, before the catch finishes.
 boot();let landingPos,moved=false;
 for(let i=0;i<66;i++){
@@ -58,7 +69,7 @@ boot();for(let i=0;i<31;i++)step(i===0||i===30?BTN.A:0);assert.equal(probe().sta
 boot();for(let i=0;i<17;i++)step(i===0||i===5?BTN.A:0);
 {let x=ints('combo_probe',22);assert.equal(x[0],2);step(BTN.B);step();x=ints('combo_probe',22);
  assert.equal(x[19],1,'Attack, attack, dash lunges');assert.equal(x[21],1,'The lunge is under way');assert.equal(x[18],4);
- for(let i=0;i<30;i++)step();x=ints('combo_probe',22);assert.equal(x[21],0,'The lunge ends with the dash');assert.equal(x[0],0,'and the chain starts over');}
+ for(let i=0;i<30;i++)step();x=ints('combo_probe',22);assert.equal(x[21],0,'The lunge ends with the dash');assert.equal(x[0],0,'and the chain starts over');assert.ok(rest()>0,'The lunge is a finisher too: the blade rests');}
 boot();for(let i=0;i<10;i++)step(i===0?BTN.A:0);step(BTN.B);assert.equal(ints('combo_probe',22)[19],0,'One swing then dash is a plain dash');
 // Dash cancels the airborne animation and clears any queued attack.
 boot();for(let i=0;i<47;i++)step([0,5,17,29].includes(i)?BTN.A:0);

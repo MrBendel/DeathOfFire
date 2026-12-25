@@ -9,14 +9,14 @@ function step(b=0){emu.setButtons(b);emu.step();return ints('combo_probe',18);}
 function boot(){emu.reset();for(let i=0;i<300;i++)step(setOutToGlade(i));}
 boot();step(BTN.R|BTN.SELECT);for(let i=0;i<80;i++)step();
 // The clearing's prize may land in reach: open it first, as that swallows a press.
-for(let f=0;f<300;f++)step([0,5,17,29].includes(f%75)?BTN.A:0);
+for(let f=0;f<420;f++)step([0,5,17,29].includes(f%105)?BTN.A:0);
 const scenes=[];
 for(let room=0;room<10;room++){
  if(room){step(BTN.SELECT);for(let i=0;i<30;i++)step();}
  let peak=0,visible=0,ids;
  const before=ints('combo_probe',18)[2];
- for(let frame=0;frame<300;frame++){
-  const phase=frame%75,p=step([0,5,17,29].includes(phase)?BTN.A:0);
+ for(let frame=0;frame<420;frame++){
+  const phase=frame%105,p=step([0,5,17,29].includes(phase)?BTN.A:0);
   peak=Math.max(peak,p[10]);
   if(phase===0)ids=undefined;
   if(p[3]>=0&&p[9]===4){
