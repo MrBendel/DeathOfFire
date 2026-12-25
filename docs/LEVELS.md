@@ -98,17 +98,19 @@ paint. Enemies use it to walk round corners and over bridges (`level::steer`).
 
 ## Deep gorges
 
-In the desert, cavern and frost the drops have tall cliffs on their far sides
+In the desert, cavern, frost and ember acts the drops have tall cliffs on their far sides
 (`cliff0` to `cliff2`: three slices that run on from cell to cell).
 
 - **Desert:** 104 px, fading into haze, cut from the painted Twin Bridges room
   (`gorge_cliff` in `scripts/build_tilekit.py`).
 - **Cavern, frost:** 84 px, darkening, then thinning out so the moving river
   shows at the bottom. The rock comes from the tile sheets (`RIVER_CLIFFS`).
+- **Ember:** the same, but only 58 px, so the lava still shows in drops two cells wide,
+  and its light climbs the rock (`GLOW`), which marks the one-cell ones.
 
 The painter does the haze first, then the cliffs from back to front, then the
 ground, so whatever is nearer covers them (`stamp_cliffs`). For another biome,
-add it to `RIVER_CLIFFS` and `RIMS`.
+add it to `RIVER_CLIFFS`, `RIVER_DEPTH` and `RIMS`.
 
 ## Stone bridges
 

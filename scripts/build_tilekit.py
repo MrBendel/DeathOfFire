@@ -526,32 +526,41 @@ def dithered(rgb, x, y):
 
 # The other gorges end in the moving water, far below. Their rock is 48 px of a
 # sheet, there and back: (sheet, quarter, first column, lip there, lip slope, depth).
-RIVER_DEPTH = 84
-RIVER_CLIFFS = {'cavern': ('cliff', (0, 1), 150, 266, -.74, 46), 'frost': ('banks', (1, 0), 212, 207, -.35, 50)}
-RIMS = {'desert': (7, 6, 3), 'cavern': (7, 6, 1), 'frost': (8, 6, 3)}       # ground, its edge, the dark under it
+RIVER_DEPTH = {'cavern': 84, 'frost': 84, 'ember': 58}        # lava shows in drops two cells wide
+RIVER_CLIFFS = {'cavern': ('cliff', (0, 1), 150, 266, -.74, 46), 'frost': ('banks', (1, 0), 212, 207, -.35, 50),
+                'ember': ('banks', (0, 1), 360, 302, -.9, 42)}
+GLOW = {'ember': (214, 84, 30)}         # lava lights the foot of its cliffs
+RIMS = {'desert': (7, 6, 3), 'cavern': (7, 6, 1), 'frost': (8, 6, 3),
+        'ember': (5, 4, 2)}       # ground, its edge, the dark under it
 
 
 def river_cliff(name, sheets, part):
     sheet, corner, first, lip0, slope, depth = RIVER_CLIFFS[name]
     src = quarter(sheets[sheet], *corner).load()
     lit, edge, dark = RIMS[name]
-    g = [[0] * 32 for _ in range(16 + RIVER_DEPTH + 14)]
+    glow, drop = GLOW.get(name), RIVER_DEPTH[name]
+    g = [[0] * 32 for _ in range(16 + drop + 14)]
     for x in range(32):
         t = part * 32 + x
         t = t if t < 48 else 95 - t
         lip = 15 - x // 2
-        for d in range(RIVER_DEPTH + 14):
+        for d in range(drop + 14):
             y = lip + d
             order = BAYER[y & 3][x & 3]
-            if d >= RIVER_DEPTH:                # its shadow on the water
+            if d >= drop:                # its shadow on the water
                 if order < 4:
-                    g[y][x] = 1
+                    g[y][x] = nearest(glow, range(1, 16)) if glow else 1
                 continue
-            if d > RIVER_DEPTH - 16 and order < d - (RIVER_DEPTH - 16):
+            if d > drop - 16 and order < d - (drop - 16):
                 continue
-            k = 1.05 - .6 * d / RIVER_DEPTH
-            p = src[first + t, round(lip0 + slope * t + depth * d / RIVER_DEPTH)]
-            g[y][x] = dithered(tuple(v * k for v in p), x, y)
+            k = (1.25 if glow else 1.05) - .6 * d / drop
+            p = src[first + t, round(lip0 + slope * t + depth * d / drop)]
+            p = [v * k for v in p]
+            if glow:
+                # Lit rock stays rock: the cracks between stay dark.
+                heat = max(0, d / drop - .22) / .78 * min(1, sum(p) / 150)
+                p = [v + (h - v) * heat * .9 for v, h in zip(p, glow)]
+            g[y][x] = dithered(tuple(p), x, y)
         for d in range(CRUMBS[x]):
             g[lip + d][x] = lit if d < CRUMBS[x] - 1 else edge
         g[lip + CRUMBS[x]][x] = dark
