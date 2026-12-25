@@ -102,7 +102,7 @@ Six acts of eight rooms, 48 in all (`include/dof_scenes.h`). In each act:
 
 | Room | What's there |
 |---|---|
-| 1, 2, 4, 5, 7 | Waves: three in the first act, four after it |
+| 1, 2, 4, 5, 7 | Waves: four in the first room, five in the rest of the first act, six after it |
 | 3, 6 | A mini-boss with followers (`mini_boss_for_room`), with a health bar; from the desert on some come in pairs |
 | 8 | The act's boss |
 
@@ -110,6 +110,11 @@ Six acts of eight rooms, 48 in all (`include/dof_scenes.h`). In each act:
   build would fill up before the end.
 - `depth_of_room` turns the 48 rooms into a depth of 1 to 16, for small foes'
   health, the size of the crowds, and card odds.
+- The slash starts at 2 damage, so each +1 is a small step, not a doubling. A
+  small foe has 10 health: a fresh hero needs a whole combo for it, and
+  mowing them down is earned. They toughen half as fast as big foes, so it
+  does come.
+- Every other small foe drops an ember, as rooms are long.
 - Boss health is a table by act (`boss_hp`), mini-boss health a rule
   (`mini_boss_hp`): both keep up with the hero's boons.
 - Elites, mini-bosses, big foes below half health and everything from depth 6

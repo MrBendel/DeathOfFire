@@ -19,11 +19,19 @@ function fight(frame){
  if(phase<20)return away|(phase===16?BTN.B:0);
  return away|(frame%12===0?BTN.R:0);
 }
-emu.reset();for(let i=0;i<300;i++)step(setOutToGlade(i));
+let kills,peak,first,pop,expired,hidden,old;
+const hearts=()=>ints('combat_probe',5)[4];
+// This simple fighter dodges badly, so it keeps save states: when it's hit, it
+// goes back about a second and tries stepping or dashing each way until one works.
+const WAYS=[BTN.UP,BTN.DOWN,BTN.LEFT,BTN.RIGHT,BTN.UP|BTN.LEFT,BTN.UP|BTN.RIGHT,BTN.DOWN|BTN.LEFT,BTN.DOWN|BTN.RIGHT];
+const keep=()=>({state:emu.saveState(),vars:[kills,peak,first,pop,expired,hidden,old]});
+const back=m=>{emu.loadState(m.state);[kills,peak,first,pop,expired,hidden,old]=m.vars;};
+for(let go=0;go<6&&!(first&&pop&&hidden);go++){
+emu.reset();for(let i=0;i<go*7;i++)step();for(let i=0;i<300;i++)step(setOutToGlade(i));
 assert.deepEqual(streak(),[0,0,38,0]);
-let kills=0,peak=0,first=false,pop=false,expired=false,hidden=false,old=streak();
-for(let frame=0;frame<9000&&!(pop&&hidden);frame++){
- const s=step(fight(frame)),deaths=ints('enemy_probe',8)[7];
+kills=peak=0;first=pop=expired=hidden=false;old=streak();
+const tick=buttons=>{
+ const s=step(buttons),deaths=ints('enemy_probe',8)[7];
  const newKills=deaths-kills;
  if(newKills>0){
   assert.equal(s[0],(old[1]>1?old[0]:0)+newKills,'Each actual enemy death increments exactly once');
@@ -38,8 +46,25 @@ for(let frame=0;frame<9000&&!(pop&&hidden);frame++){
  if(old[2]===38&&s[2]===38&&newKills===0&&old[3]>0){assert.equal(s[3],0);hidden=true;}
  if(old[1]===1&&newKills===0){assert.equal(s[0],0);expired=true;}
  peak=Math.max(peak,s[0]);kills=deaths;old=s;
- assert.ok(ints('combat_probe',5)[4]>0,'Fighter stays alive');
+};
+let marks=[],last=hearts();
+for(let frame=0;frame<9000&&!(first&&pop&&hidden);frame++){
+ if(frame%15===0||!marks.length){marks.push({frame,...keep()});if(marks.length>5)marks.shift();}
+ tick(fight(frame));
+ if(hearts()<last){
+  const mark=marks[0],frames=frame-mark.frame+13;let safe=false;
+  for(const wait of [0,15,28])for(const dash of [true,false])for(const way of WAYS){
+   if(safe)break;
+   back(mark);safe=true;
+   for(let n=0;n<frames&&safe;n++){tick(n<wait?0:way|(dash&&(n-wait)%22===0?BTN.B:0));safe=hearts()>=last;}
+  }
+  frame=mark.frame+frames;marks=[];
+ }
+ last=hearts();
+ if(last<=0)break;
 }
+}
+assert.ok(hearts()>0,'Fighter stays alive');
 assert.ok(first&&pop&&hidden,'Single kills, multi-kill lettering, and brief lifetime are exercised');
 // Clear remaining foes with the existing playtest chord, then observe idle expiry.
 step(BTN.R|BTN.SELECT);step();

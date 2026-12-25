@@ -644,7 +644,7 @@ namespace
 
             int c_tier = camp_tier(save);
             _max_hp = 3 + save.up_hp;
-            _damage = 1 + save.up_damage;
+            _damage = 2 + save.up_damage;     // each +1 is half as much again, not double
             _tuning = tuning();  // whatever the Movement Lab is set to
             _tuning.recharge_frames = bn::max(_tuning.recharge_frames - save.up_dash * 5, 6);
 
@@ -801,7 +801,7 @@ namespace
         int _room_override = -1;
         int _max_hp = 3;
         int _hp = 3;
-        int _damage = 1;
+        int _damage = 2;
         int _hitstop = 0;        // impact pause frames left: the world holds still
         bool _menu_press = false;     // the A that closed a menu is not an attack
         int _press_buffer = 0;   // A/B/R pressed during a pause (1/2/4), used after it
@@ -2161,7 +2161,7 @@ namespace
                                 }
                                 if(dist2(d.pos, e.pos) < blast_r * blast_r)
                                 {
-                                    e.hp -= (_damage + 2);
+                                    e.hp -= (_damage + 4);
                                     e.flash = 8;
                                     if(! is_boss(e.kind))
                                     {
@@ -2251,7 +2251,7 @@ namespace
                     }
                     if(dist2(pr.pos, e.pos) < 46 * 46)
                     {
-                        e.hp -= (_damage + 2);
+                        e.hp -= (_damage + 4);
                         e.flash = 8;
                         if(e.kind != enemy_kind::warden)
                         {
@@ -2432,16 +2432,19 @@ namespace
             return _save.heat;
         }
 
+        // A fresh hero needs a whole combo (2 + 2 + 3 + 4) for one of these.
+        static constexpr int small_foe_hp = 10;
+
         // Bosses and mini-bosses grow with the act, to keep up with the hero's boons.
         int boss_hp() const
         {
-            constexpr int bosses[run_acts] = { 60, 105, 150, 200, 250, 340 };
+            constexpr int bosses[run_acts] = { 120, 200, 280, 370, 450, 580 };
             return scaled_hp(bosses[act_of_room(_current_room_num)], false);
         }
 
         int mini_boss_hp(bool pair) const
         {
-            int hp = 28 + act_of_room(_current_room_num) * 25 + (stage_of_room(_current_room_num) - 3) * 3;
+            int hp = 60 + act_of_room(_current_room_num) * 42 + (stage_of_room(_current_room_num) - 3) * 6;
             return scaled_hp(pair ? hp * 2 / 3 : hp, false);
         }
 
@@ -2458,10 +2461,13 @@ namespace
             e.hp = e.max_hp = hp;
         }
 
+        // Small foes toughen half as fast as big ones, so a hero who has grown
+        // through a run gets to mow them down in the end, but not at the start.
         int scaled_hp(int base, bool deep = true) const
         {
             int hp = (base * (4 + heat()) + 3) / 4;
-            return deep ? hp + (hp * (_depth - 1) + 4) / 8 : hp;
+            int slowness = base <= small_foe_hp ? 16 : 8;
+            return deep ? hp + (hp * (_depth - 1) + slowness / 2) / slowness : hp;
         }
 
         int alive_enemies() const
@@ -2588,7 +2594,7 @@ namespace
             _avatar.set_hero_variant(_save.active_hero);
             _avatar.update(_motor, _tuning.dash_charges);
 
-            int waves = boss_room ? 1 : is_mini_boss_room(room) || room <= rooms_per_act ? 3 : 4;
+            int waves = boss_room ? 1 : is_mini_boss_room(room) ? 3 : room == 1 ? 4 : room <= rooms_per_act ? 5 : 6;
             _depth = depth_of_room(room);
             pressure_probe.room = room;
             pressure_probe.waves = waves;
@@ -3075,12 +3081,12 @@ namespace
             }
 
             const bn::sprite_item& item = enemy_item(kind);
-            int base_hp = kind == enemy_kind::imp || kind == enemy_kind::glob || kind == enemy_kind::bramble ? 3 :
-                          kind == enemy_kind::brood_glob ? 18 :
-                          kind == enemy_kind::mauler ? 14 : kind == enemy_kind::hurler ? 10 : 4;
+            int base_hp = kind == enemy_kind::imp || kind == enemy_kind::glob || kind == enemy_kind::bramble ? small_foe_hp :
+                          kind == enemy_kind::brood_glob ? 42 :
+                          kind == enemy_kind::mauler ? 34 : kind == enemy_kind::hurler ? 26 : 12;
             int hp = is_boss(kind) ? boss_hp() : scaled_hp(base_hp);
             if(! is_boss(kind)) ++pressure_probe.room_enemies;
-            if(base_hp == 3) pressure_probe.fodder_hp = hp;
+            if(base_hp == small_foe_hp) pressure_probe.fodder_hp = hp;
             _enemies.push_back(enemy{ kind, item.create_sprite(project(p)), bn::sprite_items::shadow.create_sprite(project(p)),
                                       p, bn::fixed_point(), hp, hp });
             enemy& e = _enemies.back();
@@ -3210,7 +3216,7 @@ namespace
                 return;
             }
 
-            int imps = bn::min(4 + (_depth - 1) / 3 + wave / 2 + heat() / 2, 8);
+            int imps = bn::min(4 + (_depth - 1) / 5 + wave / 3 + heat() / 2, 8);
             int wraiths = wave == 0 ? 0 : bn::min((_depth + 1) / 3 + heat() / 3, 2);
             bool big_two = _depth >= 5 && wave % 2 == 1;    // a second big foe
 
@@ -3294,7 +3300,7 @@ namespace
                     }
                     if(dist2(hp_pos, e.pos) < r * r)
                     {
-                        e.hp -= 3;
+                        e.hp -= 6;
                         e.flash = 8;
                         if(! is_boss(e.kind))
                         {
@@ -3660,7 +3666,7 @@ namespace
 
         void flame_damage(enemy& e, int amount, int flash)
         {
-            e.hp -= amount;
+            e.hp -= amount * 2;     // boon numbers are in the old, half-size units
             e.flash = bn::max(e.flash, flash);
         }
 
@@ -3859,7 +3865,7 @@ namespace
             {
                 return;
             }
-            target.hp -= (1 + _lightning_lvl);
+            target.hp -= 2 * (1 + _lightning_lvl);
             target.flash = 8;
             add_burn(target, _book.level(boon_id::firestorm));
             if(fx_room(bn::sprite_items::vfx_lightning))
@@ -4052,7 +4058,7 @@ namespace
                             }
                             if(dist2(k.pos, e.pos) < (radius(e.kind) + 8) * (radius(e.kind) + 8))
                             {
-                                e.hp -= (1 + _knife_lvl / 2);
+                                e.hp -= 2 + _knife_lvl;
                                 e.flash = 6;
                                 bn::sound_items::sfx_hit.play_optional(0.45, 1.4, 0);
                                 hit = true;
@@ -4086,7 +4092,7 @@ namespace
                         }
                         if(dist2(it->pos, e.pos) < 16 * 16)
                         {
-                            e.hp -= 1;
+                            e.hp -= 2;
                             add_burn(e, _flame_lvl + 1);
                             e.flash = 5;
                             it->tick_cd = 18;
@@ -5403,9 +5409,10 @@ namespace
                             if(e.kind == enemy_kind::mauler) enemy_probe.mauler_marker = 0;
                             if(! is_boss(e.kind))
                             {
-                                drop_embers(e.pos, e.kind == enemy_kind::brood_glob ? 5 :
-                                                   e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? 3 :
-                                                   e.kind == enemy_kind::wraith ? 2 : 1);
+                                // Rooms are long, so every other small foe drops one.
+                                drop_embers(e.pos, e.kind == enemy_kind::brood_glob ? 3 :
+                                                   e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler ? 2 :
+                                                   e.kind == enemy_kind::wraith ? 1 : _kills % 2);
                                 if(e.kind == enemy_kind::brood_glob)
                                 {
                                     // Giant Brood Glob splits into 2 final mini Ember Globs on death!

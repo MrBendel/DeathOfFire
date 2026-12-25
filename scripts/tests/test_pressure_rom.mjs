@@ -50,7 +50,7 @@ for (let i = 0; i < 300; i++) step(setOutToGlade(i));
 
 let p = pressure(), f;
 assert.equal(p.room, 1);
-assert.equal(p.waves, 3, 'Room 1 has three waves');
+assert.equal(p.waves, 4, 'Room 1 has four waves');
 // The hero has only a few hit points, and a script dodges badly. So the
 // fighter keeps a save state every 30 frames: when it gets hit, it goes back
 // two save states and tries again with a shifted rhythm. Only the buttons
@@ -93,10 +93,10 @@ assert.ok(hp() > 0, 'The fighter survives room 1');
 p = pressure();
 saveScreenshot(emu, `${out}/room1-cleared.png`, 2);
 assert.ok(run()[2] > 0, 'Room 1 is cleared');
-assert.equal(p.waves_spawned, 3);
+assert.equal(p.waves_spawned, 4);
 assert.ok(p.overlapped >= 1, 'Later waves come in while enemies are still up');
 assert.ok(p.room_enemies >= 10, `Room 1 has at least 10 enemies (${p.room_enemies})`);
-assert.equal(p.fodder_hp, 3, 'Small enemies take three hits in room 1');
+assert.equal(p.fodder_hp, 10, 'Small enemies take a whole combo in room 1');
 // Normal cuts pause one frame, kills and heavy cuts two (see docs/art/SPIN_COMBO.md).
 assert.ok(p.pauses > 0 && p.paused_frames >= p.pauses, 'Hits pause the action');
 assert.equal(p.elites, 0, 'No elite in room 1');
@@ -117,7 +117,7 @@ p = pressure();
 saveScreenshot(emu, `${out}/room2-elite.png`, 2);
 assert.equal(p.room, 2);
 assert.ok(p.elites >= 1, 'Room 2 brings an elite');
-assert.ok(p.fodder_hp >= 3);
+assert.ok(p.fodder_hp >= 10);
 
 fs.writeFileSync(`${out}/results.json`, JSON.stringify({ room1, room2: p }, null, 2));
 console.log(`ROM pressure: room 1 cleared (${room1.room_enemies} enemies, ${room1.overlapped} overlapping waves, ` +

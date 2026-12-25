@@ -38,14 +38,14 @@ namespace
         bool back;
     };
     const entry entries[] = {
-        {"Kiln Hound", &bn::sprite_items::kiln_hound, 2, {"Braces before a lunging bite.", "Step aside, then strike."}, false},
-        {"Censer Wisp", &bn::sprite_items::censer_wisp, 4, {"Hovers and casts fireballs.", "Keep moving as it fires."}, false},
-        {"Ember Glob", &bn::sprite_items::ember_glob, 2, {"Leaps into a fiery splash.", "Dash clear of the landing."}, false},
-        {"Bramblebeak", &bn::sprite_items::bramblebeak, 2, {"Locks its aim, then rushes.", "Dodge across its path."}, true},
-        {"Mossback Mauler", &bn::sprite_items::mossback_mauler, 8, {"Marks the floor, then slams.", "Leave the mark. Punish it."}, true},
-        {"Cairn Hurler", &bn::sprite_items::cairn_hurler, 6, {"Lobs stones at a fixed spot.", "Leave before the rock lands."}, true},
-        {"Thornhide", &bn::sprite_items::thornhide_l, 30, {"Crashes scatter 3 / 5 stones.", "Half HP: two-charge combos."}, true},
-        {"The Warden", &bn::sprite_items::warden, 40, {"Charges and casts fireballs.", "Use the gaps to strike."}, false},
+        {"Kiln Hound", &bn::sprite_items::kiln_hound, 10, {"Braces before a lunging bite.", "Step aside, then strike."}, false},
+        {"Censer Wisp", &bn::sprite_items::censer_wisp, 12, {"Hovers and casts fireballs.", "Keep moving as it fires."}, false},
+        {"Ember Glob", &bn::sprite_items::ember_glob, 10, {"Leaps into a fiery splash.", "Dash clear of the landing."}, false},
+        {"Bramblebeak", &bn::sprite_items::bramblebeak, 10, {"Locks its aim, then rushes.", "Dodge across its path."}, true},
+        {"Mossback Mauler", &bn::sprite_items::mossback_mauler, 34, {"Marks the floor, then slams.", "Leave the mark. Punish it."}, true},
+        {"Cairn Hurler", &bn::sprite_items::cairn_hurler, 26, {"Lobs stones at a fixed spot.", "Leave before the rock lands."}, true},
+        {"Thornhide", &bn::sprite_items::thornhide_l, 120, {"Crashes scatter 3 / 5 stones.", "Half HP: two-charge combos."}, true},
+        {"The Warden", &bn::sprite_items::warden, 580, {"Charges and casts fireballs.", "Use the gaps to strike."}, false},
     };
     struct clip
     {
