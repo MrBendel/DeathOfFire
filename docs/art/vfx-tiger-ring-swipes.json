@@ -1,0 +1,113 @@
+{
+  "name": "vfx_tiger_ring_swipes",
+  "source": "../../art/source/vfx_tiger_claws/v004-ring-swipes/ring-swipes.png",
+  "grid": [
+    4,
+    2
+  ],
+  "frame_size": [
+    64,
+    64
+  ],
+  "source_anchor": [
+    0.5,
+    0.56
+  ],
+  "target_anchor": [
+    32,
+    32
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302830",
+    "#484048",
+    "#885838",
+    "#c09058",
+    "#e8c090",
+    "#f0e0c0",
+    "#283838",
+    "#486058",
+    "#504058",
+    "#786878",
+    "#684830",
+    "#b08030",
+    "#e0b858",
+    "#909098",
+    "#d0d8d8"
+  ],
+  "palette_note": "Original tiger hybrid: warm gold skin/hair/stripes, deep teal vest, plum trousers, ochre sash, silver steel; 15 opaque RGB555 colors.",
+  "clips": [
+    {
+      "name": "left",
+      "cells": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "ticks_60hz": [
+        2,
+        2,
+        4,
+        6
+      ],
+      "source_anchors": [
+        [
+          0.5,
+          0.56
+        ],
+        [
+          0.5,
+          0.56
+        ],
+        [
+          0.5,
+          0.56
+        ],
+        [
+          0.5,
+          0.56
+        ]
+      ],
+      "loop": false
+    },
+    {
+      "name": "right",
+      "cells": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "ticks_60hz": [
+        2,
+        2,
+        4,
+        6
+      ],
+      "source_anchors": [
+        [
+          0.5,
+          0.53
+        ],
+        [
+          0.5,
+          0.53
+        ],
+        [
+          0.5,
+          0.53
+        ],
+        [
+          0.5,
+          0.53
+        ]
+      ],
+      "loop": false
+    }
+  ],
+  "display_name": "Tiger / fixed ellipse left and right swipes",
+  "preview_note": "Saturn ring is invisible construction geometry. Left/right arc length is authored, common static64px canvas around waist. No animated rotation, offset, scale or outward drift. Body-driven emission, not orbiting particles."
+}

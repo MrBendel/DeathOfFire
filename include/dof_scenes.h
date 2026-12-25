@@ -124,7 +124,7 @@ namespace dof
 
     scene title_scene(save_data& save);
     scene hearth_scene(save_data& save);
-    scene lab_scene();
+    scene lab_scene(int hero_variant = 0);
     scene bestiary_scene();
     scene hand_scene();
     scene workshop_scene(save_data& save);

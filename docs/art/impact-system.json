@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "status": "design_and_dry_run_only",
+  "runtime_integrated": false,
+  "asset_status": "new_contact_and_material_art_not_generated",
+  "art_contract": {
+    "source_grid": [3, 2],
+    "frames_per_clip": 6,
+    "source_anchor": [0.5, 0.5],
+    "native_anchor": "center: 8,8 for16px and16,16 for32px",
+    "shading_roles": ["outline", "steel_or_material_mid", "ivory_or_material_highlight"],
+    "alpha": "transparent source with clean gutters; runtime4bpp",
+    "direction": "authored east-facing where directional; pre-bake facing variants using existing isometric projection",
+    "variation_rng": "cosmetic only, separate from gameplay RNG"
+  },
+  "budgets": {
+    "queued_events": 24,
+    "active_contact_sprites": 6,
+    "resident_contact_tiles": 36,
+    "large_sprites": 1,
+    "gameplay_reserve_tiles": 96,
+    "gameplay_reserve_palette_banks": 2,
+    "new_accent_palette_banks": 1,
+    "max_status_accents_per_hit": 1,
+    "max_damage_pause_ticks": 4
+  },
+  "warriors": {
+    "sky": { "id": 0, "name": "Sky", "weapon": "dagger", "palette": "hero_ash" },
+    "kael": { "id": 1, "name": "Kael", "weapon": "dagger", "palette": "companion_palette" },
+    "sai": { "id": 2, "name": "Sai", "weapon": "sai", "palette": "hero_sai" },
+    "rose": { "id": 3, "name": "Rose", "weapon": "sword", "palette": "hero_rose" }
+  },
+  "weapons": {
+    "dagger": {
+      "contact": "contact_needle",
+      "visual": "narrow ivory nick and a short tapered glint",
+      "motions": { "normal": "pierce", "heavy": "cut", "spin": "cut", "lunge": "pierce", "ranged": "pierce" }
+    },
+    "sai": {
+      "contact": "contact_cross",
+      "visual": "two offset hooked steel sparks crossing at contact",
+      "motions": { "normal": "cut", "heavy": "pierce", "spin": "cut", "lunge": "pierce", "ranged": "pierce" }
+    },
+    "sword": {
+      "contact": "contact_edge",
+      "visual": "broad ivory edge flare with a short broken crescent",
+      "motions": { "normal": "cut", "heavy": "cleave", "spin": "cut", "lunge": "pierce", "ranged": "pierce" }
+    }
+  },
+  "beats": {
+    "normal": { "pause_ticks": 1, "camera_strength": 3, "recoil_pixels": 1 },
+    "heavy": { "pause_ticks": 2, "camera_strength": 3, "recoil_pixels": 2 },
+    "spin": { "pause_ticks": 2, "camera_strength": 3, "recoil_pixels": 2 },
+    "lunge": { "pause_ticks": 2, "camera_strength": 3, "recoil_pixels": 2 },
+    "ranged": { "pause_ticks": 1, "camera_strength": 3, "recoil_pixels": 1 }
+  },
+  "critical_pause_ticks": 4,
+  "kill_pause_ticks": 2,
+  "materials": {
+    "soft": { "contact": null, "death": "death_dust", "reaction": "short directional recoil", "boss_recoil_cap": 1 },
+    "slime": { "contact": "material_splash", "death": "death_splash", "reaction": "brief squash and wobble", "boss_recoil_cap": 1 },
+    "stone": { "contact": "material_chips", "death": "death_chunks", "reaction": "small jolt and broken chips", "boss_recoil_cap": 1 },
+    "spirit": { "contact": "material_wisp", "death": "death_unravel", "reaction": "brief silhouette ripple", "boss_recoil_cap": 0 },
+    "metal": { "contact": "material_sparks", "death": "death_fragments", "reaction": "small rigid jolt", "boss_recoil_cap": 1 },
+    "wood": { "contact": "material_splinters", "death": "death_splinters", "reaction": "short recoil with splinters", "boss_recoil_cap": 1 }
+  },
+  "enemy_materials": {
+    "imp": "soft",
+    "wraith": "spirit",
+    "warden": "metal",
+    "glob": "slime",
+    "bramble": "soft",
+    "mauler": "soft",
+    "hurler": "stone",
+    "thornhide": "soft",
+    "brood_glob": "slime",
+    "briarbill": "soft"
+  },
+  "material_overrides": "Explicit per enemy/boss variant; never infer armor or damage resistance from material.",
+  "statuses": {
+    "none": { "asset": null, "mechanic": "neutral", "priority": 0 },
+    "burn": { "asset": "accent_ember", "mechanic": "existing Cinder strike/burn application", "priority": 1 },
+    "charge": { "asset": "accent_charge", "mechanic": "existing Spark strike/charge application", "priority": 2 },
+    "burn_charge": { "asset": "accent_dual", "mechanic": "both effects actually applied, including Firestorm combinations", "priority": 3 }
+  },
+  "assets": {
+    "contact_needle": { "size": 16, "frames": 6, "ticks": [1,1,2,2,2,2], "palette": "warrior_body", "phase": 1 },
+    "contact_cross": { "size": 16, "frames": 6, "ticks": [1,1,2,2,2,2], "palette": "warrior_body", "phase": 1 },
+    "contact_edge": { "size": 16, "frames": 6, "ticks": [1,1,2,2,2,2], "palette": "warrior_body", "phase": 1 },
+    "material_chips": { "size": 16, "frames": 6, "ticks": [1,2,2,2,3,3], "palette": "target_body", "phase": 1 },
+    "death_chunks": { "size": 32, "frames": 6, "ticks": [1,2,2,3,3,3], "palette": "target_body", "phase": 1 },
+    "material_splash": { "size": 16, "frames": 6, "ticks": [1,2,2,2,3,3], "palette": "target_body", "phase": 2 },
+    "death_splash": { "size": 32, "frames": 6, "ticks": [1,2,2,3,3,3], "palette": "target_body", "phase": 2 },
+    "death_dust": { "size": 16, "frames": 6, "ticks": [1,2,2,2,3,3], "palette": "target_body", "phase": 2 },
+    "material_wisp": { "size": 16, "frames": 6, "ticks": [1,1,2,2,2,2], "palette": "target_body", "phase": 2 },
+    "death_unravel": { "size": 32, "frames": 6, "ticks": [1,2,2,3,3,3], "palette": "target_body", "phase": 2 },
+    "material_sparks": { "size": 16, "frames": 6, "ticks": [1,1,2,2,2,2], "palette": "target_body", "phase": 2 },
+    "death_fragments": { "size": 32, "frames": 6, "ticks": [1,2,2,3,3,3], "palette": "target_body", "phase": 2 },
+    "material_splinters": { "size": 16, "frames": 6, "ticks": [1,2,2,2,3,3], "palette": "target_body", "phase": 2 },
+    "death_splinters": { "size": 32, "frames": 6, "ticks": [1,2,2,3,3,3], "palette": "target_body", "phase": 2 },
+    "accent_ember": { "size": 16, "frames": 6, "ticks": [1,1,2,2,2,2], "palette": "active_element_or_optional_accent_bank", "phase": 3 },
+    "accent_charge": { "size": 16, "frames": 6, "ticks": [1,1,2,2,2,2], "palette": "active_element_or_optional_accent_bank", "phase": 3 },
+    "accent_dual": { "size": 16, "frames": 6, "ticks": [1,1,2,2,2,2], "palette": "active_element_or_optional_accent_bank", "phase": 3 }
+  },
+  "admission_order": ["weapon_contact", "material_death", "material_contact", "status_accent"],
+  "fallbacks": ["existing_target_flash", "existing_gameplay_knockback", "existing_death_animation"],
+  "first_art_kit": ["contact_needle", "contact_cross", "contact_edge", "material_chips", "death_chunks"]
+}

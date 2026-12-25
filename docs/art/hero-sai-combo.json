@@ -1,0 +1,73 @@
+{
+  "name": "hero_sai_combo",
+  "source": "../../art/source/hero_sai/v003-bright-red-hair/combo.png",
+  "grid": [
+    4,
+    2
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "source_anchor": [
+    0.5,
+    0.95
+  ],
+  "target_anchor": [
+    16,
+    29
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302830",
+    "#484048",
+    "#885838",
+    "#c09058",
+    "#e8c090",
+    "#f0e0c0",
+    "#283838",
+    "#486058",
+    "#504058",
+    "#f03838",
+    "#684830",
+    "#b08030",
+    "#e0b858",
+    "#909098",
+    "#d0d8d8"
+  ],
+  "palette_note": "Human sai fighter: bright scarlet-red hair, tan skin, teal vest, plum trousers, ochre sash, silver sai. Shared15opaque RGB555 palette for body and approved ring swipes.",
+  "clips": [
+    {
+      "name": "attack_claws",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "ticks_60hz": [
+        2,
+        2,
+        3,
+        2,
+        1,
+        3,
+        2,
+        2
+      ],
+      "loop": false,
+      "events": {
+        "right_cut_pose": 2,
+        "left_cut_pose": 5
+      }
+    }
+  ],
+  "display_name": "Human sai fighter / combo",
+  "preview_note": "Original human sai animation candidate, not a replacement for tiger sources or runtime character."
+}

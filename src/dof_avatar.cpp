@@ -8,6 +8,15 @@
 #include "bn_sprite_tiles_ptr.h"
 
 #include "bn_sprite_items_hero_ash.h"
+#include "bn_sprite_items_hero_sai.h"
+#include "bn_sprite_items_sai_ring_back.h"
+#include "bn_sprite_items_sai_ring_front.h"
+#include "bn_sprite_double_size_mode.h"
+#include "dof_sai_art.h"
+#include "dof_rose_art.h"
+#include "bn_sprite_items_hero_rose.h"
+#include "bn_sprite_items_rose_ring_back.h"
+#include "bn_sprite_items_rose_ring_front.h"
 #include "bn_sprite_items_hero_throw.h"
 #include "bn_sprite_items_hero_fall.h"
 #include "dof_throw_art.h"
@@ -29,6 +38,7 @@ namespace dof
 palette_probe_t palette_probe;
 fall_anim_probe_t fall_anim_probe;
 gait_probe_t gait_probe;
+sai_art::probe_t sai_art::probe;
 static_assert(hero_avatar::fall_frames == fall_art::total_ticks);
 
 namespace
@@ -70,6 +80,18 @@ namespace
 
 void hero_avatar::set_hero_variant(int variant)
 {
+    if(variant == _variant) return;
+    _variant = variant;
+    clear_effects();
+    _spin_sprite.reset();
+    if(variant == sai_art::variant || variant == rose_art::variant)
+    {
+        const bn::sprite_item& item = variant == rose_art::variant ? bn::sprite_items::hero_rose : bn::sprite_items::hero_sai;
+        _sprite.set_tiles(item.tiles_item(), 0);
+        _sprite.set_palette(item.palette_item());
+        return;
+    }
+    _sprite.set_tiles(bn::sprite_items::hero_ash.tiles_item(), 0);
     if(variant == 1)
     {
         _sprite.set_palette(companion_palette);
@@ -118,6 +140,8 @@ void hero_avatar::set_fall(int tick)
 
 void hero_avatar::clear_effects()
 {
+    _sai_rings.clear();
+    _sai_ring_age[0] = _sai_ring_age[1] = -1000;
     _ghosts.clear();
     _fx.clear();
     _squash = 0;
@@ -145,10 +169,233 @@ void hero_avatar::_update_pips(int charges, int max_charges)
     }
 }
 
+void hero_avatar::_update_sai(const hero_motor& motor, int max_charges, bool flash, bool blink,
+                              int attack_tick, int fx, int fy, int throw_tick, int spin_tick,
+                              int swing_stage, int slash_level)
+{
+    ++_tick;
+    bool rose = _variant == rose_art::variant;
+    const bn::sprite_item& body = rose ? bn::sprite_items::hero_rose : bn::sprite_items::hero_sai;
+    const bn::sprite_item& ring_back = rose ? bn::sprite_items::rose_ring_back : bn::sprite_items::sai_ring_back;
+    const bn::sprite_item& ring_front = rose ? bn::sprite_items::rose_ring_front : bn::sprite_items::sai_ring_front;
+    const bn::fixed_point& pos = motor.pos();
+    bool rear = fy < 0;
+    int frame = rear ? 14 + (_tick / 24) % 2 : (_tick / 24) % 2;
+    int state = 0;
+    int lift = 0;
+    if(motor.speed() > bn::fixed(0.15))
+    {
+        bn::fixed stride = 0;
+        if(_has_last_pos)
+        {
+            bn::fixed_point delta = pos - _last_pos;
+            if(bn::abs(delta.x()) < 8 && bn::abs(delta.y()) < 8)
+            {
+                stride = bn::fixed(bn::sqrt((delta.x()*delta.x()+delta.y()*delta.y())*256))/16;
+                stride /= direction_scale(fx, fy, tuning().screen_even_pct);
+            }
+        }
+        _anim += stride;
+        int pose = (_anim / gait::distance_per_pose).integer() % 6;
+        frame = (rear ? 8 : fx == 0 ? 16 : 2) + pose;
+        state = 1;
+        gait_probe.pose = pose;
+        gait_probe.view = rear ? 2 : fx == 0 ? 1 : 0;
+    }
+    else _anim = 0;
+    if(attack_tick >= 0)
+    {
+        int pose = swing_stage == 2 ? 4 + combat_art::pose_at(attack_tick, sai_art::second_ticks) :
+                                     combat_art::pose_at(attack_tick, sai_art::first_ticks);
+        frame = (rear ? 40 : 32) + pose;
+        if(rose)
+        {
+            pose = swing_stage == 3 ? combat_art::pose_at(attack_tick,rose_art::heavy_ticks) :
+                   swing_stage == 2 ? combat_art::pose_at(attack_tick,rose_art::backhand_ticks) :
+                                      combat_art::pose_at(attack_tick,rose_art::forehand_ticks);
+            frame = (swing_stage == 3 ? 72 : swing_stage == 2 ? 56 : 32) + (rear ? 8 : 0) + pose;
+        }
+        state = 2;
+        if(attack_tick == 0 && !rose)
+        {
+            int side = swing_stage == 2 ? 1 : 0;
+            _sai_ring_age[side] = side ? 0 : -2;
+            _sai_ring_spin[side] = false;
+        }
+    }
+    if(throw_tick >= 0)
+    {
+        frame = throw_tick < throw_art::release_tick ? 28 : throw_tick < throw_art::catch_tick ? 29 : 30;
+        state = 4;
+    }
+    if(spin_tick >= 0)
+    {
+        int pose = rose ? combat_art::pose_at(spin_tick,rose_art::spin_ticks) : combat_art::pose_at(spin_tick, sai_art::spin_ticks);
+        lift = rose ? 0 : sai_art::hop[pose];
+        frame = 48 + pose;
+        if(rear)
+        {
+            constexpr int back_turn[] = { 14,14,52,53,50,51,14,14 };
+            frame = back_turn[pose];
+        }
+        state = 3;
+        if(spin_tick == 0)
+        {
+            _sai_ring_age[0] = rose ? 0 : -4;
+            _sai_ring_age[1] = rose ? -1000 : -5;
+            _sai_ring_spin[0] = _sai_ring_spin[1] = true;
+        }
+    }
+    if(motor.dashing())
+    {
+        frame = rear ? 9 : 3;
+        state = 7;
+        _sai_ring_age[0] = _sai_ring_age[1] = -1000;
+    }
+    if(_forced_frame >= 0)
+    {
+        frame = 24 + bn::clamp(_forced_frame - combat_art::death_start, 0, 3);
+        state = 5;
+    }
+    if(_fall_tick >= 0)
+    {
+        frame = _fall_tick < 8 ? 22 : 23;
+        lift = -bn::min(36, _fall_tick * _fall_tick / 16);
+        state = 6;
+    }
+    if(state == 4 || state == 5 || state == 6)
+        _sai_ring_age[0] = _sai_ring_age[1] = -1000;
+
+    _sprite.set_tiles(body.tiles_item(), frame);
+    if(flash) _sprite.set_palette(_ghost_palette);
+    else _sprite.set_palette(body.palette_item());
+    _sprite.set_horizontal_flip(fx < 0);
+    _sprite.set_position(snap(project(pos, hero_lift + lift)));
+    _sprite.set_z_order(depth_z(pos));
+    _sprite.set_visible(!blink && (_fall_tick < 0 || _fall_tick < 20));
+    _shadow.set_position(snap(project(pos)));
+    _shadow.set_visible(_fall_tick < 0);
+    _shown_frame = frame;
+    _last_pos = pos;
+    _has_last_pos = true;
+    _spin_sprite.reset();
+
+    int active_sides[2];
+    int count = 0;
+    for(int side = 0; side < 2; ++side)
+    {
+        int duration = rose ? 19 : _sai_ring_spin[side] ? 12 : 14;
+        if(_sai_ring_age[side] >= 0 && _sai_ring_age[side] < duration) active_sides[count++] = side;
+    }
+    int wanted = count * 2;
+    int extra_tiles = (wanted - _sai_rings.size()) * 32;
+    if(extra_tiles > 0 && bn::sprite_tiles::available_tiles_count() < extra_tiles + decor_reserve_tiles)
+    {
+        wanted = 0;
+        ++palette_probe.decor_skipped;
+    }
+    while(_sai_rings.size() > wanted) _sai_rings.pop_back();
+    while(_sai_rings.size() < wanted)
+    {
+        const bn::sprite_item& item = _sai_rings.size() % 2 ? ring_front : ring_back;
+        auto made = item.create_sprite_optional(0, 0, 0);
+        if(!made)
+        {
+            _sai_rings.clear();
+            ++palette_probe.decor_skipped;
+            break;
+        }
+        made->set_camera(_camera);
+        _sai_rings.push_back(bn::move(*made));
+    }
+    bn::fixed scale = 1 + bn::fixed(bn::clamp(slash_level, 0, 2)) / 5;
+    for(int i = 0; i < _sai_rings.size(); ++i)
+    {
+        int side = active_sides[i / 2];
+        int age = _sai_ring_age[side];
+        bool spinning = _sai_ring_spin[side];
+        int first = spinning ? 1 : 2;
+        int second = first * 2;
+        int tail = spinning ? 6 : 8;
+        int pose = age < first ? 0 : age < second ? 1 : age < tail ? 2 : 3 + age - tail;
+        int index = rose ? age : side * 9 + pose;
+        bool back = i % 2 == 0;
+        const bn::sprite_item& item = back ? ring_back : ring_front;
+        bn::sprite_tiles_ptr tiles = _sai_rings[i].tiles();
+        tiles.set_tiles_ref(item.tiles_item(), index);
+        bool up = !spinning && rear;
+        bn::fixed_point center = project(pos, 10);
+        if(!spinning) center += bn::fixed_point(fx * 8, fy * 4);
+        bn::fixed offset = (back ? -16 : 16) * scale;
+        if(up) offset = -offset;
+        _sai_rings[i].set_position(snap(center + bn::fixed_point(0, offset)));
+        _sai_rings[i].set_horizontal_flip(fx < 0);
+        _sai_rings[i].set_vertical_flip(up);
+        if(slash_level > 0)
+        {
+            _sai_rings[i].set_scale(scale);
+            _sai_rings[i].set_double_size_mode(bn::sprite_double_size_mode::ENABLED);
+        }
+        else _sai_rings[i].remove_affine_mat();
+        _sai_rings[i].set_z_order(depth_z(pos) + ((back != up) ? 1 : -1));
+        _sai_rings[i].set_visible(!blink);
+    }
+    for(int side = 0; side < 2; ++side)
+    {
+        if(_sai_ring_age[side] >= -5)
+        {
+            if(++_sai_ring_age[side] >= (rose ? 19 : _sai_ring_spin[side] ? 12 : 14)) _sai_ring_age[side] = -1000;
+        }
+    }
+    if(motor.dash_started()) _dash_tick = 0;
+    if(state == 7 && _dash_tick++ % 2 == 0)
+    {
+        if(_ghosts.full()) _ghosts.erase(_ghosts.begin());
+        auto made = body.create_sprite_optional(snap(project(pos, hero_lift)), frame);
+        if(made)
+        {
+            made->set_palette(_ghost_palette);
+            made->set_camera(_camera);
+            made->set_horizontal_flip(fx < 0);
+            made->set_z_order(depth_z(pos) + 1);
+            _ghosts.push_back(ghost{ bn::move(*made), ghost_life });
+        }
+    }
+    for(auto it = _ghosts.begin(); it != _ghosts.end();)
+    {
+        if(--it->life <= 0) it = _ghosts.erase(it);
+        else { it->sprite.set_visible(it->life > 3 || it->life % 2); ++it; }
+    }
+    _fx.update();
+    _update_pips(motor.charges(), max_charges);
+    gait_probe.lift = 0;
+    gait_probe.frame = frame;
+    gait_probe.sprite_y = _sprite.y().round_integer();
+    gait_probe.ground_y = project(pos).y().round_integer();
+    sai_art::probe = { _variant, frame, state, _sai_rings.size(), lift,
+                       bn::sprite_tiles::available_tiles_count(), project(pos).x().round_integer(),
+                       project(pos).y().round_integer() };
+    palette_probe.used_colors = bn::sprite_palettes::used_colors_count();
+    palette_probe.peak_colors = bn::max(palette_probe.peak_colors, palette_probe.used_colors);
+    palette_probe.free_tiles = sai_art::probe.free_tiles;
+    palette_probe.min_free_tiles = bn::min(palette_probe.min_free_tiles, palette_probe.free_tiles);
+    palette_probe.free_sprites = bn::sprites::available_items_count();
+}
+
 void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, bool blink,
                          int attack_tick, int attack_face_x, int attack_face_y,
-                         int throw_tick, int throw_face_x, int throw_face_y, int spin_tick)
+                         int throw_tick, int throw_face_x, int throw_face_y, int spin_tick,
+                         int swing_stage, int slash_level)
 {
+    sai_art::probe.variant = _variant;
+    if(_variant == sai_art::variant || _variant == rose_art::variant)
+    {
+        int fx = throw_tick >= 0 ? throw_face_x : attack_tick >= 0 || spin_tick >= 0 ? attack_face_x : motor.face_x();
+        int fy = throw_tick >= 0 ? throw_face_y : attack_tick >= 0 || spin_tick >= 0 ? attack_face_y : motor.face_y();
+        _update_sai(motor, max_charges, flash, blink, attack_tick, fx, fy, throw_tick,
+                    spin_tick, swing_stage, slash_level);
+        return;
+    }
     ++_tick;
     const bn::fixed_point& pos = motor.pos();
     int fx = motor.dashing() ? motor.dash_x() : motor.face_x();

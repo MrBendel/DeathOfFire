@@ -1,0 +1,69 @@
+{
+  "name": "vfx_tiger_arcs",
+  "source": "../../art/source/vfx_tiger_claws/v002-sweeping-arcs/claw-arcs.png",
+  "grid": [
+    4,
+    2
+  ],
+  "frame_size": [
+    64,
+    64
+  ],
+  "source_anchor": [
+    0.1875,
+    0.5
+  ],
+  "target_anchor": [
+    12,
+    32
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302830",
+    "#484048",
+    "#885838",
+    "#c09058",
+    "#e8c090",
+    "#f0e0c0",
+    "#283838",
+    "#486058",
+    "#504058",
+    "#786878",
+    "#684830",
+    "#b08030",
+    "#e0b858",
+    "#909098",
+    "#d0d8d8"
+  ],
+  "palette_note": "Original tiger hybrid: warm gold skin/hair/stripes, deep teal vest, plum trousers, ochre sash, silver steel; 15 opaque RGB555 colors.",
+  "clips": [
+    {
+      "name": "arc",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "ticks_60hz": [
+        1,
+        1,
+        3,
+        3,
+        3,
+        3,
+        2,
+        2
+      ],
+      "loop": false
+    }
+  ],
+  "display_name": "Tiger / lingering alternating crescent waves",
+  "preview_note": "18-tick crescent wave per hit; sweep headings in opposite directions from shared ground origin. Outward drift continues into fragments. Body attack stays22ticks; last effect ends29. Preview only."
+}

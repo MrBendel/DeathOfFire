@@ -1,0 +1,73 @@
+{
+  "name": "hero_tiger_claw_rake",
+  "source": "../../art/source/hero_tiger/v004-claw-rake/claw-rake.png",
+  "grid": [
+    4,
+    2
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "source_anchor": [
+    0.5,
+    0.90625
+  ],
+  "target_anchor": [
+    16,
+    29
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302830",
+    "#484048",
+    "#885838",
+    "#c09058",
+    "#e8c090",
+    "#f0e0c0",
+    "#283838",
+    "#486058",
+    "#504058",
+    "#786878",
+    "#684830",
+    "#b08030",
+    "#e0b858",
+    "#909098",
+    "#d0d8d8"
+  ],
+  "palette_note": "Original tiger hybrid: warm gold skin/hair/stripes, deep teal vest, plum trousers, ochre sash, silver steel; 15 opaque RGB555 colors.",
+  "clips": [
+    {
+      "name": "attack_claws",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "ticks_60hz": [
+        2,
+        3,
+        3,
+        2,
+        2,
+        3,
+        3,
+        4
+      ],
+      "loop": false,
+      "events": {
+        "right_cut_pose": 2,
+        "left_cut_pose": 5
+      }
+    }
+  ],
+  "display_name": "Tiger / forward claw rakes",
+  "preview_note": "Dedicated replacement melee candidate. Strong outward rake and reverse sweep; impacts held three ticks. Other animation states remain in hero-tiger.json."
+}

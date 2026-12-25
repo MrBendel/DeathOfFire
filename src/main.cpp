@@ -32,7 +32,7 @@ int main()
             break;
 
         case dof::scene::lab:
-            next = dof::lab_scene();
+            next = dof::lab_scene(save.active_hero);
             break;
 
         case dof::scene::bestiary:

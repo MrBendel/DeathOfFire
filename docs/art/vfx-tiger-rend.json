@@ -1,0 +1,77 @@
+{
+  "name": "vfx_tiger_rend",
+  "source": "../../art/source/vfx_tiger_claws/v003-stationary-rend/claw-rend.png",
+  "grid": [
+    4,
+    2
+  ],
+  "frame_size": [
+    64,
+    64
+  ],
+  "source_anchor": [
+    0.5,
+    0.5
+  ],
+  "target_anchor": [
+    32,
+    32
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302830",
+    "#484048",
+    "#885838",
+    "#c09058",
+    "#e8c090",
+    "#f0e0c0",
+    "#283838",
+    "#486058",
+    "#504058",
+    "#786878",
+    "#684830",
+    "#b08030",
+    "#e0b858",
+    "#909098",
+    "#d0d8d8"
+  ],
+  "palette_note": "Original tiger hybrid: warm gold skin/hair/stripes, deep teal vest, plum trousers, ochre sash, silver steel; 15 opaque RGB555 colors.",
+  "clips": [
+    {
+      "name": "rake_down",
+      "cells": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "ticks_60hz": [
+        2,
+        4,
+        6,
+        4
+      ],
+      "loop": false
+    },
+    {
+      "name": "rake_reverse",
+      "cells": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "ticks_60hz": [
+        2,
+        4,
+        6,
+        4
+      ],
+      "loop": false
+    }
+  ],
+  "display_name": "Tiger / stationary crossed claw tears",
+  "preview_note": "Fixed opposing claw tears, no rotation or travel. Both clips rendered at common ground origin127100 with constant heading0 scale0.9. First onset4 second11. Waves rejected; no game integration."
+}

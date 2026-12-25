@@ -5,6 +5,10 @@
 // are drawn above them with project().
 
 #include "dof_scenes.h"
+#include "dof_sai_art.h"
+#include "dof_rose_art.h"
+#include "bn_sprite_items_sai_weapon.h"
+#include "bn_sprite_items_rose_weapon.h"
 
 #include "bn_core.h"
 #include "bn_math.h"
@@ -651,7 +655,7 @@ namespace
                 {
                     _tuning.recharge_frames = bn::max(_tuning.recharge_frames - 4, 6);
                 }
-                else
+                else if(save.active_hero == 1)
                 {
                     _max_hp += 1;
                     if(c_tier >= 2)
@@ -4104,6 +4108,19 @@ namespace
 
         // ----------------------------------------------------------------- hero
 
+        bool sai_hero() const { return _save.active_hero == sai_art::variant; }
+        bool rose_hero() const { return _save.active_hero == rose_art::variant; }
+        int hero_landing_tick() const { return rose_hero() ? rose_art::landing_tick : sai_hero() ? sai_art::landing_tick : combo_art::landing_tick; }
+        int hero_spin_duration() const { return rose_hero() ? rose_art::spin_duration : sai_hero() ? sai_art::spin_duration : combo_art::duration; }
+        int hero_spin_travel(int tick) const
+        {
+            if(tick < 0) return 0;
+            if(rose_hero()) return rose_art::travel[bn::min(tick,18)];
+            return sai_hero() ? sai_art::travel[bn::min(tick,16)] : combo_art::travel[tick];
+        }
+        int hero_normal_duration() const { return rose_hero() ? rose_art::attack_duration(_swing_stage) : sai_hero() ? sai_art::attack_duration(_swing_stage) : combat_art::attack_duration; }
+        int hero_link_tick() const { return rose_hero() ? rose_art::link_tick(_swing_stage) : sai_hero() ? sai_art::link_tick(_swing_stage) : combo_art::normal_link_tick; }
+
         void cancel_combo()
         {
             _spin_tick = -1;
@@ -4123,6 +4140,41 @@ namespace
 
         void update_cyclone()
         {
+            if(sai_hero() || rose_hero())
+            {
+                _cyclone_fx.clear();
+                combo_probe.tick = _spin_tick;
+                combo_probe.parts = _spin_tick >= 0 ? sai_art::probe.ring_parts : 0;
+                combo_probe.pose = _spin_tick >= 0 ? (rose_hero() ? combat_art::pose_at(_spin_tick,rose_art::spin_ticks) : combat_art::pose_at(_spin_tick, sai_art::spin_ticks)) : -1;
+                combo_probe.lift = _spin_tick >= 0 && sai_hero() ? sai_art::hop[combo_probe.pose] : 0;
+                combo_probe.fx_tiles = combo_probe.parts * 32;
+                combo_probe.tiles = bn::sprite_tiles::used_tiles_count();
+                combo_probe.peak_tiles = bn::max(combo_probe.peak_tiles, combo_probe.tiles);
+                if(_spin_tick < 0) return;
+                combat_probe.parts = combo_probe.parts;
+                combat_probe.active = _spin_tick >= 4 && _spin_tick < hero_landing_tick();
+                if(_spin_tick == hero_landing_tick()) _fx.spawn(fx_kind::step_dust, _pos, _attack_x < 0, 3);
+                if(!combat_probe.active) return;
+                for(enemy& e : _enemies)
+                {
+                    if(e.spawn > 0 || e.hp <= 0 || e.last_swing == _swing_id) continue;
+                    bn::fixed_point delta = project(e.pos) - project(_pos);
+                    bn::fixed dx = delta.x(), dy = delta.y()*2;
+                    int reach = (rose_hero() ? 34 : 30) * (5 + bn::min(_book.level(boon_id::wide_arc),2)) / 5 + radius(e.kind);
+                    if(bn::abs(dx) > reach || bn::abs(dy) > reach || dx*dx+dy*dy > reach*reach) continue;
+                    e.last_swing = _swing_id;
+                    e.hp -= hero_hit(_damage*2, _gear[gear_stat::damage]);
+                    e.flash = 6;
+                    ++combo_probe.hits;
+                    ++combat_probe.hits;
+                    if(!_spin_impacted) { hit_pause(2); _spin_impacted = true; }
+                    on_strike_hit(e);
+                    trigger_stormcall(e.pos, nullptr);
+                    bn::sound_items::sfx_hit.play_optional(0.7);
+                    _shake = bn::max(_shake,3);
+                }
+                return;
+            }
             if(_spin_tick < 0)
             {
                 _cyclone_fx.clear();
@@ -4226,7 +4278,7 @@ namespace
 
             if(_hp > 0)
             {
-                bool spinning = _spin_tick >= 0 && _spin_tick < combo_art::landing_tick;
+                bool spinning = _spin_tick >= 0 && _spin_tick < hero_landing_tick();
                 input.dx = spinning ? 0 : int(bn::keypad::right_held()) - int(bn::keypad::left_held());
                 input.dy = spinning ? 0 : int(bn::keypad::down_held()) - int(bn::keypad::up_held());
                 input.dash_pressed = pressed(2);
@@ -4244,10 +4296,10 @@ namespace
 
             // Slide along walls and pit ledges (dashes cross ledges).
             next_pos = _room.move(prev_pos, next_pos, hero_radius, allow_pit);
-            if(_spin_tick >= 0 && _spin_tick < combo_art::landing_tick && ! _motor.dashing())
+            if(_spin_tick >= 0 && _spin_tick < hero_landing_tick() && ! _motor.dashing())
             {
-                int before = _spin_tick > 0 ? combo_art::travel[_spin_tick - 1] : 0;
-                int step = combo_art::travel[_spin_tick] - before;
+                int before = hero_spin_travel(_spin_tick - 1);
+                int step = hero_spin_travel(_spin_tick) - before;
                 const dpad_dir& aim = dpad(_attack_x, _attack_y);
                 next_pos = _room.move(prev_pos, prev_pos + bn::fixed_point(aim.wx * step, aim.wy * step), hero_radius, false);
             }
@@ -4388,13 +4440,13 @@ namespace
             // Store one follow-up press during a swing, including hitstop.
             // Link immediately after the normal attack's active cut.
             if(_attack_queued && _hp > 0 && ! _motor.dashing() && _throw_tick < 0 &&
-                    _spin_tick < 0 && (_swing_tick < 0 || _swing_tick >= combo_art::normal_link_tick))
+                    _spin_tick < 0 && (_swing_tick < 0 || _swing_tick >= hero_link_tick()))
             {
                 _attack_queued = false;
                 _attack_x = _motor.face_x();
                 _attack_y = _motor.face_y();
                 ++_swing_id;
-                if(_combo_stage == 3)
+                if(_combo_stage == (sai_hero() ? 2 : 3))
                 {
                     _combo_stage = 4;
                     _spin_tick = 0;
@@ -4418,7 +4470,7 @@ namespace
                 }
                 // The chain carries on only if the next press comes soon
                 // after this swing ends: a quarter second, then it resets.
-                _combo_window = combat_art::attack_duration + combo_grace_ticks;
+                _combo_window = hero_normal_duration() + combo_grace_ticks;
             }
 
             if(_invuln > 0)
@@ -4435,13 +4487,13 @@ namespace
             update_return_knife();
             bool blink = _invuln > 0 && ! _motor.dashing() && (_invuln / 3) % 2;
             _avatar.update(_motor, _tuning.dash_charges, _hit_flash > 0, blink, _swing_tick, _attack_x, _attack_y,
-                           _throw_tick, _throw_x, _throw_y, _spin_tick);
+                           _throw_tick, _throw_x, _throw_y, _spin_tick, _swing_stage, _book.level(boon_id::wide_arc));
             combat_probe.body_frame = _avatar.frame_index();
             update_slash();
             update_cyclone();
             combo_probe.stage = _combo_stage;
             combo_probe.queued = _attack_queued;
-            if(_spin_tick >= 0 && ++_spin_tick >= combo_art::duration)
+            if(_spin_tick >= 0 && ++_spin_tick >= hero_spin_duration())
             {
                 _spin_tick = -1;
                 _combo_stage = 0;
@@ -4458,7 +4510,7 @@ namespace
             }
             combo_probe.lunging = _lunge;
             combo_probe.swing = _swing_tick >= 0 ? (_lunge ? 4 : _swing_stage) : 0;
-            if(_swing_tick >= 0 && ++_swing_tick >= combat_art::attack_duration)
+            if(_swing_tick >= 0 && ++_swing_tick >= hero_normal_duration())
             {
                 _swing_tick = -1;
             }
@@ -4575,7 +4627,7 @@ namespace
                 _throw_velocity = dir * 4;
                 _throw_age = 0;
                 _throw_returning = false;
-                _return_knife = bn::sprite_items::thief_knife.create_sprite(project(_throw_pos, 14), 1);
+                _return_knife = (rose_hero() ? bn::sprite_items::rose_weapon : sai_hero() ? bn::sprite_items::sai_weapon : bn::sprite_items::thief_knife).create_sprite(project(_throw_pos, 14), 1);
                 _return_knife->set_camera(_camera);
                 ++throw_probe.launches;
                 bn::sound_items::sfx_slash.play_optional(0.5, 1.7, 0);
@@ -4722,8 +4774,9 @@ namespace
 
         void update_slash()
         {
+            bool sai = sai_hero();
             int slash_level = _book.level(boon_id::wide_arc);
-            bn::fixed scale = bn::fixed(combat_art::slash_scale_x100(slash_level)) / 100;
+            bn::fixed scale = sai ? 1 + bn::fixed(bn::min(slash_level,2))/5 : bn::fixed(combat_art::slash_scale_x100(slash_level)) / 100;
             bool heavy = _swing_stage == 3 && ! _lunge;
             if(heavy) scale = scale * 6 / 5;       // the third cut reaches further
             combat_probe.slash_tier = slash_level;
@@ -4737,7 +4790,7 @@ namespace
             combat_probe.face = (_attack_y + 1) * 3 + _attack_x + 1;
             combat_probe.swing_id = _swing_id;
             combat_probe.parts = 0;
-            if(_swing_tick < combat_art::slash_start_tick)
+            if(_swing_tick < (sai ? (_swing_stage == 2 ? 0 : 2) : combat_art::slash_start_tick))
             {
                 _slashes.clear();
                 return;
@@ -4750,6 +4803,9 @@ namespace
             bn::fixed ux = bn::degrees_lut_cos(angle);
             bn::fixed uy = -bn::degrees_lut_sin(angle);
             bn::fixed_point origin = project(_pos, 12) + bn::fixed_point(ux * bn::fixed(6.7), uy * bn::fixed(6.7));
+            if(sai) origin = project(_pos,10) + bn::fixed_point(_attack_x*8,_attack_y*4);
+            if(!sai)
+            {
             bool padded = scale > bn::fixed(1.7);
             const bn::sprite_item* const* items = padded ? slash_padded : slash_small;
             if(_slashes.empty() || padded != _slash_is_padded)
@@ -4785,19 +4841,32 @@ namespace
                 set_frame(_slashes[i], *items[i], frame);
                 _slashes[i].set_z_order(depth_z(_pos) - 1);
             }
+            }
+            else _slashes.clear();
             combat_probe.slash_frame = frame;
-            combat_probe.parts = _slashes.size();
+            combat_probe.parts = sai ? sai_art::probe.ring_parts : _slashes.size();
             combat_probe.scale_x100 = (scale * 100).round_integer();
-            if(_swing_tick < combat_art::active_start || _swing_tick >= combat_art::active_end)
+            if(_swing_tick < (sai ? sai_art::active_start(_swing_stage) : combat_art::active_start) ||
+               _swing_tick >= (sai ? sai_art::active_end(_swing_stage) : combat_art::active_end))
             {
                 return;
             }
             combat_probe.active = 1;
-            int reach = (combat_art::reach * scale).round_integer();
-            int width = (combat_art::half_width * scale).round_integer();
+            int reach = ((sai ? 28 : combat_art::reach) * scale).round_integer();
+            int width = ((sai ? 26 : combat_art::half_width) * scale).round_integer();
+            combat_probe.reach = reach;
+            combat_probe.half_width = width;
             auto in_sweep = [&](const bn::fixed_point& world, int r)
             {
                 bn::fixed_point delta = project(world, 12) - origin;
+                if(sai)
+                {
+                    delta = project(world,10) - origin;
+                    bn::fixed sx = _attack_x, sy = _attack_y;
+                    if(_attack_x && _attack_y) { sx *= bn::fixed(0.7071); sy *= bn::fixed(0.7071); }
+                    return combat_art::contains((delta.x()*sx + delta.y()*2*sy).round_integer(),
+                                               (-delta.x()*sy + delta.y()*2*sx).round_integer(), r, reach, width);
+                }
                 return combat_art::contains((delta.x() * ux + delta.y() * uy).round_integer(),
                                             (-delta.x() * uy + delta.y() * ux).round_integer(),
                                             r, reach, width);

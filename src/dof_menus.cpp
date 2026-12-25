@@ -36,6 +36,11 @@
 #include "bn_sprite_items_camp_buildings.h"
 #include "bn_sprite_items_camp_seating.h"
 #include "bn_sprite_items_hero_ash.h"
+#include "bn_sprite_items_camp_hero_sky.h"
+#include "bn_sprite_items_camp_hero_sai.h"
+#include "bn_sprite_items_camp_hero_rose.h"
+#include "bn_sprite_tiles_ptr.h"
+#include "dof_camp_heroes.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_door_forest.h"
 #include "bn_sprite_items_props.h"
@@ -55,6 +60,7 @@ namespace dof
 {
 
 menu_probe_t menu_probe;
+camp_roster_probe_t camp_roster_probe;
 
 void dim_bg(bn::fixed amount)
 {
@@ -166,6 +172,7 @@ scene title_scene(save_data& save)
     bn::sprite_text_generator text(dof::sprite_font);
     text.set_bg_priority(0);
     menu_probe = menu_probe_t();
+    camp_roster_probe = camp_roster_probe_t();
 
     hero_motor motor;
     hero_avatar avatar(camera);
@@ -206,7 +213,7 @@ scene title_scene(save_data& save)
     bn::fixed_point bram_w, anvil_w, furnace_w, tent_w;
     bn::fixed_point pip_w, stall_w;
     bn::fixed_point vesper_w, rune_w;
-    bn::fixed_point kael_w, rack_w, dummy_w;
+    bn::fixed_point rack_w, dummy_w;
 
     // Always-present Campfire + North Expedition Gateway + starter supply barrel
     bn::sprite_ptr campfire = bn::sprite_items::camp_fire.create_sprite(project(fire_w, 10), 0);
@@ -258,6 +265,39 @@ scene title_scene(save_data& save)
         bn::color(29, 10,  9), bn::color(18, 18, 17), bn::color(31, 22, 18), bn::color(28, 27, 23),
     };
     static constexpr bn::sprite_palette_item kael_palette(kael_colors, bn::bpp_mode::BPP_4);
+
+    struct seated_hero { bn::sprite_ptr sprite; int hero; };
+    bn::vector<seated_hero, 3> seated_heroes;
+    const bn::fixed_point hero_places[] = {
+        camp_screen_to_world(-30,26), camp_screen_to_world(-26,-4),
+        camp_screen_to_world(30,26), camp_screen_to_world(26,-4)
+    };
+    const bn::sprite_item* hero_seat_items[] = {
+        &bn::sprite_items::camp_hero_sky, &bn::sprite_items::camp_hero_sky,
+        &bn::sprite_items::camp_hero_sai, &bn::sprite_items::camp_hero_rose
+    };
+    auto rebuild_heroes = [&]()
+    {
+        seated_heroes.clear();
+        camp_roster_probe.active = save.active_hero;
+        camp_roster_probe.seated_mask = 0;
+        camp_roster_probe.seated_count = 0;
+        for(int i=0; i<4; ++i)
+        {
+            camp_roster_probe.frames[i] = -1;
+            camp_roster_probe.seat_x[i] = hero_places[i].x().data();
+            camp_roster_probe.seat_y[i] = hero_places[i].y().data();
+            if(i == 1 || i == save.active_hero) continue;  // 3 unique heroes only: Sky (0), Sai (2), Rose (3)
+            auto made = hero_seat_items[i]->create_sprite_optional(project(hero_places[i],13),0);
+            if(!made) continue;
+            made->set_camera(camera);
+            made->set_z_order(depth_z(hero_places[i]));
+            made->set_horizontal_flip(i == 2 || i == 3);
+            seated_heroes.push_back(seated_hero{ bn::move(*made), i });
+            camp_roster_probe.seated_mask |= 1 << i;
+            ++camp_roster_probe.seated_count;
+        }
+    };
 
     auto add_resident = [&](const bn::fixed_point& world_pos, int base_frame, bool is_companion, bool face_left = true)
     {
@@ -416,10 +456,8 @@ scene title_scene(save_data& save)
             rack_w  = camp_screen_to_world(pg.p1_x,  pg.p1_y);
             dummy_w = camp_screen_to_world(pg.p2_x,  pg.p2_y);
             // Seat the inactive warrior on the east oak stump (Lv2+) or west log (Lv1) facing the fire
-            kael_w = (t >= 1) ? camp_screen_to_world(28, 10) : camp_screen_to_world(-30, 12);
             if(has_kael)
             {
-                add_resident(kael_w, 0, true, t >= 1);
                 add_station_prop(rack_w, 4);
                 if(t >= 2)
                 {
@@ -457,6 +495,7 @@ scene title_scene(save_data& save)
             add_brazier(braz_l);
             add_brazier(braz_r);
         }
+        rebuild_heroes();
     };
     rebuild_camp_tier(tier);
 
@@ -515,7 +554,8 @@ scene title_scene(save_data& save)
                 "Stoke the Fire",
             };
             add(bn::sprite_items::card_ui_keys, -105, menu::help_y, menu::key_a, prompt);
-            write(-94, menu::help_y, names[station], prompt);
+            constexpr const char* hero_labels[] = { "Play as Sky", "Play as Kael", "Play as Sai", "Play as Rose" };
+            write(-94, menu::help_y, station >= 8 ? hero_labels[station-8] : names[station], prompt);
         }
         else
         {
@@ -544,6 +584,17 @@ scene title_scene(save_data& save)
             {
                 npc.sprite.set_tiles(bn::sprite_items::camp_npcs.tiles_item(), npc.base_frame + ((frame / 28) % 2));
             }
+        }
+        for(seated_hero& hero : seated_heroes)
+        {
+            int id = hero.hero;
+            int phase = (frame + id*17) % (id == 3 ? 144 : id == 2 ? 80 : 112);
+            int pose = id == 3 ? (phase < 52 ? 0 : phase < 84 ? 1 : phase < 100 ? 2 : 3) :
+                       id == 2 ? (phase < 24 ? 0 : phase < 36 ? 1 : phase < 44 ? 2 : 3) :
+                                 (phase < 36 ? 0 : phase < 60 ? 1 : phase < 68 ? 2 : 3);
+            bn::sprite_tiles_ptr tiles = hero.sprite.tiles();
+            tiles.set_tiles_ref(hero_seat_items[id]->tiles_item(),pose);
+            camp_roster_probe.frames[id] = pose;
         }
     };
 
@@ -1060,9 +1111,9 @@ scene title_scene(save_data& save)
                 hero_lines.clear();
                 text.set_left_alignment();
                 bn::string<24> hero_line = "Hero: ";
-                hero_line += save.active_hero == 2 ? "Sai" : save.active_hero == 1 ? "Kael" : "Sky";
+                hero_line += save.active_hero == 3 ? "Rose" : save.active_hero == 2 ? "Sai" : save.active_hero == 1 ? "Kael" : "Sky";
                 write(-108, 1, hero_line, hero_lines);
-                write(-108, 13, "L/R: Change hero", hero_lines);
+                write(-108, 13, "At fire: A to play", hero_lines);
             }
             cursor.update();
             animate_camp(++frame);
@@ -1082,20 +1133,6 @@ scene title_scene(save_data& save)
                 menu_item = next;
                 dirty = true;
                 bn::sound_items::sfx_select.play(0.3);
-            }
-            else if(bn::keypad::l_pressed() || bn::keypad::r_pressed())
-            {
-                int step = bn::keypad::r_pressed() ? 1 : -1;
-                do
-                {
-                    save.active_hero = (save.active_hero + step + 3) % 3;
-                }
-                while(save.active_hero == 1 && !has_kael);
-                store_save(save);
-                avatar.set_hero_variant(save.active_hero);
-                avatar.update(motor, 2);
-                dirty = true;
-                bn::sound_items::sfx_select.play(0.5);
             }
             else if(bn::keypad::a_pressed())
             {
@@ -1222,7 +1259,16 @@ scene title_scene(save_data& save)
         };
 
         int station = -1;
-        if(near(gate_w, 42))
+        for(const seated_hero& hero : seated_heroes)
+        {
+            if(near(hero_places[hero.hero],18)) { station = 8 + hero.hero; break; }
+        }
+        camp_roster_probe.hovered = station >= 8 ? station-8 : -1;
+        if(station >= 8)
+        {
+            // The warrior takes priority over the nearby fire's stoke prompt.
+        }
+        else if(near(gate_w, 42))
         {
             station = 0;  // North Expedition Gateway
         }
@@ -1233,10 +1279,6 @@ scene title_scene(save_data& save)
         else if(has_pip && (near(pip_w, 34) || near(stall_w, 28)))
         {
             station = 5;  // NE Quarter: Pip's Gem Bazaar -> Gem Shop
-        }
-        else if(has_kael && near(kael_w, 26))
-        {
-            station = 6;  // Seated playable warrior by the Campfire -> Swap Hero!
         }
         else if(has_kael && (near(rack_w, 28) || (tier >= 2 && near(dummy_w, 28))))
         {
@@ -1263,6 +1305,20 @@ scene title_scene(save_data& save)
 
         if(bn::keypad::a_pressed() && station >= 0)
         {
+            if(station >= 8)
+            {
+                int chosen = station - 8;
+                save.active_hero = chosen;
+                store_save(save);
+                motor.reset(hero_places[chosen], chosen == 2 || chosen == 3 ? -1 : 1,
+                            chosen == 1 || chosen == 3 ? 1 : -1);
+                avatar.set_hero_variant(chosen);
+                avatar.update(motor,2);
+                rebuild_heroes();
+                ++camp_roster_probe.switches;
+                bn::sound_items::sfx_select.play(0.6);
+                hovered_station = -2;
+            }
             if(station == 0)
             {
                 bn::sound_items::sfx_select.play(0.6);
@@ -1304,15 +1360,6 @@ scene title_scene(save_data& save)
             if(station == 5)
             {
                 open_gem_shop(frame);
-                hovered_station = -2;
-            }
-            if(station == 6)
-            {
-                save.active_hero = (save.active_hero + 1) % 3;
-                store_save(save);
-                avatar.set_hero_variant(save.active_hero);
-                rebuild_camp_tier(tier);
-                bn::sound_items::sfx_ember.play(0.7);
                 hovered_station = -2;
             }
             if(station == 7)

@@ -7,7 +7,7 @@ from build_throw_art import rgba
 from build_rose_attack_preview import pose_at
 from rose_chain_knife import render as chain_render
 
-OUT=ROOT/'build/hero-tiger'
+OUT=ROOT/'build/hero-tiger-feral'
 LEAD=12
 
 def export(name,image,palette,height):
@@ -17,7 +17,7 @@ def export(name,image,palette,height):
 def main():
     spec=json.loads((ROOT/'docs/art/hero-tiger.json').read_text());report=build(ROOT/'docs/art/hero-tiger.json',OUT)
     body=Image.open(OUT/'hero_tiger_se.png').convert('RGBA');palette=report['palette']
-    source=Image.open(ROOT/'art/source/hero_tiger/v001-claw-fighter/tiger-se.png').convert('RGBA')
+    source=Image.open((ROOT/'docs/art'/spec['source']).resolve()).convert('RGBA')
     # Source transparency cleanup is the same alpha cutoff used by the native pipeline.
     source.putalpha(source.getchannel('A').point(lambda a:a if a>=128 else 0))
     cw,ch=source.width/8,source.height/4

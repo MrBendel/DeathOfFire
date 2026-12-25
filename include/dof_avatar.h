@@ -27,7 +27,7 @@ namespace dof
         void update(const hero_motor& motor, int max_charges, bool flash = false, bool blink = false,
                     int attack_tick = -1, int attack_face_x = 1, int attack_face_y = 1,
                     int throw_tick = -1, int throw_face_x = 0, int throw_face_y = -1,
-                    int spin_tick = -1);
+                    int spin_tick = -1, int swing_stage = 1, int slash_level = 0);
 
         [[nodiscard]] int frame_index() const { return _shown_frame; }
 
@@ -42,7 +42,7 @@ namespace dof
             _sprite.set_blending_enabled(occluded);
         }
 
-        // Switch playable hero palette (0 = Sky, 1 = Ash).
+        // 0 = Sky, 1 = Kael, 2 = Sai, 3 = Rose.
         void set_hero_variant(int variant);
 
         void clear_effects();
@@ -82,6 +82,14 @@ namespace dof
         int _shown_frame = 0;
         int _tick = 0;
         int _dash_tick = 0;
+        int _variant = 0;
+        bn::vector<bn::sprite_ptr, 4> _sai_rings;
+        int _sai_ring_age[2] = { -1000, -1000 };
+        bool _sai_ring_spin[2] = { false, false };
+
+        void _update_sai(const hero_motor& motor, int max_charges, bool flash, bool blink,
+                         int attack_tick, int face_x, int face_y, int throw_tick,
+                         int spin_tick, int swing_stage, int slash_level);
 
         void _update_pips(int charges, int max_charges);
     };

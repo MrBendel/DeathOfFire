@@ -91,13 +91,14 @@ namespace
     {
 
     public:
-        lab() :
+        explicit lab(int hero_variant) :
             _camera(bn::camera_ptr::create(0, 0)),
             _bg(bn::regular_bg_items::lab_floor.create_bg(0, 0)),
             _avatar(_camera),
             _text(common::variable_8x8_sprite_font)
         {
             _bg.set_camera(_camera);
+            _avatar.set_hero_variant(hero_variant);
             _motor.reset(bn::fixed_point(0, 0), 0, 1);
             show_help();
         }
@@ -303,9 +304,9 @@ namespace
     };
 }
 
-scene lab_scene()
+scene lab_scene(int hero_variant)
 {
-    lab l;
+    lab l(hero_variant);
     return l.run();
 }
 

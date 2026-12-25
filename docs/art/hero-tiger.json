@@ -1,6 +1,6 @@
 {
   "name": "hero_tiger_se",
-  "source": "../../art/source/hero_tiger/v001-claw-fighter/tiger-se.png",
+  "source": "../../art/source/hero_tiger/v003-feral-animations/tiger-se.png",
   "grid": [
     8,
     4
@@ -167,6 +167,6 @@
       "loop": false
     }
   ],
-  "display_name": "Tiger hybrid / steel claws",
+  "display_name": "Feral tiger hybrid / steel claws",
   "preview_note": "Launch pose is held while the mechanical gauntlet extends/recalls; cell20 omitted because the housing appears reattached prematurely."
 }

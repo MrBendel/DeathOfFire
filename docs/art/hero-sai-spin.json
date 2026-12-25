@@ -1,0 +1,93 @@
+{
+  "name": "hero_sai_spin",
+  "source": "../../art/source/hero_sai/v003-bright-red-hair/spin.png",
+  "grid": [
+    4,
+    2
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "source_anchor": [
+    0.5,
+    0.95
+  ],
+  "target_anchor": [
+    16,
+    29
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302830",
+    "#484048",
+    "#885838",
+    "#c09058",
+    "#e8c090",
+    "#f0e0c0",
+    "#283838",
+    "#486058",
+    "#504058",
+    "#f03838",
+    "#684830",
+    "#b08030",
+    "#e0b858",
+    "#909098",
+    "#d0d8d8"
+  ],
+  "palette_note": "Human sai fighter: bright scarlet-red hair, tan skin, teal vest, plum trousers, ochre sash, silver sai. Shared15opaque RGB555 palette for body and approved ring swipes.",
+  "clips": [
+    {
+      "name": "spin",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "ticks_60hz": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "loop": false,
+      "events": {
+        "launch_tick": 4,
+        "full_back_pose": 4,
+        "landing_tick": 12,
+        "ready_tick": 14
+      }
+    }
+  ],
+  "display_name": "Human sai fighter / spin",
+  "preview_note": "Original human sai animation candidate, not a replacement for tiger sources or runtime character.",
+  "playback": {
+    "hop_pixels": [
+      0,
+      0,
+      2,
+      4,
+      4,
+      3,
+      1,
+      0
+    ],
+    "hflip_poses": [],
+    "root": [
+      120,
+      105
+    ],
+    "note": "Authored front, right-side, full-back, left-side and front facings. Four-pixel hop and8/4forward lunge applied during playback."
+  }
+}

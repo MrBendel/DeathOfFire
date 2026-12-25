@@ -1,0 +1,74 @@
+{
+  "name": "hero_tiger_savage_combo",
+  "source": "../../art/source/hero_tiger/v005-savage-combo/combo.png",
+  "grid": [
+    4,
+    2
+  ],
+  "frame_size": [
+    64,
+    64
+  ],
+  "source_anchor": [
+    0.5,
+    0.89
+  ],
+  "target_anchor": [
+    28,
+    54
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302830",
+    "#684830",
+    "#c09058",
+    "#e0b858",
+    "#f8f0e0",
+    "#283838",
+    "#486058",
+    "#504058",
+    "#786878",
+    "#909098",
+    "#d0d8d8",
+    "#b08030",
+    "#a84030",
+    "#e08040",
+    "#602838"
+  ],
+  "palette_note": "Combined choreography study with copper/crimson tails and ivory impact. 15 opaque RGB555 colors.",
+  "clips": [
+    {
+      "name": "combo",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "ticks_60hz": [
+        2,
+        2,
+        3,
+        2,
+        1,
+        3,
+        2,
+        2
+      ],
+      "loop": false,
+      "events": {
+        "first_impact_tick": 4,
+        "second_impact_tick": 10
+      }
+    }
+  ],
+  "display_name": "Tiger / chained low rake and rising hook",
+  "preview_note": "Integrated body+VFX choreography candidate, not a production hero atlas. Native64 tile, approximately32px body. Stream one frame; split body and VFX for game integration. No motion of root or effect canvas.",
+  "scale": 0.0992108229988726
+}

@@ -1,0 +1,95 @@
+{
+  "name": "hero_tiger_hop_spin",
+  "source": "../../art/source/hero_tiger/v006-hop-spin/spin.png",
+  "grid": [
+    4,
+    2
+  ],
+  "frame_size": [
+    32,
+    32
+  ],
+  "source_anchor": [
+    0.5,
+    0.89
+  ],
+  "target_anchor": [
+    16,
+    29
+  ],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": [
+    "#f800f8",
+    "#302830",
+    "#484048",
+    "#885838",
+    "#c09058",
+    "#e8c090",
+    "#f0e0c0",
+    "#283838",
+    "#486058",
+    "#504058",
+    "#786878",
+    "#684830",
+    "#b08030",
+    "#e0b858",
+    "#909098",
+    "#d0d8d8"
+  ],
+  "palette_note": "Original tiger hybrid: warm gold skin/hair/stripes, deep teal vest, plum trousers, ochre sash, silver steel; 15 opaque RGB555 colors.",
+  "clips": [
+    {
+      "name": "spin",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "ticks_60hz": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "loop": false,
+      "events": {
+        "launch_tick": 4,
+        "full_back_pose": 4,
+        "landing_tick": 12,
+        "ready_tick": 14
+      }
+    }
+  ],
+  "display_name": "Tiger / short hop360claw spin",
+  "preview_note": "Body-only32px hopspin, same palette as approved ring swipes. Ground root fixed. Hop offset applied in playback, not baked. Four-pixel peak, no forward movement. Source low-alpha haze removed by native threshold128. Candidate, no runtime integration.",
+  "playback": {
+    "hop_pixels": [
+      0,
+      0,
+      2,
+      4,
+      4,
+      3,
+      1,
+      0
+    ],
+    "hflip_poses": [
+      5
+    ],
+    "root": [
+      120,
+      105
+    ],
+    "note": "Pose5 is mirrored at display time to supply opposite profile; hardware HFLIP requires no extra native tiles."
+  }
+}

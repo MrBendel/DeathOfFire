@@ -61,7 +61,14 @@
     "test:streak": "node scripts/tests/test_streak_rom.mjs",
     "test:fall": "node scripts/tests/test_fall_rom.mjs",
     "bundle": "node scripts/bundle.mjs",
-    "core": "bash harness/core/build.sh"
+    "core": "bash harness/core/build.sh",
+    "art:sai:install": "python scripts/install_sai_art.py",
+    "art:rose:install": "python scripts/install_rose_art.py",
+    "art:camp-heroes": "python scripts/install_camp_heroes.py",
+    "test:sai": "node scripts/tests/test_sai_rom.mjs",
+    "test:rose": "node scripts/tests/test_rose_rom.mjs",
+    "test:camp-heroes": "node scripts/tests/test_camp_heroes_rom.mjs",
+    "test:playable-damage": "node scripts/tests/test_playable_damage_rom.mjs"
   },
   "engines": {
     "node": ">=22"

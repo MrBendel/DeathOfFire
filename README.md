@@ -17,6 +17,24 @@ Warden. Die and you keep your embers to spend at the Hearth. Win and the
 | Start / A | Choose on the title menu: Descend, Movement Lab, The Hearth |
 | Select in camp | Open the camp menu (cards, Hearth, Bestiary, training) |
 
+## Playable warriors and the campfire
+
+Sky (cyan-haired dagger rogue), Sai (red-haired paired-sai fighter), and Rose
+(pink-haired swordswoman) are playable. Walk up to an inactive warrior around
+the campfire and press **A**: they stand up under your control, and your previous
+warrior returns to their own place. The choice is saved between runs. Sky warms
+her hands, Sai whittles a stick, and Rose reads a book while resting. Their combat
+weapons are put away in these idle animations. Rescued Kael retains his own seat.
+
+Sai chains two strikes into a third-press low hop-spin. Rose chains forehand,
+return cut and heavy cleave into a fourth-press grounded sword spin. **B** cancels
+into a dash; **R** launches a returning sai or a chained knife, respectively.
+The Movement Lab also uses your selected warrior. Runtime artwork is committed
+under `graphics/`; regenerating it uses the private original sources:
+`npm run art:sai:install`, `npm run art:rose:install`, `npm run art:camp-heroes`.
+
+ROM checks: `npm run test:camp-heroes`, `npm run test:sai`, `npm run test:rose`.
+
 ## Bestiary
 
 Choose **Bestiary** in the camp menu (SELECT) to browse all eight current enemies. Left/right changes

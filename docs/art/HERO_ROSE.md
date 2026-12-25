@@ -111,3 +111,28 @@ Rebuild with `python scripts/build_rose_special_preview.py`. Phone previews:
 preview names also now point to the chain version. No production sprites,
 combat rules or saves change. The chain atlas has 64 original rotations;
 stream/reuse only needed frames rather than allocating the whole atlas at once.
+
+## Playable ROM character
+
+Rose is saved variant3, available from the campfire without a rescue gate.
+Approach her reading spot and press A to take control; the previous warrior
+returns to their own activity. Her sword is put away while she reads.
+
+`scripts/install_rose_art.py` combines the approved front art/combo/specials
+with directional running, rear attacks and fall poses from
+`art/source/hero_rose/v006-runtime-poses/`. It installs88 native32px body frames,
+the original steel knife, and a blue grounded spin split into two64x32 halves.
+Combat uses forehand/return/heavy timings15/15/21, with buffered links at12/12/17,
+then the fourth press triggers a19-tick grounded spin with a small six-unit step.
+R throws a knife on the existing extend/recall chain. Movement, dash, falls,
+death and hurt flicker use her own body art. Front/rear movement and attacks
+are authored; west mirrors east. Ranged body poses currently use the front view.
+
+All conversion findings are source-edge/intentional omitted-cell findings;
+the directional kit pivot was adjusted to eliminate native canvas clipping.
+Further hand cleanup of the old base run/source blade boundaries can improve
+the final pixels. Runtime32px frames stream rather than allocating the atlas.
+
+Rebuild with `npm run art:rose:install`. `npm run test:rose` verifies the live
+ROM's distinct cuts, grounded spin, back view, returning knife, directional
+movement and dash cancellation. `test:camp-heroes` verifies swaps and saves.
