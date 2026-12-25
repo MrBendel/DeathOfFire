@@ -28,6 +28,7 @@ namespace dof
         int active_hero;   // 0 = Sky, 1 = Kael
         int camp_level;    // 0..3 (Camp Lv 1..4), raised by stoking the central Campfire
         int run_blessing;  // 0 = none, 1 = +1 Max Heart bought at Pip's Bazaar for next run
+        int camp_layout;   // packed plot assignment for the 4 quarters (0 = default NW/NE/SW/SE)
     };
 
     struct hearth_upgrade
@@ -51,6 +52,8 @@ namespace dof
     int camp_tier(const save_data& save);
     int camp_stoke_cost(int current_tier);
     int hearth_cap_for_tier(int tier, int index);
+    int quarter_plot(const save_data& save, int quarter);
+    void swap_camp_plots(save_data& save, int plot_a, int plot_b);
 
     save_data load_save();
     void store_save(const save_data& save);

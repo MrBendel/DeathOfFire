@@ -32,6 +32,7 @@
 #include "bn_sprite_items_camp_pavilion.h"
 #include "bn_sprite_items_camp_npcs.h"
 #include "bn_sprite_items_camp_stations.h"
+#include "bn_sprite_items_camp_buildings.h"
 #include "bn_sprite_items_hero_ash.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_door_forest.h"
@@ -136,39 +137,40 @@ scene title_scene(save_data& save)
     bn::fixed_point start_world = camp_screen_to_world(0, 42);
     motor.reset(start_world, 0, -1);
 
-    // Key camp station & resident physical quarter coordinates (512x256 clearing)
+    // Key central camp coordinates (512x256 clearing)
     const bn::fixed_point fire_w = camp_screen_to_world(0, 14);
     const bn::fixed_point gate_w = camp_screen_to_world(0, -82);
     const bn::fixed_point braz_l = camp_screen_to_world(-46, -68);
     const bn::fixed_point braz_r = camp_screen_to_world(46, -68);
     const bn::fixed_point barrel_a = camp_screen_to_world(-34, -8);
 
-    // 1. NW Quarter — Bram's Card Forge (Anvil -> Forge Tent + Coal Furnace -> Brazier & Supplies)
-    const bn::fixed_point bram_w     = camp_screen_to_world(-96, -2);
-    const bn::fixed_point anvil_w    = camp_screen_to_world(-122, 4);
-    const bn::fixed_point furnace_w  = camp_screen_to_world(-74, -12);
-    const bn::fixed_point tent_w     = camp_screen_to_world(-118, -32);
-    const bn::fixed_point barrel_b   = camp_screen_to_world(-146, 12);
-    const bn::fixed_point braz_nw    = camp_screen_to_world(-62, -26);
+    // 4 Rearrangeable Camp Plots (0=NW, 1=NE, 2=SW, 3=SE) so players can move any building/quarter!
+    struct plot_geom
+    {
+        int bld_x, bld_y;
+        int npc_x, npc_y;
+        int p1_x,  p1_y;
+        int p2_x,  p2_y;
+        int brz_x, brz_y;
+        int brl_x, brl_y;
+        int cam_x, cam_y;
+    };
+    static constexpr plot_geom camp_plots[4] = {
+        // 0: NW Plot
+        { -116, -38,  -86, -12, -124,  -6,  -62, -20,  -56, -36, -148,  -8,  -92, -24 },
+        // 1: NE Plot
+        {  116, -38,   86, -12,  124,  -6,   62, -20,   56, -36,  148,  -8,   92, -24 },
+        // 2: SW Plot
+        { -116,  62,  -80,  64,  -56,  56, -144,  74,  -60,  78, -148,  56,  -92,  46 },
+        // 3: SE Plot
+        {  116,  62,   80,  64,   56,  56,  144,  74,   60,  78,  148,  56,   92,  46 },
+    };
 
-    // 2. NE Quarter — Pip's Gem Bazaar (Gem Stall -> Timber Pavilion -> Market Brazier & Supplies)
-    const bn::fixed_point pip_w      = camp_screen_to_world(96, -2);
-    const bn::fixed_point stall_w    = camp_screen_to_world(122, 4);
-    const bn::fixed_point pav_w      = camp_screen_to_world(118, -28);
-    const bn::fixed_point barrel_c   = camp_screen_to_world(146, 12);
-    const bn::fixed_point braz_ne    = camp_screen_to_world(64, -24);
-
-    // 3. SW Quarter — Vesper's Ember Sanctum (Runestone -> Scholar Tent -> Sacred Brazier)
-    const bn::fixed_point vesper_w   = camp_screen_to_world(-86, 54);
-    const bn::fixed_point rune_w     = camp_screen_to_world(-64, 46);
-    const bn::fixed_point tent2_w    = camp_screen_to_world(-134, 62);
-    const bn::fixed_point braz_sw    = camp_screen_to_world(-62, 72);
-
-    // 4. SE Quarter — Kael's Warrior Camp (Weapon Rack -> Training Dummy & Pennant -> Watch Brazier)
-    const bn::fixed_point kael_w     = camp_screen_to_world(86, 52);
-    const bn::fixed_point rack_w     = camp_screen_to_world(114, 46);
-    const bn::fixed_point dummy_w    = camp_screen_to_world(142, 68);
-    const bn::fixed_point braz_se    = camp_screen_to_world(70, 66);
+    // Dynamic interaction positions updated whenever Camp rebuilds or buildings are moved
+    bn::fixed_point bram_w, anvil_w, furnace_w, tent_w;
+    bn::fixed_point pip_w, stall_w;
+    bn::fixed_point vesper_w, rune_w;
+    bn::fixed_point kael_w, rack_w, dummy_w;
 
     // Always-present Campfire + North Expedition Gateway + starter supply barrel
     bn::sprite_ptr campfire = bn::sprite_items::camp_fire.create_sprite(project(fire_w, 10), 0);
@@ -183,7 +185,7 @@ scene title_scene(save_data& save)
     b0.set_camera(camera);
     b0.set_z_order(depth_z(barrel_a));
 
-    // Growing camp structures + modular station props + rescued camp residents
+    // Growing bespoke camp buildings + modular station props + rescued camp residents
     bn::vector<bn::sprite_ptr, 16> tier_props;
     bn::vector<bn::sprite_ptr, 8> station_props;
     bn::vector<bn::sprite_ptr, 6> braziers;
@@ -200,19 +202,14 @@ scene title_scene(save_data& save)
     bool has_pip = false;
     bool has_kael = false;
 
-    auto add_large_structure = [&](const bn::sprite_item& item, const bn::fixed_point& world_pos)
+    auto add_building = [&](const bn::fixed_point& world_pos, int frame_idx)
     {
-        // Native 1:1 4-quadrant 128x128 sprite (anchored on row 124 -> center lift = 60)
-        bn::fixed_point c = project(world_pos, 60);
-        int z = depth_z(world_pos);
-        static constexpr int qx[4] = { -32, 32, -32, 32 };
-        static constexpr int qy[4] = { -32, -32, 32, 32 };
-        for(int q = 0; q < 4; ++q)
+        // Bespoke 64x64 Camp Building (bottom-anchored lift = 28 -> walks cleanly in front & behind!)
+        if(auto s = bn::sprite_items::camp_buildings.create_sprite_optional(project(world_pos, 28), frame_idx))
         {
-            bn::sprite_ptr s = item.create_sprite(c.x().round_integer() + qx[q], c.y().round_integer() + qy[q], q);
-            s.set_camera(camera);
-            s.set_z_order(z);
-            tier_props.push_back(bn::move(s));
+            s->set_camera(camera);
+            s->set_z_order(depth_z(world_pos));
+            tier_props.push_back(bn::move(*s));
         }
     };
 
@@ -295,66 +292,90 @@ scene title_scene(save_data& save)
         has_pip    = ((save.rescued_mask & rescue_shop) != 0) || (t >= 2);
         has_kael   = ((save.rescued_mask & rescue_ash) != 0) || (t >= 3);
 
-        // 1. NW Quarter — Bram's Card Forge (expands: Anvil -> Forge Tent + Coal Furnace -> Brazier + Barrel)
-        if(has_bram)
+        // 0. Bram's Card Forge (Anvil -> Bespoke Forge Hall + Coal Furnace -> Brazier & Barrel)
         {
-            add_resident(bram_w, 0, false);
-            add_station_prop(anvil_w, 0);
-            if(t >= 2)
+            const plot_geom& pg = camp_plots[quarter_plot(save, 0)];
+            bram_w    = camp_screen_to_world(pg.npc_x, pg.npc_y);
+            anvil_w   = camp_screen_to_world(pg.p1_x,  pg.p1_y);
+            furnace_w = camp_screen_to_world(pg.p2_x,  pg.p2_y);
+            tent_w    = camp_screen_to_world(pg.bld_x, pg.bld_y);
+            if(has_bram)
             {
-                add_large_structure(bn::sprite_items::camp_tent, tent_w);
-                add_station_prop(furnace_w, 1);
-            }
-            if(t >= 3)
-            {
-                add_barrel(barrel_b);
-                add_brazier(braz_nw);
+                add_resident(bram_w, 0, false);
+                add_station_prop(anvil_w, 0);
+                if(t >= 2)
+                {
+                    add_building(tent_w, 0);
+                    add_station_prop(furnace_w, 1);
+                }
+                if(t >= 3)
+                {
+                    add_barrel(camp_screen_to_world(pg.brl_x, pg.brl_y));
+                    add_brazier(camp_screen_to_world(pg.brz_x, pg.brz_y));
+                }
             }
         }
 
-        // 2. NE Quarter — Pip's Gem Bazaar (expands: Gem Stall -> Timber Pavilion -> Brazier + Barrel)
-        if(has_pip)
+        // 1. Pip's Gem Bazaar (Gem Stall -> Bespoke Bazaar Booth -> Brazier & Barrel)
         {
-            add_resident(pip_w, 2, false);
-            add_station_prop(stall_w, 2);
-            if(t >= 2)
+            const plot_geom& pg = camp_plots[quarter_plot(save, 1)];
+            pip_w   = camp_screen_to_world(pg.npc_x, pg.npc_y);
+            stall_w = camp_screen_to_world(pg.p1_x,  pg.p1_y);
+            if(has_pip)
             {
-                add_large_structure(bn::sprite_items::camp_pavilion, pav_w);
-            }
-            if(t >= 3)
-            {
-                add_barrel(barrel_c);
-                add_brazier(braz_ne);
+                add_resident(pip_w, 2, false);
+                add_station_prop(stall_w, 2);
+                if(t >= 2)
+                {
+                    add_building(camp_screen_to_world(pg.bld_x, pg.bld_y), 1);
+                }
+                if(t >= 3)
+                {
+                    add_barrel(camp_screen_to_world(pg.brl_x, pg.brl_y));
+                    add_brazier(camp_screen_to_world(pg.brz_x, pg.brz_y));
+                }
             }
         }
 
-        // 3. SW Quarter — Vesper's Ember Sanctum (expands: Runestone -> Scholar Tent -> Sacred Brazier)
-        if(has_vesper)
+        // 2. Vesper's Ember Sanctum (Runestone -> Bespoke Arcane Sanctum -> Sacred Brazier)
         {
-            add_resident(vesper_w, 4, false);
-            add_station_prop(rune_w, 3);
-            if(t >= 2)
+            const plot_geom& pg = camp_plots[quarter_plot(save, 2)];
+            vesper_w = camp_screen_to_world(pg.npc_x, pg.npc_y);
+            rune_w   = camp_screen_to_world(pg.p1_x,  pg.p1_y);
+            if(has_vesper)
             {
-                add_large_structure(bn::sprite_items::camp_tent, tent2_w);
-            }
-            if(t >= 3)
-            {
-                add_brazier(braz_sw);
+                add_resident(vesper_w, 4, false);
+                add_station_prop(rune_w, 3);
+                if(t >= 2)
+                {
+                    add_building(camp_screen_to_world(pg.bld_x, pg.bld_y), 2);
+                }
+                if(t >= 3)
+                {
+                    add_brazier(camp_screen_to_world(pg.brz_x, pg.brz_y));
+                }
             }
         }
 
-        // 4. SE Quarter — Kael's Warrior Camp (expands: Weapon Rack -> Training Dummy & Pennant -> Watch Brazier)
-        if(has_kael)
+        // 3. Kael's Warrior Lodge (Weapon Rack -> Bespoke Warrior Lodge + Dummy -> Watch Brazier)
         {
-            add_resident(kael_w, 0, true);
-            add_station_prop(rack_w, 4);
-            if(t >= 2)
+            const plot_geom& pg = camp_plots[quarter_plot(save, 3)];
+            kael_w  = camp_screen_to_world(pg.npc_x, pg.npc_y);
+            rack_w  = camp_screen_to_world(pg.p1_x,  pg.p1_y);
+            dummy_w = camp_screen_to_world(pg.p2_x,  pg.p2_y);
+            if(has_kael)
             {
-                add_station_prop(dummy_w, 5);
-            }
-            if(t >= 3)
-            {
-                add_brazier(braz_se);
+                add_resident(kael_w, 0, true);
+                add_station_prop(rack_w, 4);
+                if(t >= 2)
+                {
+                    add_building(camp_screen_to_world(pg.bld_x, pg.bld_y), 3);
+                    add_station_prop(dummy_w, 5);
+                }
+                if(t >= 3)
+                {
+                    add_brazier(camp_screen_to_world(pg.brz_x, pg.brz_y));
+                }
             }
         }
 
@@ -449,9 +470,130 @@ scene title_scene(save_data& save)
         }
     };
 
+    // Interactive Camp Layout Editor: glide camera across the 4 plots (NW/NE/SW/SE)
+    // and swap any two buildings + residents + station props, persisted to SRAM!
+    auto open_layout_editor = [&](int frame)
+    {
+        static constexpr const char* plot_names[4] = { "NW", "NE", "SW", "SE" };
+        static constexpr const char* quarter_names[4] = { "Forge", "Bazaar", "Sanctum", "Lodge" };
+        auto quarter_at_plot = [&](int pl) -> int
+        {
+            for(int q = 0; q < 4; ++q)
+            {
+                if(quarter_plot(save, q) == pl) return q;
+            }
+            return 0;
+        };
+
+        menu::direction_keys keys;
+        lines.clear();
+        help.clear();
+        prompt.clear();
+        bn::core::update();
+        hud.set_item(bn::regular_bg_items::menu_camp_bg);
+        rebuild_camp_tier(tier);
+
+        int sel_plot = 0;
+        int picked_plot = -1;
+        bool dirty = true;
+        bn::fixed_point edit_cam = camera.position();
+
+        while(true)
+        {
+            const plot_geom& pg = camp_plots[sel_plot];
+            edit_cam.set_x(edit_cam.x() + (bn::fixed(pg.cam_x) - edit_cam.x()) / 6);
+            edit_cam.set_y(edit_cam.y() + (bn::fixed(pg.cam_y) - edit_cam.y()) / 6);
+            camera.set_position(edit_cam.x().round_integer(), edit_cam.y().round_integer());
+
+            if(dirty)
+            {
+                dirty = false;
+                prompt.clear();
+                menu::plain_text(text);
+                text.set_left_alignment();
+                int q_cur = quarter_at_plot(sel_plot);
+                bn::string<32> msg;
+                if(picked_plot < 0)
+                {
+                    msg = plot_names[sel_plot];
+                    msg += ": ";
+                    msg += quarter_names[q_cur];
+                    msg += "  A:Move";
+                }
+                else
+                {
+                    int q_pick = quarter_at_plot(picked_plot);
+                    msg = "Move ";
+                    msg += quarter_names[q_pick];
+                    msg += " -> ";
+                    msg += plot_names[sel_plot];
+                }
+                write(-108, menu::help_y, msg, prompt);
+                add(bn::sprite_items::card_ui_keys, 74, menu::help_y, menu::key_b, prompt);
+                write(86, menu::help_y, "Done", prompt);
+            }
+
+            animate_camp(++frame);
+            bn::core::update();
+            keys.update();
+
+            int col = sel_plot & 1;
+            int row = sel_plot >> 1;
+            int n_col = keys.left ? 0 : keys.right ? 1 : col;
+            int n_row = keys.up ? 0 : keys.down ? 1 : row;
+            int next_plot = (n_row << 1) | n_col;
+            if(next_plot != sel_plot)
+            {
+                sel_plot = next_plot;
+                dirty = true;
+                bn::sound_items::sfx_select.play(0.35);
+            }
+            else if(bn::keypad::a_pressed())
+            {
+                if(picked_plot < 0)
+                {
+                    picked_plot = sel_plot;
+                    bn::sound_items::sfx_select.play(0.6);
+                    dirty = true;
+                }
+                else
+                {
+                    if(picked_plot != sel_plot)
+                    {
+                        swap_camp_plots(save, picked_plot, sel_plot);
+                        store_save(save);
+                        rebuild_camp_tier(tier);
+                        bn::sound_items::sfx_ember.play(0.75);
+                    }
+                    else
+                    {
+                        bn::sound_items::sfx_select.play(0.4);
+                    }
+                    picked_plot = -1;
+                    dirty = true;
+                }
+            }
+            else if(bn::keypad::b_pressed() || bn::keypad::select_pressed())
+            {
+                if(picked_plot >= 0)
+                {
+                    picked_plot = -1;
+                    bn::sound_items::sfx_select.play(0.4);
+                    dirty = true;
+                }
+                else
+                {
+                    break;
+                }
+            }
+        }
+        bn::sound_items::sfx_select.play(0.5);
+        prompt.clear();
+    };
+
     // Central Campfire: Stoke the Fire with Embers to level up the Camp (Lv 1 -> 4),
-    // expanding physical quarters and unlocking deeper capabilities for every recruit!
-    auto open_stoke_fire = [&](int frame)
+    // or enter Move Buildings mode to rearrange your Camp quarters!
+    auto open_stoke_fire = [&](int frame) -> bool
     {
         menu::direction_keys keys;
         prompt.clear();
@@ -460,6 +602,8 @@ scene title_scene(save_data& save)
         bn::core::update();
         hud.set_item(bn::regular_bg_items::menu_camp_open_bg);
 
+        int sel = 0;
+        bool enter_edit = false;
         bool dirty = true;
         menu::hand_cursor cursor(-108, -14, 0);
         while(true)
@@ -493,6 +637,9 @@ scene title_scene(save_data& save)
                     write(-96, -16, row, lines);
                 }
 
+                menu::plain_text(text);
+                write(-96, 6, "Move Camp", lines);
+
                 // Right panel: recruited count + next Camp Level capability unlocks
                 int rescued = 0;
                 if(save.rescued_mask & rescue_sage)  ++rescued;
@@ -506,7 +653,13 @@ scene title_scene(save_data& save)
                 write(32, -42, rec, lines);
 
                 menu::color_text(text, fonts.dim);
-                if(tier == 0)
+                if(sel == 1)
+                {
+                    write(32, -20, "Swap any of", lines);
+                    write(32, -5,  "the 4 Camp", lines);
+                    write(32, 10,  "buildings!", lines);
+                }
+                else if(tier == 0)
                 {
                     write(32, -20, "Lv2 Unlocks:", lines);
                     write(32, -5,  "Fuse, Pack", lines);
@@ -531,10 +684,17 @@ scene title_scene(save_data& save)
                     write(32, 10,  "Unlocked!", lines);
                 }
 
-                cursor.point_at(-107, -13);
-                help.draw(text, at_max ? "The flame burns at full power!" :
-                                can_stoke ? "A: Stoke Fire to level up!" : "Need more Embers!",
-                          can_stoke);
+                cursor.point_at(-107, -13 + sel * 22);
+                if(sel == 1)
+                {
+                    help.draw(text, "A: Rearrange Camp buildings", true);
+                }
+                else
+                {
+                    help.draw(text, at_max ? "The flame burns at full power!" :
+                                    can_stoke ? "A: Stoke Fire to level up!" : "Need more Embers!",
+                              can_stoke);
+                }
                 draw_header();
             }
             cursor.update();
@@ -542,8 +702,20 @@ scene title_scene(save_data& save)
             bn::core::update();
             keys.update();
 
-            if(bn::keypad::a_pressed())
+            int next = keys.up ? 0 : keys.down ? 1 : sel;
+            if(next != sel)
             {
+                sel = next;
+                dirty = true;
+                bn::sound_items::sfx_select.play(0.3);
+            }
+            else if(bn::keypad::a_pressed())
+            {
+                if(sel == 1)
+                {
+                    enter_edit = true;
+                    break;
+                }
                 if(can_stoke)
                 {
                     save.embers -= cost;
@@ -569,6 +741,7 @@ scene title_scene(save_data& save)
         bn::core::update();
         hud.set_item(bn::regular_bg_items::menu_camp_bg);
         rebuild_camp_tier(tier);
+        return enter_edit;
     };
 
     // Pip, the Gem Peddler: expanding Bazaar whose wares unlock as you Stoke the Fire!
@@ -1007,7 +1180,10 @@ scene title_scene(save_data& save)
             }
             if(station == 7)
             {
-                open_stoke_fire(frame);
+                if(open_stoke_fire(frame))
+                {
+                    open_layout_editor(frame);
+                }
                 hovered_station = -2;
             }
         }

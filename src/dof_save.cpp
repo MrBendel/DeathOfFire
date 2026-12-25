@@ -77,6 +77,38 @@ int hearth_cap_for_tier(int tier, int index)
     return bn::min(hard_max, bn::clamp(tier, 0, 3) + 1);
 }
 
+int quarter_plot(const save_data& save, int quarter)
+{
+    if(quarter < 0 || quarter >= 4)
+    {
+        return 0;
+    }
+    if((save.camp_layout & 0x100) == 0)
+    {
+        return quarter;  // default: 0=NW, 1=NE, 2=SW, 3=SE
+    }
+    return (save.camp_layout >> (quarter * 2)) & 3;
+}
+
+void swap_camp_plots(save_data& save, int plot_a, int plot_b)
+{
+    if(plot_a == plot_b || plot_a < 0 || plot_a >= 4 || plot_b < 0 || plot_b >= 4)
+    {
+        return;
+    }
+    int p[4];
+    for(int q = 0; q < 4; ++q)
+    {
+        p[q] = quarter_plot(save, q);
+    }
+    for(int q = 0; q < 4; ++q)
+    {
+        if(p[q] == plot_a) p[q] = plot_b;
+        else if(p[q] == plot_b) p[q] = plot_a;
+    }
+    save.camp_layout = 0x100 | (p[0]) | (p[1] << 2) | (p[2] << 4) | (p[3] << 6);
+}
+
 save_data load_save()
 {
     save_data save;
