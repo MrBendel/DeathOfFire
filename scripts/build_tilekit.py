@@ -494,11 +494,19 @@ def biome_kit(name):
     tile('emblem', clipped(face(crop(s['ground'], 1, 1), flat)))
     if name == 'desert':
         tile('deep', [[dithered(HAZE, x, y) if in_diamond(x, y) else 0 for x in range(TW)] for y in range(TH)])
-        rim = gorge_rim()
+    if name in RIMS:
+        rim = gorge_rim(*RIMS[name])
         tile('bank_se', rim)
         tile('bank_s', [[a or b for a, b in zip(ra, rb)] for ra, rb in zip(rim, flip(rim))])
     for i in range(CLIFF_SLICES):
-        kit[f'cliff{i}'] = (gorge_cliff(i), 0, 0) if name == 'desert' else empty
+        kit[f'cliff{i}'] = (gorge_cliff(i), 0, 0) if name == 'desert' else \
+            (river_cliff(name, s, i), 0, 0) if name in RIVER_CLIFFS else empty
+    tones = BRIDGE_TONES.get(name)
+    if tones:
+        kit['bridge'] = (bridge_deck(tones), -8, -8)
+    kit['bridge_side'] = (bridge_side(tones, lambda b: SLAB), -8, -8) if tones else empty
+    kit['arch_far'] = (bridge_side(tones, arch('far')), -8, -8) if tones else empty
+    kit['arch_near'] = (bridge_side(tones, arch('near')), -8, -8) if tones else empty
     return kit
 
 
@@ -514,6 +522,108 @@ BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 def dithered(rgb, x, y):
     k = (BAYER[y & 3][x & 3] - 7.5) * 1.1
     return nearest(tuple(v + k for v in rgb), range(1, 16))
+
+
+# The other gorges end in the moving water, far below. Their rock is 48 px of a
+# sheet, there and back: (sheet, quarter, first column, lip there, lip slope, depth).
+RIVER_DEPTH = 84
+RIVER_CLIFFS = {'cavern': ('cliff', (0, 1), 150, 266, -.74, 46), 'frost': ('banks', (1, 0), 212, 207, -.35, 50)}
+RIMS = {'desert': (7, 6, 3), 'cavern': (7, 6, 1), 'frost': (8, 6, 3)}       # ground, its edge, the dark under it
+
+
+def river_cliff(name, sheets, part):
+    sheet, corner, first, lip0, slope, depth = RIVER_CLIFFS[name]
+    src = quarter(sheets[sheet], *corner).load()
+    lit, edge, dark = RIMS[name]
+    g = [[0] * 32 for _ in range(16 + RIVER_DEPTH + 14)]
+    for x in range(32):
+        t = part * 32 + x
+        t = t if t < 48 else 95 - t
+        lip = 15 - x // 2
+        for d in range(RIVER_DEPTH + 14):
+            y = lip + d
+            order = BAYER[y & 3][x & 3]
+            if d >= RIVER_DEPTH:                # its shadow on the water
+                if order < 4:
+                    g[y][x] = 1
+                continue
+            if d > RIVER_DEPTH - 16 and order < d - (RIVER_DEPTH - 16):
+                continue
+            k = 1.05 - .6 * d / RIVER_DEPTH
+            p = src[first + t, round(lip0 + slope * t + depth * d / RIVER_DEPTH)]
+            g[y][x] = dithered(tuple(v * k for v in p), x, y)
+        for d in range(CRUMBS[x]):
+            g[lip + d][x] = lit if d < CRUMBS[x] - 1 else edge
+        g[lip + CRUMBS[x]][x] = dark
+    return g
+
+
+# Stone bridges are built to the grid, for crossing along v ("/"): the deck runs
+# from one edge of its cell to the other, so spans of any length join up and
+# their ends lie flush with the ground. a goes across, b along, both 0 to 1.
+# From light to dark: caps, deck, joints, side, its joints, the underside.
+BRIDGE_TONES = {'desert': (8, 7, 6, 5, 4, 2), 'cavern': (5, 4, 3, 3, 2, 1),
+                'frost': (8, 6, 5, 4, 3, 1), 'ember': (7, 6, 5, 4, 3, 1)}
+DECK_FROM, DECK_TO, KERB, KERB_HIGH = .10, .90, .13, 4
+SLAB, ARCH = 7, 17
+
+
+def bridge_canvas():
+    return [[0] * 80 for _ in range(72)]        # its corner is 8 px left of and above the cell's
+
+
+def bridge_put(g, a, b, down, colour):
+    x = int(8 + 32 + (a - b) * 32)
+    y = int(8 + (a + b) * 16 + down)
+    if 0 <= x < 80 and 0 <= y < 72:
+        g[y][x] = colour
+
+
+def bridge_deck(tones):
+    cap, deck, joint, side, side_joint, under = tones
+    g, steps = bridge_canvas(), 256
+    for i in range(int(DECK_FROM * steps), int(DECK_TO * steps)):
+        a = i / steps
+        far, near = a < DECK_FROM + KERB, a >= DECK_TO - KERB
+        for j in range(steps):
+            b = j / steps
+            if far or near:
+                for h in range(KERB_HIGH):
+                    bridge_put(g, a, b, -h, side)
+                inner = a > DECK_FROM + KERB * .6 if far else a > DECK_TO - KERB * .4
+                bridge_put(g, a, b, -KERB_HIGH, joint if int(b * 32) % 8 == 7 else deck if inner else cap)
+            else:
+                # Slabs in three rows, each row set off from the next.
+                row = (a - DECK_FROM - KERB) / (DECK_TO - DECK_FROM - 2 * KERB) * 3
+                along = (b * 3 + int(row) * .5) % 1
+                edge = along < .09 or row % 1 < .10
+                worn = (int(b * 3 + int(row) * .5) % 3 * 5 + int(row) * 3) % 4 == 0
+                bridge_put(g, a, b, 0, joint if edge or (worn and int(b * 64 + a * 64) % 3 == 0) else deck)
+        # nothing in front of the near kerb here: that's the side
+    return g
+
+
+def bridge_side(tones, thickness):
+    """The face below the near kerb; thickness(b) is how far it reaches down."""
+    cap, deck, joint, side, side_joint, under = tones
+    g = bridge_canvas()
+    for j in range(512):
+        b = j / 512
+        deep = thickness(b)
+        for d in range(-KERB_HIGH + 1, deep + 1):
+            c = side
+            if d == 1 or (d > 1 and (d % 5 == 0 or int(b * 32 + (d // 5 % 2) * 4) % 8 == 0)):
+                c = side_joint
+            if d >= deep - 1:
+                c = under
+            if deep:
+                bridge_put(g, DECK_TO, b, d, c)
+    return g
+
+
+def arch(end):
+    """How far the arch reaches down near the end where it meets the ground."""
+    return lambda b: round(SLAB + (ARCH - SLAB) * max(0, 1 - (b if end == 'far' else 1 - b) * 1.0) ** 2.2)
 
 
 def gorge_cliff(part):
@@ -538,15 +648,15 @@ def gorge_cliff(part):
     return g
 
 
-def gorge_rim():
+def gorge_rim(lit, edge_tone, dark):
     """The near side: a thin broken edge of ground against the drop."""
     g = [[0] * TW for _ in range(TH)]
     for x in range(32, TW):
         edge = 31 - (x - 32) // 2
         crumb = CRUMBS[x - 32]
         for d in range(crumb):
-            g[edge - d][x] = 7
-        g[edge - crumb][x] = 3
+            g[edge - d][x] = lit if d < crumb - 1 else edge_tone
+        g[edge - crumb][x] = dark
     return g
 
 
@@ -574,12 +684,12 @@ def arena_palette(name):
 if __name__ == '__main__':
     PAL = FOREST_PALETTE
     forest_kit = forest()
-    for unused in ('deep', 'emblem', 'cliff0', 'cliff1', 'cliff2'):
+    for unused in ('deep', 'emblem', 'cliff0', 'cliff1', 'cliff2', 'bridge_side', 'arch_far', 'arch_near'):
         forest_kit[unused] = ([[0] * 8 for _ in range(8)], 0, 0)
     write('forest', forest_kit, PAL, wooden=True)
     picture('forest', forest_kit, PAL)
     for biome in PALETTE_FROM:
         PAL = arena_palette(biome)
         biome_pieces = biome_kit(biome)
-        write(biome, biome_pieces, PAL, walls=biome != 'marsh', gorge=biome == 'desert', shades={'marsh': SHADES, 'frost': ICE_SHADES}.get(biome, ROCK_SHADES))
+        write(biome, biome_pieces, PAL, walls=biome != 'marsh', gorge=biome in RIMS, shades={'marsh': SHADES, 'frost': ICE_SHADES}.get(biome, ROCK_SHADES))
         picture(biome, biome_pieces, PAL)

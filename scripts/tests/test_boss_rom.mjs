@@ -44,9 +44,9 @@ assert.equal(p[13],63);assert.equal(p[15],63,'The sweep plays every pose');asser
 const passive=p;
 // This simple fighter wins about one time in five, in any arena, so it gets
 // a few goes, each from another moment and so in another arena.
-let combat,sawDebris=false,sawRing=false,sawThorns=false,chained=0,one=0,two=0,maxThorns,roarHp;
+let combat,sawDebris=false,sawRing=false,sawThorns=false,chained=0,one=0,two=0,maxThorns=0,roarHp;
 for(let go=0;go<16&&!combat;go++){
-boot(true,go*20);maxThorns=0;roarHp=-1;
+boot(true,go*20);roarHp=-1;
 for(let i=0;i<5000;i++){
  const b=probe(),m=ints('motor_probe',2),dx=(b[6]-m[0])/4096,dy=(b[7]-m[1])/4096,sx=dx-dy,sy=(dx+dy)/2,d=Math.hypot(sx,sy);
  let x=sx,y=sy,btn=0;
@@ -79,7 +79,8 @@ for(let i=0;i<5000;i++){
   if(x[33]>0&&!sawThorns){saveScreenshot(e,`${out}/roar-thorns.png`,3);sawThorns=true;}}
  if(i===500)saveScreenshot(e,`${out}/fight.png`,3);
  chained=Math.max(chained,p[24]);one=Math.max(one,p[27]);two=Math.max(two,p[28]);          // which attacks it picks varies from go to go
- if(p[22]){if(chained&&one&&two)combat=p;break;}
+ if(p[22]){if(chained&&one&&two&&maxThorns===3)combat=p;     // (no thorns grow right under Thornhide)
+ break;}
  if(ints('combat_probe',5)[4]<=0)break;
 }
 }

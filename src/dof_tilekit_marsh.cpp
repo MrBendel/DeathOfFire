@@ -587,7 +587,7 @@ namespace dof
             926, 928, 930, 932, 934, 936, 938, 940, 942, 944, 946, 948, 950, 952, 954, 956, 958, 960, 962, 964,
             966, 968, 970, 972, 974, 0, 0, 0, 976, 978, 980, 982, 0, 0, 984, 986, 988, 990, 992, 994,
             996, 998, 1000, 1002, 1004, 1006, 1008, 1010, 1012, 1014, 0, 0, 1016, 1018, 1020, 1022, 0, 0, 0, 0,
-            0,
+            0, 0, 0, 0,
         };
         // In kit_piece order (include/dof_tilekit.h).
         constexpr tilekit::piece pieces[] = {
@@ -618,6 +618,9 @@ namespace dof
             { 0, 0, 1, 1, 978 },   // cliff0
             { 0, 0, 1, 1, 979 },   // cliff1
             { 0, 0, 1, 1, 980 },   // cliff2
+            { 0, 0, 1, 1, 981 },   // bridge_side
+            { 0, 0, 1, 1, 982 },   // arch_far
+            { 0, 0, 1, 1, 983 },   // arch_near
         };
         static_assert(sizeof(pieces) / sizeof(pieces[0]) == int(kit_piece::count));
         constexpr bn::color colors[] = {

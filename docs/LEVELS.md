@@ -98,12 +98,26 @@ paint. Enemies use it to walk round corners and over bridges (`level::steer`).
 
 ## Deep gorges
 
-The desert's drops have cliffs on their far sides, 104 px tall, fading into haze.
-They're cut from the painted Twin Bridges room (`gorge_cliff` in
-`scripts/build_tilekit.py`), as three slices that run on from cell to cell. The
-painter does all of the haze first, then the cliffs from back to front, then the
-ground, so whatever is nearer covers them (`stamp_cliffs`). A kit with
-`gorge=True` and its own `cliff0` to `cliff2` gets the same.
+In the desert, cavern and frost the drops have tall cliffs on their far sides
+(`cliff0` to `cliff2`: three slices that run on from cell to cell).
+
+- **Desert:** 104 px, fading into haze, cut from the painted Twin Bridges room
+  (`gorge_cliff` in `scripts/build_tilekit.py`).
+- **Cavern, frost:** 84 px, darkening, then thinning out so the moving river
+  shows at the bottom. The rock comes from the tile sheets (`RIVER_CLIFFS`).
+
+The painter does the haze first, then the cliffs from back to front, then the
+ground, so whatever is nearer covers them (`stamp_cliffs`). For another biome,
+add it to `RIVER_CLIFFS` and `RIMS`.
+
+## Stone bridges
+
+Drawn to the grid by the kit builder, not cut from a sheet: the deck runs from
+one edge of its cell to the other, so ends lie flush with the ground and longer
+spans join up. The side below it is drawn before the ground, which hides its
+foot, and `arch_far` and `arch_near` make one arch from bank to bank however
+long the bridge is. The colours are in `BRIDGE_TONES`. The woods and the marsh
+keep their wooden bridges, cut from the sheets.
 
 ## Endless columns
 

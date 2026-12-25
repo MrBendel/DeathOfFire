@@ -26,6 +26,8 @@ namespace dof
         deep,                   // under water cells, where no layer shows through
         emblem,                 // set in the middle of the paving
         cliff0, cliff1, cliff2, // the drop below a gorge's upper left edge, in three slices
+        bridge_side,            // below a stone deck: drawn before the ground, which hides its foot
+        arch_far, arch_near,    // the same where the bridge meets the ground, up or down the screen
         count
     };
 

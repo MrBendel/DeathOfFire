@@ -58,8 +58,8 @@ for (let k = 0; k < ROUNDS * ALL; k++) {
   assert.equal(shapeOf(p), shape());
   assert.equal(p.failed, 0, `${tag}: a plan was found`);
   assert.equal(p.unreachable, 0, `${tag}: every floor cell can be reached`);
-  // (The desert's last resort only repeats one stretch of cliff.)
-  assert.ok(p.tiles <= 860 && p.thrift < (BIOMES[p.biome] === 'desert' ? 3 : 2), `${tag}: fits in ${p.tiles} tiles without cutting back to plain grass`);
+  // (In the acts with deep gorges the last resort only repeats one stretch of cliff.)
+  assert.ok(p.tiles <= 860 && p.thrift < (['desert', 'cavern', 'frost'].includes(BIOMES[p.biome]) ? 3 : 2), `${tag}: fits in ${p.tiles} tiles without cutting back to plain grass`);
   assert.ok(p.route >= 6, `${tag}: ${p.route} cells from start to end`);
   const [, , badSpots, badSolids, , x, y] = ints('room_probe', 7);
   assert.equal(badSpots, 0, `${tag}: spots on floor (near ${x},${y})`);

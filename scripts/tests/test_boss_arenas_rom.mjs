@@ -57,9 +57,9 @@ for (let round = 0; round < ROUNDS; round++) for (const { biome, room, chord, ki
     for (const side of [c => u(c) - v(c), c => v(c) - u(c), c => -u(c) - v(c)]) {
       const goal = cells.reduce((a, b) => side(b) > side(a) ? b : a);
       emu.loadState(start);
+      const life = hearts();                    // it may well get the hero on the way
       walkTo(emu, goal);
       let near = FAR, f = 0;
-      const life = hearts();
       for (; f < 1500 && near > 60; f++) {
         run(1);
         near = apart(foe().at, hero());

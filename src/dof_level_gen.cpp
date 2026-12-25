@@ -678,6 +678,19 @@ namespace dof
                 if(is_land(at(u, v - 1))) stamp(slice(60 - u), u, v, true);
             }
 
+            // One arch from bank to bank, however many cells the bridge has.
+            void stamp_bridge_side(int u, int v)
+            {
+                level_cell c = at(u, v);
+                if(! is_bridge(c)) return;
+                bool along_u = c == level_cell::bridge_u;
+                bool far_end = is_land(along_u ? at(u - 1, v) : at(u, v - 1));
+                bool near_end = is_land(along_u ? at(u + 1, v) : at(u, v + 1));
+                stamp(kit_piece::bridge_side, u, v, along_u);
+                if(far_end) stamp(kit_piece::arch_far, u, v, along_u);
+                if(near_end) stamp(kit_piece::arch_near, u, v, along_u);
+            }
+
             // The middle of the paving, when it's wide enough to frame an emblem.
             void stamp_emblem()
             {
@@ -847,7 +860,9 @@ namespace dof
                     each([&](int u, int v) { if(! is_land(at(u, v))) stamp(kit_piece::deep, u, v, false); });
                     each([&](int u, int v) { stamp_cliffs(u, v, thrift); });
                 }
-                each([&](int u, int v) { stamp_ground(u, v, thrift); });
+                else each([&](int u, int v) { if(! is_land(at(u, v))) stamp_ground(u, v, thrift); });
+                each([&](int u, int v) { stamp_bridge_side(u, v); });
+                each([&](int u, int v) { if(kit->gorge || is_land(at(u, v))) stamp_ground(u, v, thrift); });
                 stamp_emblem();
                 each([&](int u, int v)
                 {
