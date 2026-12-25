@@ -229,6 +229,7 @@ scene title_scene(save_data& save)
     {
         bn::sprite_ptr sprite;
         bn::sprite_ptr shadow;
+        bn::fixed base_y;
         int base_frame;
         bool is_companion;
     };
@@ -258,30 +259,33 @@ scene title_scene(save_data& save)
     };
     static constexpr bn::sprite_palette_item kael_palette(kael_colors, bn::bpp_mode::BPP_4);
 
-    auto add_resident = [&](const bn::fixed_point& world_pos, int base_frame, bool is_companion)
+    auto add_resident = [&](const bn::fixed_point& world_pos, int base_frame, bool is_companion, bool face_left = true)
     {
+        // Seated playable warriors sit perched on top of their campfire seat (lift=17, z-2)
+        bn::fixed_point spr_pos = project(world_pos, is_companion ? 17 : 13);
         bn::optional<bn::sprite_ptr> spr = is_companion
-            ? bn::sprite_items::hero_ash.create_sprite_optional(project(world_pos, 13), 0)
-            : bn::sprite_items::camp_npcs.create_sprite_optional(project(world_pos, 13), base_frame);
+            ? bn::sprite_items::hero_ash.create_sprite_optional(spr_pos, 0)
+            : bn::sprite_items::camp_npcs.create_sprite_optional(spr_pos, base_frame);
         bn::optional<bn::sprite_ptr> sh = bn::sprite_items::shadow.create_sprite_optional(project(world_pos, 2));
         if(! spr || ! sh)
         {
             return;
         }
         spr->set_camera(camera);
-        spr->set_z_order(depth_z(world_pos));
+        spr->set_z_order(is_companion ? (depth_z(world_pos) - 2) : depth_z(world_pos));
         if(is_companion)
         {
-            spr->set_horizontal_flip(true);
+            spr->set_horizontal_flip(face_left);
             if(save.active_hero == 0)
             {
                 spr->set_palette(kael_palette);
             }
+            sh->set_visible(false);  // seated on a campfire log/stool
         }
         sh->set_camera(camera);
         sh->set_z_order(1000);
         sh->set_blending_enabled(true);
-        residents.push_back(camp_npc{ bn::move(*spr), bn::move(*sh), base_frame, is_companion });
+        residents.push_back(camp_npc{ bn::move(*spr), bn::move(*sh), spr_pos.y(), base_frame, is_companion });
     };
 
     auto add_station_prop = [&](const bn::fixed_point& world_pos, int frame_idx)
@@ -405,15 +409,17 @@ scene title_scene(save_data& save)
             }
         }
 
-        // 3. Kael's Warrior Lodge (Weapon Rack -> Bespoke Warrior Lodge + Dummy -> Watch Brazier)
+        // 3. Warrior's Sparring Lodge (Weapon Rack -> Bespoke Warrior Lodge + Dummy -> Watch Brazier)
+        // Meanwhile, the inactive playable warrior lounges on a seat right around the Campfire!
         {
             const plot_geom& pg = camp_plots[quarter_plot(save, 3)];
-            kael_w  = camp_screen_to_world(pg.npc_x, pg.npc_y);
             rack_w  = camp_screen_to_world(pg.p1_x,  pg.p1_y);
             dummy_w = camp_screen_to_world(pg.p2_x,  pg.p2_y);
+            // Seat the inactive warrior on the east oak stump (Lv2+) or west log (Lv1) facing the fire
+            kael_w = (t >= 1) ? camp_screen_to_world(28, 10) : camp_screen_to_world(-30, 12);
             if(has_kael)
             {
-                add_resident(kael_w, 0, true);
+                add_resident(kael_w, 0, true, t >= 1);
                 add_station_prop(rack_w, 4);
                 if(t >= 2)
                 {
@@ -498,14 +504,14 @@ scene title_scene(save_data& save)
         text.set_left_alignment();
         if(station >= 0)
         {
-            constexpr const char* names[] = {
+            const char* names[] = {
                 "Set out",
                 "Vesper: Skill Tree",
                 "Training",
                 "Camp record",
                 "Bram: Card Smith",
                 "Pip: Gem Bazaar",
-                "Kael: Switch Hero",
+                save.active_hero == 0 ? "Play as Kael" : "Play as Sky",
                 "Stoke the Fire",
             };
             add(bn::sprite_items::card_ui_keys, -105, menu::help_y, menu::key_a, prompt);
@@ -529,7 +535,12 @@ scene title_scene(save_data& save)
         }
         for(camp_npc& npc : residents)
         {
-            if(! npc.is_companion)
+            if(npc.is_companion)
+            {
+                // Placeholder seated campfire idle animation (gentle breathing bob; swap in custom seated frames later)
+                npc.sprite.set_y(npc.base_y - ((frame / 22) % 2));
+            }
+            else
             {
                 npc.sprite.set_tiles(bn::sprite_items::camp_npcs.tiles_item(), npc.base_frame + ((frame / 28) % 2));
             }
@@ -1030,9 +1041,9 @@ scene title_scene(save_data& save)
         for(int i = 0; i < 4; ++i)
         {
             text.set_left_alignment();
-            write(-108, -43 + i * 17, labels[i], lines);
+            write(-108, -43 + i * 11, labels[i], lines);
             text.set_right_alignment();
-            write(-7, -43 + i * 17, bn::to_string<8>(values[i]), lines);
+            write(-7, -43 + i * 11, bn::to_string<8>(values[i]), lines);
         }
 
         menu::hand_cursor cursor(34, list_y + menu_item * gap + 3, 0);
@@ -1050,8 +1061,8 @@ scene title_scene(save_data& save)
                 text.set_left_alignment();
                 bn::string<24> hero_line = "Hero: ";
                 hero_line += save.active_hero == 2 ? "Sai" : save.active_hero == 1 ? "Kael" : "Sky";
-                write(-108, 27, hero_line, hero_lines);
-                write(-108, 43, "L/R: Change hero", hero_lines);
+                write(-108, 1, hero_line, hero_lines);
+                write(-108, 13, "L/R: Change hero", hero_lines);
             }
             cursor.update();
             animate_camp(++frame);
@@ -1223,19 +1234,19 @@ scene title_scene(save_data& save)
         {
             station = 5;  // NE Quarter: Pip's Gem Bazaar -> Gem Shop
         }
-        else if(has_kael && (near(kael_w, 34) || near(rack_w, 28)))
+        else if(has_kael && near(kael_w, 26))
         {
-            station = 6;  // SE Quarter: Kael's Warrior Camp -> Switch Playable Hero
+            station = 6;  // Seated playable warrior by the Campfire -> Swap Hero!
         }
-        else if(has_kael && tier >= 2 && near(dummy_w, 28))
+        else if(has_kael && (near(rack_w, 28) || (tier >= 2 && near(dummy_w, 28))))
         {
-            station = 2;  // SE Quarter: Kael's Training Dummy -> Movement Lab
+            station = 2;  // Warrior Lodge Weapon Rack / Training Dummy -> Movement Lab
         }
         else if(has_vesper && (near(vesper_w, 34) || near(rune_w, 28)))
         {
             station = 1;  // SW Quarter: Vesper's Ember Sanctum -> Skill Tree
         }
-        else if(near(fire_w, 38))
+        else if(near(fire_w, 34))
         {
             station = 7;  // Central Campfire -> Stoke the Fire (Level Up Camp!)
         }
