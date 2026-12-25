@@ -22,6 +22,7 @@ namespace dof
         crossroads,     // four arms meeting at a stone plaza
         switchback,     // three lanes joined at alternating ends
         lake,           // a loop around water, with an islet in the middle
+        gorge,          // a wide drop crossed by two broad causeways
         count,
         arena = count,  // the act's boss fight: drawn differently in every biome
         clearing,       // plain ground, if nothing else works out

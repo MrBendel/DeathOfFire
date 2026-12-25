@@ -19,7 +19,7 @@ const FIGHTS = [
   { biome: 'frost', room: 13, chord: BTN.DOWN, kind: BROOD },
   { biome: 'ember', room: 16, chord: BTN.L, kind: WARDEN },
 ];
-const ARENAS = 60, SETTLED = 200;                               // room_shape::boss_arenas
+const ARENAS = 66, SETTLED = 200;                               // room_shape::boss_arenas
 const out = 'build/boss-arenas';
 fs.mkdirSync(out, { recursive: true });
 
@@ -42,7 +42,7 @@ for (let round = 0; round < ROUNDS; round++) for (const { biome, room, chord, ki
   const [layout, , seed] = ints('level_probe', 3), tag = `${biome} seed ${seed}`;
   assert.equal(ints('run_probe', 1)[0], room);
   assert.equal(ints('room_probe', 1)[0], ARENAS + FIGHTS.findIndex(f => f.biome === biome), `${tag}: the act's own arena`);
-  assert.equal(layout, 7);
+  assert.equal(layout, 8);
   if (!round) saveScreenshot(emu, `${out}/${biome}-start.png`, 2);
 
   const grid = planOf(emu);

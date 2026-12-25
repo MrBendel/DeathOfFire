@@ -26,7 +26,7 @@ const i32 = (a, i) => new DataView(emu.readBytes(a + i * 4, 4).buffer).getInt32(
 const NAMES = ['clearing', 'sandstone', 'sanctum', 'ravine', 'shrine', 'river', 'boss',
                'brook', 'causeway', 'chasm', 'ember', 'gorge', 'desert boss', 'cavern boss', 'marsh', 'marsh boss', 'frost', 'frost boss',
                ...['forest', 'marsh', 'desert', 'cavern', 'frost', 'ember'].flatMap(b =>
-                 ['bend', 'hall', 'courtyard', 'islands', 'crossroads', 'switchback', 'lake'].map(t => `${b} ${t}`)),
+                 ['bend', 'hall', 'courtyard', 'islands', 'crossroads', 'switchback', 'lake', 'gorge'].map(t => `${b} ${t}`)),
                ...['forest', 'marsh', 'desert', 'cavern', 'frost', 'ember'].map(b => `${b} arena`)];
 const BOSS = 6;
 const run = (n, b = 0) => { for (let i = 0; i < n; i++) { emu.setButtons(b); emu.step(); } };

@@ -465,7 +465,7 @@ namespace dof
             436, 438, 440, 0, 0, 442, 444, 446, 448, 450, 452, 454, 456, 566, 568, 462, 464, 466, 468, 570,
             572, 736, 738, 578, 580, 582, 584, 740, 742, 0, 554, 744, 746, 748, 750, 564, 0, 0, 0, 0,
             752, 754, 756, 758, 0, 0, 760, 762, 764, 766, 768, 770, 772, 774, 776, 778, 780, 782, 784, 786,
-            788, 790, 0, 0, 792, 794, 796, 798, 0, 0,
+            788, 790, 0, 0, 792, 794, 796, 798, 0, 0, 0, 0, 0,
         };
         // In kit_piece order (include/dof_tilekit.h).
         constexpr tilekit::piece pieces[] = {
@@ -493,6 +493,9 @@ namespace dof
             { 0, -1, 8, 5, 777 },   // bush
             { 0, 0, 1, 1, 817 },   // deep
             { 0, 0, 8, 4, 818 },   // emblem
+            { 0, 0, 1, 1, 850 },   // cliff0
+            { 0, 0, 1, 1, 851 },   // cliff1
+            { 0, 0, 1, 1, 852 },   // cliff2
         };
         static_assert(sizeof(pieces) / sizeof(pieces[0]) == int(kit_piece::count));
         constexpr bn::color colors[] = {
@@ -516,5 +519,5 @@ namespace dof
     }
 
     extern const tilekit frost_tilekit;
-    constexpr const tilekit frost_tilekit = { tiles, 400, solid, refs, pieces, colors, true, false };
+    constexpr const tilekit frost_tilekit = { tiles, 400, solid, refs, pieces, colors, true, false, false };
 }

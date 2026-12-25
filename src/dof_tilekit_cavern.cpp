@@ -457,7 +457,7 @@ namespace dof
             0, 0, 0, 424, 426, 428, 430, 0, 0, 432, 434, 436, 438, 440, 442, 444, 446, 554, 450, 452,
             454, 456, 458, 460, 556, 716, 718, 562, 564, 472, 566, 720, 722, 0, 724, 726, 728, 730, 732, 210,
             0, 0, 0, 0, 734, 736, 738, 740, 0, 0, 742, 744, 746, 748, 750, 752, 754, 756, 758, 760,
-            762, 764, 766, 768, 770, 772, 0, 0, 774, 776, 778, 780, 0, 0,
+            762, 764, 766, 768, 770, 772, 0, 0, 774, 776, 778, 780, 0, 0, 0, 0, 0,
         };
         // In kit_piece order (include/dof_tilekit.h).
         constexpr tilekit::piece pieces[] = {
@@ -485,6 +485,9 @@ namespace dof
             { 0, -1, 8, 5, 801 },   // bush
             { 0, 0, 1, 1, 841 },   // deep
             { 0, 0, 8, 4, 842 },   // emblem
+            { 0, 0, 1, 1, 874 },   // cliff0
+            { 0, 0, 1, 1, 875 },   // cliff1
+            { 0, 0, 1, 1, 876 },   // cliff2
         };
         static_assert(sizeof(pieces) / sizeof(pieces[0]) == int(kit_piece::count));
         constexpr bn::color colors[] = {
@@ -508,5 +511,5 @@ namespace dof
     }
 
     extern const tilekit cavern_tilekit;
-    constexpr const tilekit cavern_tilekit = { tiles, 391, solid, refs, pieces, colors, true, false };
+    constexpr const tilekit cavern_tilekit = { tiles, 391, solid, refs, pieces, colors, true, false, false };
 }

@@ -10,8 +10,8 @@ import { SIZE, FAR, cellOf, distances, planOf, walkTo } from './level_walk.mjs';
 
 const LATER = Number(process.argv[2] || 0), ONLY = process.argv[3];
 const ROOMS = new Map([[11, 'cavern'], [13, 'cavern'], [16, 'frost'], [17, 'frost']]);  // room_shape, built rooms
-for (let i = 0; i < 7; i++) { ROOMS.set(18 + 21 + i, 'cavern'); ROOMS.set(18 + 28 + i, 'frost'); }
-ROOMS.set(60 + 3, 'cavern'); ROOMS.set(60 + 4, 'frost');                                // boss arenas
+for (let i = 0; i < 8; i++) { ROOMS.set(18 + 24 + i, 'cavern'); ROOMS.set(18 + 32 + i, 'frost'); }
+ROOMS.set(66 + 3, 'cavern'); ROOMS.set(66 + 4, 'frost');                                // boss arenas
 
 const emu = loadRom();
 const run = (n, b = 0) => { for (let i = 0; i < n; i++) { emu.setButtons(b); emu.step(); } };
@@ -25,7 +25,7 @@ const sideways = c => c % SIZE - Math.floor(c / SIZE), down = c => c % SIZE + Ma
 
 emu.reset(); run(210 + LATER); run(1, BTN.START); run(200);
 const bad = [], columns = [];
-for (let k = 0; k < 66; k++) {
+for (let k = 0; k < 72; k++) {
   const { entered } = probe();
   run(2, BTN.R | BTN.SELECT); run(2);
   for (let tries = 0; tries < 6 && probe().entered === entered; tries++) {
@@ -61,6 +61,6 @@ for (let k = 0; k < 66; k++) {
   if (frames) bad.push(`room ${shape} showed a cut-off top for ${frames} frames`);
   emu.loadState(fresh);
 }
-assert.equal(columns.length, ONLY ? 10 : 20);
+assert.equal(columns.length, ONLY ? 11 : 22);
 assert.deepEqual(bad, []);
 console.log(`ROM column tops: never on screen in ${columns.length} rooms (columns in room ${columns.join(', ')}).`);

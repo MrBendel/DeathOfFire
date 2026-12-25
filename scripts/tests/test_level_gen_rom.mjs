@@ -10,11 +10,11 @@ import { SIZE, FAR, cellOf, planOf, walkTo as walk } from './level_walk.mjs';
 // Arguments: rounds, how many frames later to set out (other seeds), and one
 // biome to check instead of all.
 const ROUNDS = Number(process.argv[2] || 1), LATER = Number(process.argv[3] || 0), ONLY = process.argv[4];
-const BIOMES = ['forest', 'marsh', 'desert', 'cavern', 'frost', 'ember'], ALL = 18 + 42 + 6;
-const NAMES = ['bend', 'hall', 'courtyard', 'islands', 'crossroads', 'switchback', 'lake', 'arena'];
-const FIRST = 18, ARENAS = FIRST + 42;              // room_shape::generated, ::boss_arenas
-const shapeOf = p => p.layout === 7 ? ARENAS + p.biome : FIRST + p.biome * 7 + p.layout;
-const biomeOf = s => BIOMES[s >= ARENAS ? s - ARENAS : Math.floor((s - FIRST) / 7)];
+const BIOMES = ['forest', 'marsh', 'desert', 'cavern', 'frost', 'ember'], ALL = 18 + 48 + 6;
+const NAMES = ['bend', 'hall', 'courtyard', 'islands', 'crossroads', 'switchback', 'lake', 'gorge', 'arena'];
+const FIRST = 18, ARENAS = FIRST + 48;              // room_shape::generated, ::boss_arenas
+const shapeOf = p => p.layout === 8 ? ARENAS + p.biome : FIRST + p.biome * 8 + p.layout;
+const biomeOf = s => BIOMES[s >= ARENAS ? s - ARENAS : Math.floor((s - FIRST) / 8)];
 const out = 'build/level-check';
 fs.mkdirSync(out, { recursive: true });
 
@@ -58,14 +58,15 @@ for (let k = 0; k < ROUNDS * ALL; k++) {
   assert.equal(shapeOf(p), shape());
   assert.equal(p.failed, 0, `${tag}: a plan was found`);
   assert.equal(p.unreachable, 0, `${tag}: every floor cell can be reached`);
-  assert.ok(p.tiles <= 860 && p.thrift < 2, `${tag}: fits in ${p.tiles} tiles without cutting back to plain grass`);
+  // (The desert's last resort only repeats one stretch of cliff.)
+  assert.ok(p.tiles <= 860 && p.thrift < (BIOMES[p.biome] === 'desert' ? 3 : 2), `${tag}: fits in ${p.tiles} tiles without cutting back to plain grass`);
   assert.ok(p.route >= 6, `${tag}: ${p.route} cells from start to end`);
   const [, , badSpots, badSolids, , x, y] = ints('room_probe', 7);
   assert.equal(badSpots, 0, `${tag}: spots on floor (near ${x},${y})`);
   assert.equal(badSolids, 0, `${tag}: props on floor (near ${x},${y})`);
   seen.add(`${name}:${p.seed}`);
 
-  if (p.layout === 7) {
+  if (p.layout === 8) {
     // The boss stands in the middle with room all round, well away from the hero, who comes in below it.
     const grid = planOf(emu), u = c => c % SIZE, v = c => Math.floor(c / SIZE), mid = 10 * SIZE + 10;
     for (let i = 0; i < 9; i++) assert.ok(grid[mid + (Math.floor(i / 3) - 1) * SIZE + i % 3 - 1] >= 2, `${tag}: the middle is clear`);

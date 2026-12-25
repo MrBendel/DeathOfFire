@@ -32,6 +32,7 @@ namespace dof
                 uint8_t trees;      // 0: small ones only, 1: with very tall ones, 2: tall and broad
             };
 
+            const tilekit* kit = nullptr;
             BN_DATA_EWRAM_BSS plan_t plan;
             BN_DATA_EWRAM_BSS uint8_t dist[cells];      // walking distance, filled by flood()
             BN_DATA_EWRAM_BSS uint16_t queue[cells];
@@ -192,8 +193,9 @@ namespace dof
             {
                 p.rect(0, 0, 11, 11, level_cell::water);
                 int cut_a = r.between(4, 6), cut_b = r.between(4, 6);   // first water column and row
-                int a0[2] = { r.below(2), cut_a + 2 }, a1[2] = { cut_a - 1, 11 - r.below(2) };
-                int b0[2] = { r.below(2), cut_b + 2 }, b1[2] = { cut_b - 1, 11 - r.below(2) };
+                int moat = kit->gorge ? 1 : 2;      // cliffs all round the outside cost too many tiles
+                int a0[2] = { r.below(moat), cut_a + 2 }, a1[2] = { cut_a - 1, 11 - r.below(moat) };
+                int b0[2] = { r.below(moat), cut_b + 2 }, b1[2] = { cut_b - 1, 11 - r.below(moat) };
                 bool three = r.chance(35);      // one long island instead of two
                 for(int j = 0; j < 2; ++j)
                 {
@@ -258,6 +260,21 @@ namespace dof
                 int b = r.between(5, 6);
                 p.bridge(3, b, 4, b, true);
                 if(r.chance(60)) p.bridge(7, b, 8, b, true);
+            }
+
+            void draw_gorge(const pen& p, random_t& r)
+            {
+                p.rect(0, 0, 11, 11, level_cell::ground);
+                int from = 4, to = r.between(6, 7);
+                p.rect(from, 0, to, 11, level_cell::water);
+                int one = r.between(1, 2), two = r.between(7, 9);
+                p.rect(from, one, to, one + 1, level_cell::stone);
+                p.rect(from, two, to, two + 1, level_cell::stone);
+                // Old courts face each other across the drop.
+                int b = r.between(1, 7);
+                p.rect(1, b, 3, b + 2, level_cell::stone);
+                b = r.between(1, 7);
+                p.rect(to + 1, b, to + 3, b + 2, level_cell::stone);
             }
 
             // ---------------------------------------------------- boss arenas
@@ -542,6 +559,7 @@ namespace dof
                 case level_layout::crossroads:  draw_crossroads(p, r); break;
                 case level_layout::switchback:  draw_switchback(p, r); break;
                 case level_layout::lake:        draw_lake(p, r); break;
+                case level_layout::gorge:       draw_gorge(p, r); break;
                 case level_layout::arena:
                     p.across = arena_side;
                     draw_arena(biome, p, r);
@@ -561,7 +579,6 @@ namespace dof
             BN_DATA_EWRAM_BSS uint32_t nodes[cell_stack::max_nodes];
             BN_DATA_EWRAM_BSS uint16_t hash[cell_stack::hash_size];
             BN_DATA_EWRAM_BSS uint16_t used[max_tiles];                          // id drawn in each tile
-            const tilekit* kit = nullptr;
             cell_stack cells_on_map;
             int tile_count = 0;
 
@@ -600,15 +617,16 @@ namespace dof
 
                 if(! is_land(c))
                 {
-                    stamp(kit_piece::deep, u, v, false);
+                    if(! kit->gorge) stamp(kit_piece::deep, u, v, false);
                     // Banks lie in the water, along whichever sides have land.
                     bool land[4];
                     for(int s = 0; s < 4; ++s) land[s] = is_land(at(u + side_u[s], v + side_v[s]));
-                    if(land[0] && land[1]) stamp(kit_piece::bank_n, u, v, false);
+                    if(kit->gorge) { }      // cliffs, already there
+                    else if(land[0] && land[1]) stamp(kit_piece::bank_n, u, v, false);
                     else if(land[0]) stamp(kit_piece::bank_nw, u, v, false);
                     else if(land[1]) stamp(kit_piece::bank_nw, u, v, true);
                     // In a channel one cell wide the near bank is out of sight, or no water would show.
-                    bool near_right = land[2] && ! land[0], near_left = land[3] && ! land[1];
+                    bool near_right = land[2] && (kit->gorge || ! land[0]), near_left = land[3] && (kit->gorge || ! land[1]);
                     if(near_right && near_left) stamp(kit_piece::bank_s, u, v, false);
                     else if(near_right) stamp(kit_piece::bank_se, u, v, false);
                     else if(near_left) stamp(kit_piece::bank_se, u, v, true);
@@ -638,7 +656,7 @@ namespace dof
                 // Flowers and bare patches only where plain grass is all round,
                 // so each costs its own tiles and no mixtures.
                 unsigned h = speckle(u, v);
-                bool special = c == level_cell::ground && thrift < 2 && (u & 1) && (v & 1) && h % 3;
+                bool special = c == level_cell::ground && (thrift < 2 || kit->gorge) && (u & 1) && (v & 1) && h % 3;
                 for(int i = 0; i < 9 && special; ++i)
                 {
                     special = at(u - 1 + i % 3, v - 1 + i / 3) == level_cell::ground;
@@ -646,6 +664,18 @@ namespace dof
                 stamp(special ? kit_piece(int(kit_piece::ground0) + h % 3) : kit_piece::ground0, u, v, false);
                 if(c == level_cell::path) stamp(kit_piece::path, u, v, false);
                 if(c == level_cell::mossy) stamp(kit_piece::mossy, u, v, false);
+            }
+
+            // Hangs the far walls of a gorge, a few cells deep. Nearer ground is
+            // drawn over them afterwards.
+            void stamp_cliffs(int u, int v, int thrift)
+            {
+                if(is_land(at(u, v))) return;
+                // Neighbours take neighbouring slices, so the rock runs on. The same
+                // slice over and over saves about 300 tiles when a room needs it.
+                auto slice = [&](int along) { return kit_piece(int(kit_piece::cliff0) + (thrift == 2 ? 0 : unsigned(along) % 3)); };
+                if(is_land(at(u - 1, v))) stamp(slice(60 - v), u, v, false);
+                if(is_land(at(u, v - 1))) stamp(slice(60 - u), u, v, true);
             }
 
             // The middle of the paving, when it's wide enough to frame an emblem.
@@ -812,6 +842,11 @@ namespace dof
                         }
                     }
                 };
+                if(kit->gorge)
+                {
+                    each([&](int u, int v) { if(! is_land(at(u, v))) stamp(kit_piece::deep, u, v, false); });
+                    each([&](int u, int v) { stamp_cliffs(u, v, thrift); });
+                }
                 each([&](int u, int v) { stamp_ground(u, v, thrift); });
                 stamp_emblem();
                 each([&](int u, int v)
@@ -923,12 +958,12 @@ namespace dof
         bn::string_view name(level_biome biome, level_layout layout)
         {
             static constexpr bn::string_view names[int(level_biome::count)][int(level_layout::count)] = {
-                { "Crooked Path", "Twin Clearings", "Moated Court", "Stepping Isles", "Old Crossroads", "Winding Trail", "Mirror Lake" },
-                { "Rotting Bend", "Twin Hollows", "Drowned Court", "Bogwater Isles", "Mire Crossing", "Sinking Trail", "Blackwater Pool" },
-                { "Broken Colonnade", "Twin Terraces", "Sunken Court", "Canyon Mesas", "Sunstone Cross", "Dry Gulch", "The Sinkhole" },
-                { "Hollow Elbow", "Twin Grottos", "Rune Court", "Underground Isles", "Delver's Cross", "Winding Galleries", "Glimmer Pool" },
-                { "Snowbound Bend", "Twin Snowfields", "Frozen Court", "Drifting Floes", "Winter Cross", "Icebound Trail", "Glacier Eye" },
-                { "Scorched Bend", "Twin Forges", "Molten Court", "Cinder Isles", "Ashen Cross", "Slag Trail", "Magma Heart" },
+                { "Crooked Path", "Twin Clearings", "Moated Court", "Stepping Isles", "Old Crossroads", "Winding Trail", "Mirror Lake", "Old Causeways" },
+                { "Rotting Bend", "Twin Hollows", "Drowned Court", "Bogwater Isles", "Mire Crossing", "Sinking Trail", "Blackwater Pool", "Drowned Road" },
+                { "Broken Colonnade", "Twin Terraces", "Sunken Court", "Canyon Mesas", "Sunstone Cross", "Dry Gulch", "The Sinkhole", "Sunspire Gorge" },
+                { "Hollow Elbow", "Twin Grottos", "Rune Court", "Underground Isles", "Delver's Cross", "Winding Galleries", "Glimmer Pool", "The Long Drop" },
+                { "Snowbound Bend", "Twin Snowfields", "Frozen Court", "Drifting Floes", "Winter Cross", "Icebound Trail", "Glacier Eye", "Broken Pass" },
+                { "Scorched Bend", "Twin Forges", "Molten Court", "Cinder Isles", "Ashen Cross", "Slag Trail", "Magma Heart", "Burning Divide" },
             };
             static constexpr bn::string_view arenas[int(level_biome::count)] = {
                 "Grove Ring", "Bog Hollow", "Sunspire Ring", "Crystal Abyss", "Glacial Crown", "Sanctum Ring",
@@ -950,6 +985,7 @@ namespace dof
             case level_layout::crossroads:  return "Cross";
             case level_layout::switchback:  return "Trail";
             case level_layout::lake:        return "Lake";
+            case level_layout::gorge:       return "Gorge";
             case level_layout::arena:       return arenas[int(biome)];
             default:                        return "Glade";
             }

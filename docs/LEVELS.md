@@ -22,6 +22,7 @@ Not generated: the camp.
 | `crossroads` | Old Crossroads | four arms meeting at a stone plaza | arm widths, a side clearing or ponds |
 | `switchback` | Winding Trail | three lanes joined at alternating ends | hedges or streams, a short-cut bridge |
 | `lake` | Mirror Lake | a loop around water with an islet | one or two bridges |
+| `gorge` | Old Causeways | a wide drop crossed by two broad stone causeways | width of the drop, where the causeways and the old courts are |
 
 Each is also turned and mirrored at random, corners are knocked off, and the
 border wanders.
@@ -52,7 +53,7 @@ Right the Behemoth, Down the Sovereign, L the Warden.
 |---|---|---|---|
 | `forest` | 1-3 | trees, redwoods | brook |
 | `marsh` | 5 | swamp trees, cypresses | bog water |
-| `desert` | 7-8 | rock steps, temple columns | canyon (drawn by the kit) |
+| `desert` | 7-8 | rock steps, temple columns | deep gorge (drawn by the kit) |
 | `cavern` | 10 | rock steps, stalagmites | underground river |
 | `frost` | 12 | rock steps, ice spires | glacial water |
 | `ember` | 14-15 | basalt steps, monoliths | lava |
@@ -82,8 +83,8 @@ paint. Enemies use it to walk round corners and over bridges (`level::steer`).
   `src/dof_level_gen.cpp`, give it names there, and add it to `NAMES` in
   `scripts/tests/test_level_gen_rom.mjs`, `scripts/view_levels.mjs` and
   `scripts/tests/test_sprite_memory_rom.mjs`. The door pool in
-  `src/dof_run.cpp` has a check on its size to update, and rooms are counted in
-  a 64-bit set there. Keep channels at least
+  `src/dof_run.cpp` has a check on its size to update. The tests know the rooms
+  by number, so their counts move too. Keep channels at least
   one cell wide and anything the hero must cross at least one cell of floor.
 - **New art:** replace a sheet in `art/source/tiles/forest/` (private art repo)
   and run `npm run art:tilekit`. `build/tilekit-forest.png` shows every piece.
@@ -94,6 +95,15 @@ paint. Enemies use it to walk round corners and over bridges (`level::steer`).
   (`kit_piece`), so the templates don't change. Then add it to `kits` and
   `names` in `src/dof_level_gen.cpp`, and its water, weather and drifting
   particles in `src/dof_room_gen.cpp`.
+
+## Deep gorges
+
+The desert's drops have cliffs on their far sides, 104 px tall, fading into haze.
+They're cut from the painted Twin Bridges room (`gorge_cliff` in
+`scripts/build_tilekit.py`), as three slices that run on from cell to cell. The
+painter does all of the haze first, then the cliffs from back to front, then the
+ground, so whatever is nearer covers them (`stamp_cliffs`). A kit with
+`gorge=True` and its own `cliff0` to `cliff2` gets the same.
 
 ## Endless columns
 

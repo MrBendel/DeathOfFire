@@ -763,8 +763,7 @@ namespace
         bn::fixed_point _last_safe_pos;
         bn::fixed_point _cam_pos;
         int _next_shape = -1;
-        uint64_t _shapes_seen = 0;      // room_shape bits, so one run doesn't repeat a room
-        static_assert(int(room_shape::boss_arenas) <= 64);
+        bool _shapes_seen[int(room_shape::count)] = {};     // so one run doesn't repeat a room
         int _current_room_num = 1;
         int _room_override = -1;
         int _max_hp = 3;
@@ -839,7 +838,7 @@ namespace
             cancel_combo();
             combo_probe = combo_probe_t();
             _shape_idx = int(shape) % int(room_shape::count);
-            if(! is_boss_arena(shape)) _shapes_seen |= uint64_t(1) << _shape_idx;
+            _shapes_seen[_shape_idx] = true;
             _biome_idx = procedural_room::biome_for_shape(shape);
             _room.generate(shape, _biome_idx, seed, _camera);
             spawn_props_for_biome(_biome_idx);
@@ -1733,9 +1732,9 @@ namespace
                 };
                 constexpr int n_layouts = int(level_layout::count);
                 const int n_pool = n_layouts + (biome == level_biome::forest ? 2 : 1);
-                // The stride shares no factor with 8 or 9, so it reaches the whole pool.
-                static_assert(n_layouts == 7);
-                static constexpr int strides[3] = { 1, 5, 7 };
+                // The stride shares no factor with 9 or 10, so it reaches the whole pool.
+                static_assert(n_layouts == 8);
+                static constexpr int strides[3] = { 1, 7, 13 };
                 int start = _rng.get_int(n_pool), stride = strides[_rng.get_int(3)];
                 int out_i = 0;
                 for(int step = 0; step < n_pool && out_i < 2; ++step)
@@ -1743,7 +1742,7 @@ namespace
                     int pick = (start + step * stride) % n_pool;
                     room_shape cand = pick < n_layouts  ? generated_shape(biome, level_layout(pick)) :
                                       pick == n_layouts ? built[int(biome)] : room_shape::forest_brook;
-                    if(! (_shapes_seen & (uint64_t(1) << int(cand))))
+                    if(! _shapes_seen[int(cand)])
                     {
                         next_shapes[out_i++] = cand;
                     }

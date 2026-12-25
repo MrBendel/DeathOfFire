@@ -176,7 +176,7 @@ def cells_of(piece):
     return cx, cy, w, h, cells
 
 
-def write(biome, kit, palette, walls=False, wooden=False, shades=SHADES):
+def write(biome, kit, palette, walls=False, wooden=False, shades=SHADES, gorge=False):
     tiles = [((0,) * 8,) * 8]          # tile 0 is empty
     where = {tiles[0]: 0}
     refs, pieces = [], []
@@ -233,7 +233,7 @@ namespace dof
     }}
 
     extern const tilekit {biome}_tilekit;
-    constexpr const tilekit {biome}_tilekit = {{ tiles, {len(tiles)}, solid, refs, pieces, colors, {str(walls).lower()}, {str(wooden).lower()} }};
+    constexpr const tilekit {biome}_tilekit = {{ tiles, {len(tiles)}, solid, refs, pieces, colors, {str(walls).lower()}, {str(wooden).lower()}, {str(gorge).lower()} }};
 }}
 '''
     (ROOT / 'src' / f'dof_tilekit_{biome}.cpp').write_text(text, encoding='utf-8', newline='\n')
@@ -492,7 +492,62 @@ def biome_kit(name):
 
     tile('deep', clipped(face(crop(s['banks'], 0, 0)))) if name == 'desert' else kit.update(deep=empty)
     tile('emblem', clipped(face(crop(s['ground'], 1, 1), flat)))
+    if name == 'desert':
+        tile('deep', [[dithered(HAZE, x, y) if in_diamond(x, y) else 0 for x in range(TW)] for y in range(TH)])
+        rim = gorge_rim()
+        tile('bank_se', rim)
+        tile('bank_s', [[a or b for a, b in zip(ra, rb)] for ra, rb in zip(rim, flip(rim))])
+    for i in range(CLIFF_SLICES):
+        kit[f'cliff{i}'] = (gorge_cliff(i), 0, 0) if name == 'desert' else empty
     return kit
+
+
+# Deep gorges: cliffs cut from the painted Twin Bridges room, whose left gorge
+# has a lip from (0, 382) up to (96, 325). Three slices side by side, each the
+# drop below one cell's upper left edge, fading into the haze at the bottom.
+CLIFF_SLICES, CLIFF_DEPTH = 3, 104
+HAZE = (142, 95, 63)
+CRUMBS = [int(c) for c in '11222233333222111122223332211111']     # how far the rim hangs over
+BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+
+
+def dithered(rgb, x, y):
+    k = (BAYER[y & 3][x & 3] - 7.5) * 1.1
+    return nearest(tuple(v + k for v in rgb), range(1, 16))
+
+
+def gorge_cliff(part):
+    src = Image.open(ROOT / 'graphics' / 'arena_sandstone.bmp').convert('RGB').load()
+    g = [[0] * 32 for _ in range(16 + CLIFF_DEPTH)]
+    for x in range(32):
+        sx = part * 32 + x
+        lip = 15 - x // 2
+        for d in range(CLIFF_DEPTH):
+            p = src[sx, min(489, round(382 - sx * .60) + 3 + d)]
+            if min(p) > 80:                     # sand on a ledge: the rock beside it
+                p = (120, 77, 54)
+            fade = max(0, min(1, (d - 50) / (CLIFF_DEPTH - 54)))
+            c = tuple(a + (b - a) * fade for a, b in zip(p, HAZE))
+            y = lip + d
+            g[y][x] = dithered(c, x, y)
+        # A crumbling lip, lit from above.
+        crumb = CRUMBS[x]
+        for d in range(crumb):
+            g[lip + d][x] = 7 if d < crumb - 1 else 6
+        g[lip + crumb][x] = 3
+    return g
+
+
+def gorge_rim():
+    """The near side: a thin broken edge of ground against the drop."""
+    g = [[0] * TW for _ in range(TH)]
+    for x in range(32, TW):
+        edge = 31 - (x - 32) // 2
+        crumb = CRUMBS[x - 32]
+        for d in range(crumb):
+            g[edge - d][x] = 7
+        g[edge - crumb][x] = 3
+    return g
 
 
 def spire(sheet):
@@ -519,11 +574,12 @@ def arena_palette(name):
 if __name__ == '__main__':
     PAL = FOREST_PALETTE
     forest_kit = forest()
-    forest_kit['deep'] = forest_kit['emblem'] = ([[0] * 8 for _ in range(8)], 0, 0)
+    for unused in ('deep', 'emblem', 'cliff0', 'cliff1', 'cliff2'):
+        forest_kit[unused] = ([[0] * 8 for _ in range(8)], 0, 0)
     write('forest', forest_kit, PAL, wooden=True)
     picture('forest', forest_kit, PAL)
     for biome in PALETTE_FROM:
         PAL = arena_palette(biome)
         biome_pieces = biome_kit(biome)
-        write(biome, biome_pieces, PAL, walls=biome != 'marsh', shades={'marsh': SHADES, 'frost': ICE_SHADES}.get(biome, ROCK_SHADES))
+        write(biome, biome_pieces, PAL, walls=biome != 'marsh', gorge=biome == 'desert', shades={'marsh': SHADES, 'frost': ICE_SHADES}.get(biome, ROCK_SHADES))
         picture(biome, biome_pieces, PAL)

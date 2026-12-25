@@ -25,6 +25,7 @@ namespace dof
         bush,                   // low enough to stand in front of the floor
         deep,                   // under water cells, where no layer shows through
         emblem,                 // set in the middle of the paving
+        cliff0, cliff1, cliff2, // the drop below a gorge's upper left edge, in three slices
         count
     };
 
@@ -47,6 +48,7 @@ namespace dof
         const bn::color* colors;    // four shades of 16, sunlit to deep shade
         bool walls;                 // borders are rock, not trees
         bool wooden;                // bridges have a handrail in front of the hero
+        bool gorge;                 // water cells are a drop, with cliffs on the far sides
     };
 
     extern const tilekit forest_tilekit;

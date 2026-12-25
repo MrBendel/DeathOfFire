@@ -448,7 +448,7 @@ namespace dof
             454, 456, 458, 460, 462, 570, 572, 468, 470, 472, 474, 574, 576, 718, 720, 582, 584, 586, 588, 722,
             724, 0, 422, 726, 728, 730, 732, 561, 0, 0, 0, 0, 260, 734, 736, 261, 0, 0, 260, 738,
             740, 742, 744, 746, 748, 261, 750, 752, 754, 756, 758, 760, 762, 283, 0, 0, 282, 764, 766, 283,
-            0, 0,
+            0, 0, 0, 0, 0,
         };
         // In kit_piece order (include/dof_tilekit.h).
         constexpr tilekit::piece pieces[] = {
@@ -476,6 +476,9 @@ namespace dof
             { 0, -1, 8, 5, 769 },   // bush
             { 0, 0, 1, 1, 809 },   // deep
             { 0, 0, 8, 4, 810 },   // emblem
+            { 0, 0, 1, 1, 842 },   // cliff0
+            { 0, 0, 1, 1, 843 },   // cliff1
+            { 0, 0, 1, 1, 844 },   // cliff2
         };
         static_assert(sizeof(pieces) / sizeof(pieces[0]) == int(kit_piece::count));
         constexpr bn::color colors[] = {
@@ -499,5 +502,5 @@ namespace dof
     }
 
     extern const tilekit ember_tilekit;
-    constexpr const tilekit ember_tilekit = { tiles, 384, solid, refs, pieces, colors, true, false };
+    constexpr const tilekit ember_tilekit = { tiles, 384, solid, refs, pieces, colors, true, false, false };
 }
