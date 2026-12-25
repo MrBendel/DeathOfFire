@@ -27,6 +27,7 @@
     "test:hurler": "node scripts/tests/test_hurler_rom.mjs",
     "test:room-masks": "node scripts/tests/test_room_masks_rom.mjs",
     "test:levels": "node scripts/tests/test_level_gen_rom.mjs",
+    "test:boss-arenas": "node scripts/tests/test_boss_arenas_rom.mjs",
     "view:levels": "node scripts/view_levels.mjs",
     "art:tilekit": "python scripts/build_tilekit.py",
     "test:pressure": "node scripts/tests/test_pressure_rom.mjs",

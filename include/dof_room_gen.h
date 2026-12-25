@@ -48,12 +48,23 @@ namespace dof
         painted_count = 18,
         // Laid out while the game runs: one value per template of each biome, in order (dof_level_gen.h).
         generated = painted_count,
-        count = generated + int(level_biome::count) * int(level_layout::count),
+        boss_arenas = generated + int(level_biome::count) * int(level_layout::count),   // one per biome
+        count = boss_arenas + int(level_biome::count),
     };
 
     constexpr room_shape generated_shape(level_biome biome, level_layout layout)
     {
         return room_shape(int(room_shape::generated) + int(biome) * int(level_layout::count) + int(layout));
+    }
+
+    constexpr room_shape boss_arena(level_biome biome)
+    {
+        return room_shape(int(room_shape::boss_arenas) + int(biome));
+    }
+
+    constexpr bool is_boss_arena(room_shape shape)          // generated ones only
+    {
+        return shape >= room_shape::boss_arenas;
     }
 
     constexpr bool is_generated(room_shape shape)
@@ -63,11 +74,16 @@ namespace dof
 
     constexpr level_layout layout_of(room_shape shape)      // generated rooms only
     {
+        if(is_boss_arena(shape)) return level_layout::arena;
         return level_layout((int(shape) - int(room_shape::generated)) % int(level_layout::count));
     }
 
     constexpr level_biome level_biome_of(room_shape shape)
     {
+        if(is_boss_arena(shape))
+        {
+            return level_biome(int(shape) - int(room_shape::boss_arenas));
+        }
         if(is_generated(shape))
         {
             return level_biome((int(shape) - int(room_shape::generated)) / int(level_layout::count));
@@ -202,6 +218,7 @@ namespace dof
 
     private:
         room_tile grid_at(int gx, int gy) const;
+        bool near_boss(const bn::fixed_point& w, int distance) const;
 
         struct solid
         {

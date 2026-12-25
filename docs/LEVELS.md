@@ -1,6 +1,6 @@
 # Generated levels
 
-Every room of a run except the bosses' is laid out by the game itself. A
+Every room of a run, bosses' included, is laid out by the game itself. A
 template gives the room its shape, a seed gives it proportions and dressing,
 and a kit of 64x32 px diamond tiles draws it in the act's own look. Each act
 also keeps one or two rooms built offline from the same tiles (Sunken Causeway,
@@ -9,7 +9,7 @@ Brook Trail, Mistwood Marsh and so on), which turn up behind doors now and then.
 The older painted rooms are still in the ROM (SELECT on a run steps through
 them, then through every generated room) but runs no longer pick them.
 
-Not generated: the boss arenas and the camp.
+Not generated: the camp.
 
 ## Templates
 
@@ -25,6 +25,26 @@ Not generated: the boss arenas and the camp.
 
 Each is also turned and mirrored at random, corners are knocked off, and the
 border wanders.
+
+## Boss arenas
+
+One per act (`boss_arena(biome)`), on a 13x13 square so there's a middle cell
+for the boss. The hero comes in at the bottom of the screen, the way out is at
+the top. Each suits its boss; the seed changes sizes, corners and what stands
+where.
+
+| Biome | Arena | Boss | Shape |
+|---|---|---|---|
+| `forest` | Grove Ring | Thornhide | open grass, nothing in the way of a charge; the way in is out of reach of the first one |
+| `marsh` | Bog Hollow | Briarbill | ponds, which the hero goes round and Briarbill leaps over |
+| `desert` | Sunspire Ring | Sunstone Warden | broken walls that stop its shots |
+| `cavern` | Crystal Abyss | Crystal Behemoth | an island above the underground river |
+| `frost` | Glacial Crown | Glacier Sovereign | crevasses run in from the sides; one dash clears them |
+| `ember` | Sanctum Ring | The Warden | a court in a broken ring of lava |
+
+Trees, columns and barrels keep away from the middle. R+B+SELECT on a run goes
+straight to a boss: Thornhide, or with Left Briarbill, Up the Sunstone Warden,
+Right the Behemoth, Down the Sovereign, L the Warden.
 
 ## Biomes
 
@@ -96,6 +116,8 @@ needs a bridge.
   `-- 1 0 desert` draws one biome.
 - `npm run test:levels` plays every template in the ROM: walks start to end,
   and checks a foe can follow. `-- 1 0 desert` plays one biome.
+- `npm run test:boss-arenas` starts every boss in its arena: the boss reaches
+  the hero, and a rough fight goes well. `-- 3 marsh` plays three marsh ones.
 - B+SELECT on a run shows the edges.
 - Hold L while setting out from camp to start in Sunlit Glade. The fight tests
   do this, since they need a room that's always the same.

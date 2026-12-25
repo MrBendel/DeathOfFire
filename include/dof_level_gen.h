@@ -22,7 +22,9 @@ namespace dof
         crossroads,     // four arms meeting at a stone plaza
         switchback,     // three lanes joined at alternating ends
         lake,           // a loop around water, with an islet in the middle
-        count
+        count,
+        arena = count,  // the act's boss fight: drawn differently in every biome
+        clearing,       // plain ground, if nothing else works out
     };
 
     // The acts, in the order a run visits them. Each has its own tile kit and
@@ -79,7 +81,7 @@ namespace dof
         [[nodiscard]] level_layout layout();
         [[nodiscard]] bool wooden_bridges();
         [[nodiscard]] bn::string_view name(level_biome biome, level_layout layout);
-        [[nodiscard]] bn::string_view short_name(level_layout layout);
+        [[nodiscard]] bn::string_view short_name(level_biome biome, level_layout layout);
 
         [[nodiscard]] level_cell at(int u, int v);
         [[nodiscard]] level_cell at(const bn::fixed_point& world);

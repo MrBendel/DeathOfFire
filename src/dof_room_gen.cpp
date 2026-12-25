@@ -682,6 +682,15 @@ namespace dof
         }
     }
 
+    // The middle of a boss arena is kept clear for the fight.
+    bool procedural_room::near_boss(const bn::fixed_point& w, int distance) const
+    {
+        if(! is_boss_arena(_shape)) return false;
+        bn::fixed_point d = w - boss_spawn();
+        return bn::abs(d.x()) < distance && bn::abs(d.y()) < distance &&
+               d.x() * d.x() + d.y() * d.y() < distance * distance;
+    }
+
     int procedural_room::fill_prop_spots(bn::fixed_point* out_world, int max_count, unsigned seed) const
     {
         // Endless columns only stand where the camera never gets high enough to
@@ -792,16 +801,16 @@ namespace dof
             return true;
         };
 
-        if(_shape == room_shape::forest_boss)
+        if(_shape == room_shape::forest_boss || _shape == boss_arena(level_biome::forest))
         {
-            // Wide open rectangular boss arena: zero internal obstacles for clean charge lanes!
+            // Wide open boss arena: zero internal obstacles for clean charge lanes!
             return 0;
         }
         if(is_generated(_shape))
         {
             bn::fixed_point spots[40];
             int count = 0, tried = 0;
-            const int wanted = bn::min(max_count, 5);
+            const int wanted = bn::min(max_count, is_boss_arena(_shape) ? 4 : 5);
             while(count < wanted)
             {
                 int found = level::open_spots(spots, 40, seed, &tried);
@@ -809,7 +818,7 @@ namespace dof
                 {
                     // Off the middle of the cell, so trees don't stand in rows.
                     bn::fixed_point w = spots[i] + bn::fixed_point(int((seed >> (i & 7)) % 13) - 6, int((seed >> (i & 3)) % 11) - 5);
-                    bool good = is_passage_clear(w, 56);
+                    bool good = is_passage_clear(w, 56) && ! near_boss(w, 100);
                     for(int j = 0; j < count && good; ++j)
                     {
                         bn::fixed_point d = w - out_world[j];
@@ -1145,6 +1154,10 @@ namespace dof
             }
 
             bn::fixed_point w = screen_to_world(sx, sy);
+            if(near_boss(w, 80))
+            {
+                continue;
+            }
 
             // Clear of hero spawn and treasure chest
             bn::fixed dx = w.x() - spawn.x();
@@ -1228,7 +1241,7 @@ namespace dof
 
     bn::string_view procedural_room::shape_short_name(room_shape shape)
     {
-        if(is_generated(shape)) return level::short_name(layout_of(shape));
+        if(is_generated(shape)) return level::short_name(level_biome_of(shape), layout_of(shape));
         switch(shape)
         {
         case room_shape::forest_clearing:   return "Glade";
@@ -1761,7 +1774,7 @@ namespace dof
         if(_under_bg)
         {
             // Diagonal liquid current drift along the NE -> SW river / lava channel
-            const bool is_lava = (_shape == room_shape::ember_causeway);
+            const bool is_lava = level_biome_of(_shape) == level_biome::ember;
             bn::fixed lx = -bn::fixed(tick) * (is_lava ? bn::fixed(0.16) : bn::fixed(0.24));
             bn::fixed ly =  bn::fixed(tick) * (is_lava ? bn::fixed(0.08) : bn::fixed(0.12));
             _under_bg->set_position(lx, ly);

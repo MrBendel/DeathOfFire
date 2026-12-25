@@ -90,7 +90,7 @@ they become the new defaults in `include/dof_motor.h`.
   painting rules. In a run, **B+Select** shows the collision edges (cyan
   wall, orange ledge); `npm run test:room-masks` walks and dashes every room
   and checks that spawns, chests, doors and props sit on floor.
-- [`docs/LEVELS.md`](docs/LEVELS.md): every room but the bosses' is laid out by
+- [`docs/LEVELS.md`](docs/LEVELS.md): every room, bosses' included, is laid out by
   the game from templates (L, serifed I, courtyard, islands and more) and a kit
   of diamond tiles. `npm run view:levels` draws samples, `npm run test:levels`
   plays them.

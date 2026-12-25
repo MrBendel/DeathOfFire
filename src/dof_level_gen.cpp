@@ -110,16 +110,17 @@ namespace dof
 
             // ------------------------------------------------------ templates
 
-            // Draws on the 12x12 square, turned and mirrored as the room asks.
+            // Draws on the 12x12 square (13x13 for arenas), turned and mirrored as the room asks.
             struct pen
             {
                 bool swap, flip_u, flip_v;
+                int across = side;
 
                 level_cell& cell(int a, int b) const
                 {
                     int u = swap ? b : a, v = swap ? a : b;
-                    if(flip_u) u = side - 1 - u;
-                    if(flip_v) v = side - 1 - v;
+                    if(flip_u) u = across - 1 - u;
+                    if(flip_v) v = across - 1 - v;
                     return plan.grid[(v + first) * size + u + first];
                 }
 
@@ -259,6 +260,134 @@ namespace dof
                 if(r.chance(60)) p.bridge(7, b, 8, b, true);
             }
 
+            // ---------------------------------------------------- boss arenas
+            //
+            // Drawn on 13x13 so there's a middle cell for the boss: (6, 6).
+
+            constexpr int arena_side = 13;
+
+            // A rectangle with its corners cut off.
+            void octagon(const pen& p, int a0, int b0, int a1, int b1, int cut, level_cell c)
+            {
+                for(int b = b0; b <= b1; ++b)
+                {
+                    for(int a = a0; a <= a1; ++a)
+                    {
+                        if(bn::min(a - a0, a1 - a) + bn::min(b - b0, b1 - b) >= cut) p.cell(a, b) = c;
+                    }
+                }
+            }
+
+            // Thornhide charges in straight lines: nothing in the way.
+            void arena_forest(const pen& p, random_t& r)
+            {
+                int trim = r.below(2);
+                octagon(p, trim, 0, 12 - trim, 12, r.between(2, 4), level_cell::ground);
+                if(r.chance(50)) octagon(p, 4, 4, 8, 8, 1, level_cell::stone);
+                else octagon(p, 3, 3, 9, 9, 3, level_cell::stone);
+            }
+
+            // Briarbill leaps over ponds that the hero has to go round.
+            void arena_marsh(const pen& p, random_t& r)
+            {
+                octagon(p, 0, 0, 12, 12, 0, r.chance(50) ? level_cell::water : level_cell::border);
+                octagon(p, 0, 0, 12, 12, r.between(3, 4), level_cell::ground);
+                int a = r.between(2, 3), b = r.between(8, 9);
+                p.rect(a, b, a + 1, b + r.below(2), level_cell::water);
+                a = r.between(8, 9);
+                b = r.between(2, 3);
+                p.rect(a, b, a + r.below(2), b + 1, level_cell::water);
+                if(r.chance(60)) p.rect(2, 6, 3, 6, level_cell::water);
+                if(r.chance(60)) p.rect(9, 6, 10, 6, level_cell::water);
+                octagon(p, 5, 5, 7, 7, r.below(2), level_cell::stone);
+            }
+
+            // The Sunstone Warden fires in fans: broken walls to hide behind.
+            void arena_desert(const pen& p, random_t& r)
+            {
+                octagon(p, 0, 0, 12, 12, r.between(2, 3), level_cell::ground);
+                octagon(p, 3, 3, 9, 9, r.between(1, 2), level_cell::stone);
+                int near = r.between(2, 3), far_side = 12 - near;
+                if(r.chance(50))
+                {
+                    p.cell(near, 6) = p.cell(far_side, 6) = level_cell::border;
+                    p.cell(6, near) = p.cell(6, far_side) = level_cell::border;
+                }
+                else
+                {
+                    p.cell(near, 9) = p.cell(9, near) = level_cell::border;
+                    p.cell(near, 4) = p.cell(4, near) = level_cell::border;
+                    p.cell(far_side, 8) = p.cell(8, far_side) = level_cell::border;
+                }
+            }
+
+            // An island over the underground river.
+            void arena_cavern(const pen& p, random_t& r)
+            {
+                octagon(p, 0, 0, 12, 12, 0, level_cell::water);
+                int a0 = r.below(2), a1 = 12 - r.below(2), b0 = r.below(2), b1 = 12 - r.below(2);
+                octagon(p, a0, b0, a1, b1, r.between(3, 4), level_cell::ground);
+                octagon(p, 4, 4, 8, 8, r.between(1, 2), level_cell::stone);
+            }
+
+            // Crevasses run in from the sides: a dash hops from one snowfield to the next.
+            void arena_frost(const pen& p, random_t& r)
+            {
+                octagon(p, 0, 0, 12, 12, r.between(2, 3), level_cell::ground);
+                octagon(p, 4, 4, 8, 8, r.between(1, 2), level_cell::stone);
+                int skip = r.below(6);          // sometimes one is missing
+                if(skip != 0) p.rect(0, 6, r.between(2, 3), 6, level_cell::water);
+                if(skip != 1) p.rect(12 - r.between(2, 3), 6, 12, 6, level_cell::water);
+                if(skip != 2) p.rect(6, 0, 6, r.between(2, 3), level_cell::water);
+                if(skip != 3) p.rect(6, 12 - r.between(2, 3), 6, 12, level_cell::water);
+            }
+
+            // The Warden's court, with a broken ring of lava around it.
+            void arena_ember(const pen& p, random_t& r)
+            {
+                octagon(p, 0, 0, 12, 12, r.between(2, 3), level_cell::ground);
+                p.rect(3, 3, 9, 9, level_cell::water);
+                p.rect(4, 4, 8, 8, level_cell::stone);
+                if(r.chance(50))
+                {
+                    // Ways in on the four sides.
+                    p.rect(3, 5, 9, 7, level_cell::stone);
+                    p.rect(5, 3, 7, 9, level_cell::stone);
+                }
+                else
+                {
+                    // Ways in at the corners.
+                    for(int i = 0; i < 4; ++i)
+                    {
+                        int a = i & 1 ? 8 : 3, b = i & 2 ? 8 : 3;
+                        p.rect(a, b, a + 1, b + 1, level_cell::stone);
+                    }
+                }
+            }
+
+            // Thornhide's first charge must fall short of a hero who stands still
+            // (115 units), so there's a way in at the bottom, 180 from the middle.
+            void open_entrance()
+            {
+                for(int v = 13; v <= 15; ++v)
+                {
+                    for(int u = 13; u <= 15; ++u) plan.grid[v * size + u] = level_cell::ground;
+                }
+            }
+
+            void draw_arena(level_biome biome, const pen& p, random_t& r)
+            {
+                switch(biome)
+                {
+                case level_biome::forest:   arena_forest(p, r); break;
+                case level_biome::marsh:    arena_marsh(p, r); break;
+                case level_biome::desert:   arena_desert(p, r); break;
+                case level_biome::cavern:   arena_cavern(p, r); break;
+                case level_biome::frost:    arena_frost(p, r); break;
+                default:                    arena_ember(p, r); break;
+                }
+            }
+
             // -------------------------------------------------------- dressing
 
             int count_sides(int u, int v, level_cell c)
@@ -324,6 +453,19 @@ namespace dof
                 level_probe.unreachable = total - flood(any);
                 if(level_probe.unreachable) return false;
 
+                // The open cell nearest the centre.
+                int best = 1 << 20;
+                for(int c = 0; c < cells; ++c)
+                {
+                    int du = 2 * (c % size) - size, dv = 2 * (c / size) - size;
+                    if(plan.layout != level_layout::arena) ++du, ++dv;
+                    if(du * du + dv * dv < best && open_all_round(c % size, c / size))
+                    {
+                        best = du * du + dv * dv;
+                        plan.middle = uint16_t(c);
+                    }
+                }
+
                 // The hero starts at one end of the longest walk and the way
                 // out is at the other.
                 auto farthest = [&](int from)
@@ -332,8 +474,29 @@ namespace dof
                     while(--n > 0 && ! open_all_round(queue[n] % size, queue[n] / size)) { }
                     return int(queue[n]);
                 };
-                int one = farthest(any);
-                int two = farthest(one);
+                int one, two;
+                if(plan.layout == level_layout::arena)
+                {
+                    // The boss waits in the middle; the hero comes in at the
+                    // bottom of the screen and the way out is at the top.
+                    if(best) return false;
+                    int low = -1000, high = -1000;
+                    one = two = any;
+                    for(int c = 0; c < cells; ++c)
+                    {
+                        int u = c % size, v = c / size, aside = bn::abs(u - v);
+                        if(! open_all_round(u, v)) continue;
+                        if(u + v - aside > low) low = u + v - aside, one = c;
+                        if(-u - v - aside > high) high = -u - v - aside, two = c;
+                    }
+                    flood(one);
+                    if(dist[plan.middle] < 5) return false;
+                }
+                else
+                {
+                    one = farthest(any);
+                    two = farthest(one);
+                }
                 if(dist[two] < 6) return false;
                 plan.hero = uint16_t(one);
                 plan.exit = uint16_t(two);
@@ -348,7 +511,14 @@ namespace dof
                     for(int s = 0; s < 4; ++s)
                     {
                         int u = at_cell % size + side_u[s], v = at_cell / size + side_v[s];
-                        if(inside(u, v) && dist[v * size + u] < dist[next]) next = v * size + u;
+                        if(! inside(u, v)) continue;
+                        int n = v * size + u;
+                        // Both ways round are as short: an arena's trail goes up the middle.
+                        if(dist[n] < dist[next] || (plan.layout == level_layout::arena && dist[n] == dist[next] && next != at_cell &&
+                                                    bn::abs(u - v) < bn::abs(next % size - next / size)))
+                        {
+                            next = n;
+                        }
                     }
                     at_cell = next;
                 }
@@ -356,22 +526,10 @@ namespace dof
                 {
                     if(c == level_cell::ground && r.chance(6)) c = level_cell::mossy;
                 }
-
-                // The open cell nearest the centre.
-                int best = 1 << 20;
-                for(int c = 0; c < cells; ++c)
-                {
-                    int du = 2 * (c % size) - size + 1, dv = 2 * (c / size) - size + 1;
-                    if(du * du + dv * dv < best && open_all_round(c % size, c / size))
-                    {
-                        best = du * du + dv * dv;
-                        plan.middle = uint16_t(c);
-                    }
-                }
                 return true;
             }
 
-            void draw_plan(level_layout layout, random_t& r)
+            void draw_plan(level_biome biome, level_layout layout, random_t& r)
             {
                 for(level_cell& c : plan.grid) c = level_cell::border;
                 pen p = { r.chance(50), r.chance(50), r.chance(50) };
@@ -384,6 +542,10 @@ namespace dof
                 case level_layout::crossroads:  draw_crossroads(p, r); break;
                 case level_layout::switchback:  draw_switchback(p, r); break;
                 case level_layout::lake:        draw_lake(p, r); break;
+                case level_layout::arena:
+                    p.across = arena_side;
+                    draw_arena(biome, p, r);
+                    break;
                 default:                        p.rect(0, 0, 11, 11, level_cell::ground); break;
                 }
             }
@@ -724,15 +886,20 @@ namespace dof
             constexpr int max_tries = 12;
             for(; level_probe.tries < max_tries; ++level_probe.tries)
             {
-                draw_plan(layout, r);
+                draw_plan(biome, layout, r);
                 if(level_probe.tries < 8) roughen(r);
-                if(r.chance(60)) pave(r);
+                if(layout == level_layout::arena)
+                {
+                    if(biome == level_biome::forest) open_entrance();
+                }
+                else if(r.chance(60)) pave(r);
                 if(furnish(r)) break;
             }
             if(level_probe.tries == max_tries)
             {
                 ++level_probe.failed;
-                draw_plan(level_layout::count, r);
+                plan.layout = level_layout::clearing;
+                draw_plan(biome, level_layout::clearing, r);
                 furnish(r);
             }
             plan.trees = uint8_t(r.below(3));
@@ -763,11 +930,17 @@ namespace dof
                 { "Snowbound Bend", "Twin Snowfields", "Frozen Court", "Drifting Floes", "Winter Cross", "Icebound Trail", "Glacier Eye" },
                 { "Scorched Bend", "Twin Forges", "Molten Court", "Cinder Isles", "Ashen Cross", "Slag Trail", "Magma Heart" },
             };
-            return names[int(biome)][int(layout)];
+            static constexpr bn::string_view arenas[int(level_biome::count)] = {
+                "Grove Ring", "Bog Hollow", "Sunspire Ring", "Crystal Abyss", "Glacial Crown", "Sanctum Ring",
+            };
+            return layout < level_layout::count ? names[int(biome)][int(layout)] : arenas[int(biome)];
         }
 
-        bn::string_view short_name(level_layout layout)
+        bn::string_view short_name(level_biome biome, level_layout layout)
         {
+            static constexpr bn::string_view arenas[int(level_biome::count)] = {
+                "Grove", "Hollow", "SunRing", "Abyss", "Crown", "Sanctum",
+            };
             switch(layout)
             {
             case level_layout::bend:        return "Path";
@@ -777,6 +950,7 @@ namespace dof
             case level_layout::crossroads:  return "Cross";
             case level_layout::switchback:  return "Trail";
             case level_layout::lake:        return "Lake";
+            case level_layout::arena:       return arenas[int(biome)];
             default:                        return "Glade";
             }
         }

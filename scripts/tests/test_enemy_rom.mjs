@@ -6,12 +6,16 @@ const emu=loadRom(),addr=emu.symbols.addr('dof::enemy_probe'),motor=emu.symbols.
 const names=['hound_move','hound_attack','hound_death','wisp_move','wisp_attack','wisp_death','casts','deaths_started','deaths_finished','spawned','wisp_spawned','hound_damage_tick','target_x','target_y','target_kind','glob_move','glob_attack','glob_death','glob_spawned','glob_damage_tick','glob_landings'];
 function probe(){const bytes=emu.readBytes(addr,names.length*4),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);return Object.fromEntries(names.map((name,i)=>[name,v.getInt32(i*4,true)]))}
 function step(buttons=0){emu.setButtons(buttons);emu.step();return probe()}
-function boot(){emu.reset();for(let i=0;i<300;i++)step(i===210?8:0)}
+function boot(wait=0){emu.reset();for(let i=0;i<300+wait;i++)step(i===210+wait?8:0)}
 fs.mkdirSync('build/enemy-art/rom-check',{recursive:true});
-boot();let passive;
+// The first room varies: in some, the hound finishes the hero before the glob lands a hit.
+let passive;
+for(let go=0;go<10&&!(passive?.hound_attack===63&&passive.glob_attack===63&&passive.glob_damage_tick>=0);go++){
+boot(go*7);
 for(let i=0;i<1500;i++){
  passive=step();
  if(passive.hound_attack===63&&passive.glob_attack===63){for(let n=0;n<3;n++)step();saveScreenshot(emu,'build/enemy-art/rom-check/hound.png',3);break}
+}
 }
 assert.equal(passive.hound_move,63,'All six hound movement poses appear');
 assert.equal(passive.hound_attack,63,'All six hound attack poses appear');

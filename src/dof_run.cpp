@@ -232,12 +232,7 @@ namespace
 
     constexpr room_shape boss_shape_for_room(int r)
     {
-        return r == 4  ? room_shape::forest_boss :
-               r == 6  ? room_shape::marsh_boss :
-               r == 9  ? room_shape::desert_boss :
-               r == 11 ? room_shape::cavern_boss :
-               r == 13 ? room_shape::frost_boss :
-                         room_shape::sanctum_ring;
+        return boss_arena(biome_for_room(r));
     }
 
     constexpr const char* boss_title_for_room(int r)
@@ -769,7 +764,7 @@ namespace
         bn::fixed_point _cam_pos;
         int _next_shape = -1;
         uint64_t _shapes_seen = 0;      // room_shape bits, so one run doesn't repeat a room
-        static_assert(int(room_shape::count) <= 64);
+        static_assert(int(room_shape::boss_arenas) <= 64);
         int _current_room_num = 1;
         int _room_override = -1;
         int _max_hp = 3;
@@ -844,7 +839,7 @@ namespace
             cancel_combo();
             combo_probe = combo_probe_t();
             _shape_idx = int(shape) % int(room_shape::count);
-            _shapes_seen |= uint64_t(1) << _shape_idx;
+            if(! is_boss_arena(shape)) _shapes_seen |= uint64_t(1) << _shape_idx;
             _biome_idx = procedural_room::biome_for_shape(shape);
             _room.generate(shape, _biome_idx, seed, _camera);
             spawn_props_for_biome(_biome_idx);
@@ -2549,7 +2544,12 @@ namespace
             {
                 if(bn::keypad::r_held() && bn::keypad::b_held() && bn::keypad::select_pressed())
                 {
-                    _room_override = bn::keypad::left_held() ? 6 : first_boss_room;
+                    // Playtest chord: straight to a boss. Hold a direction for a later one.
+                    _room_override = bn::keypad::l_held()     ? rooms_per_run :
+                                     bn::keypad::left_held()  ? 6 :
+                                     bn::keypad::up_held()    ? 9 :
+                                     bn::keypad::right_held() ? 11 :
+                                     bn::keypad::down_held()  ? 13 : first_boss_room;
                     _next_shape = -1;
                     fade_to_black();
                     return true;
@@ -5514,7 +5514,7 @@ namespace
                 if(e.elite && e.attack_tick < 0) e.pos += (e.pos - prev_epos) / 3;
                 if(e.kind != enemy_kind::thornhide && e.kind != enemy_kind::briarbill) e.pos += (e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler || e.kind == enemy_kind::brood_glob) ? e.knock / 4 : e.knock;
                 e.knock = bn::fixed_point(e.knock.x() * bn::fixed(0.75), e.knock.y() * bn::fixed(0.75));
-                bool can_float = (e.kind == enemy_kind::wraith);
+                bool can_float = e.kind == enemy_kind::wraith || (e.kind == enemy_kind::briarbill && e.state == 2);
                 bn::fixed_point desired = e.pos;
                 e.pos = _room.move(prev_epos, e.pos, e.kind == enemy_kind::thornhide ? 18 : bn::min(radius(e.kind), 10), can_float);
                 if(e.kind == enemy_kind::thornhide && e.state == 2 && dist2(e.pos, desired) > 1)
@@ -5982,7 +5982,7 @@ namespace
                         // Throat-Sac Spore Belch Volley!
                         e.state = 4;
                         e.timer = 38;
-                        e.attack_angle = to_hero;
+                        e.attack_angle = angle_between(e.pos, _pos);
                     }
                 }
                 break;
@@ -6014,6 +6014,10 @@ namespace
                 if(e.timer > 10 && dist2(e.pos, _pos) > 8 * 8)
                 {
                     e.pos += from_angle(angle_between(e.pos, _pos), enemy_speed(p2 ? 1.55 : 1.25));
+                }
+                if(e.timer <= 10 && ! _room.can_stand(e.pos, false))
+                {
+                    e.timer = 12;       // still over a pond: fly on until there's ground (it moves above 10)
                 }
                 if(e.attack_marker)
                 {
@@ -6103,11 +6107,13 @@ namespace
                     }
                     else
                     {
+                        // Straight at the hero, even while walking round something.
+                        bn::fixed aim = angle_between(e.pos, _pos);
                         int spread = 3 + (heat() >= 3 ? 2 : 0);
 
                         for(int i = 0; i < spread; ++i)
                         {
-                            fire(e.pos, to_hero + (i - spread / 2) * 18, enemy_speed(0.95));
+                            fire(e.pos, aim + (i - spread / 2) * 18, enemy_speed(0.95));
                         }
 
                         e.timer = 90 - heat() * 4;

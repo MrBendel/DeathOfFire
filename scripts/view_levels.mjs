@@ -9,7 +9,7 @@ import { loadRom, encodePng, BTN } from '../harness/node.mjs';
 
 const rounds = Number(process.argv[2] || 1);
 const seed = Number(process.argv[3] || 0);
-const NAMES = ['bend', 'hall', 'courtyard', 'islands', 'crossroads', 'switchback', 'lake'];
+const NAMES = ['bend', 'hall', 'courtyard', 'islands', 'crossroads', 'switchback', 'lake', 'arena'];
 const BIOMES = ['forest', 'marsh', 'desert', 'cavern', 'frost', 'ember'];
 const only = process.argv[4];
 const FIRST = 18;                       // room_shape::generated
@@ -50,7 +50,7 @@ function picture(p) {
 
 run(210 + seed); run(1, BTN.START); run(120);
 for (let r = 0; r < rounds; r++) {
-  for (let k = 0; k < 60; k++) {
+  for (let k = 0; k < 66; k++) {
     tap(BTN.R | BTN.SELECT);
     const p = Object.fromEntries(FIELDS.map((f, i) => [f, ints('dof::level_probe', FIELDS.length)[i]]));
     const s = shape();
