@@ -30,6 +30,7 @@
     "test:boss-arenas": "node scripts/tests/test_boss_arenas_rom.mjs",
     "view:levels": "node scripts/view_levels.mjs",
     "art:tilekit": "python scripts/build_tilekit.py",
+    "test:run": "node scripts/tests/test_run_rom.mjs",
     "test:pressure": "node scripts/tests/test_pressure_rom.mjs",
     "test:cards": "node scripts/tests/test_cards_rom.mjs",
     "art:cards": "python scripts/build_card_art.py",

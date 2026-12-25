@@ -256,7 +256,8 @@ safety picks.
 
 ## A run
 
-- **8 rooms**, the last one the Warden (built). The plan is an **endless
+- **48 rooms**: six acts of eight, each with two mini-bosses and a boss (built,
+  see "The run" in `docs/LEVELS.md`). The plan is an **endless
   climb**: areas (forest, sandstone, sanctum) each ending in a boss, looping
   harder each lap until you burn out, with rescues and achievements as the
   goals instead of an ending (see [CARDS.md](CARDS.md), "The climb").

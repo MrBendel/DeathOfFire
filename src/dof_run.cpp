@@ -211,23 +211,28 @@ namespace
         return kind == enemy_kind::warden || kind == enemy_kind::thornhide || kind == enemy_kind::briarbill;
     }
 
-    // Sequential 6-World Biome Progression helpers:
-    // World 1 Woods (1-4: Thornhide) -> World 2 Marsh (5-6: Mire Matriarch) ->
-    // World 3 Desert (7-9: Sunstone Warden) -> World 4 Cavern (10-11: Crystal Behemoth) ->
-    // World 5 Frostpeak (12-13: Glacier Sovereign) -> World 6 Sanctum (14-16: The Warden)
+    // Six acts: Woods (Thornhide), Marsh (Briarbill), Desert (Sunstone Warden),
+    // Cavern (Crystal Behemoth), Frostpeak (Glacier Sovereign), Sanctum (The Warden).
     constexpr bool is_boss_room_num(int r)
     {
-        return r == 4 || r == 6 || r == 9 || r == 11 || r == 13 || r == rooms_per_run;
+        return stage_of_room(r) == rooms_per_act;
+    }
+
+    constexpr bool is_mini_boss_room(int r)
+    {
+        return stage_of_room(r) == 3 || stage_of_room(r) == 6;
+    }
+
+    // A door in each half of an act pays embers or healing, not a boon. Over a
+    // whole run the boons would otherwise all fill up, and every run end alike.
+    constexpr bool is_lean_room(int r)
+    {
+        return stage_of_room(r) == 2 || stage_of_room(r) == 5;
     }
 
     constexpr level_biome biome_for_room(int r)
     {
-        return r <= 4  ? level_biome::forest :
-               r <= 6  ? level_biome::marsh :
-               r <= 9  ? level_biome::desert :
-               r <= 11 ? level_biome::cavern :
-               r <= 13 ? level_biome::frost :
-                         level_biome::ember;
+        return level_biome(act_of_room(r));
     }
 
     constexpr room_shape boss_shape_for_room(int r)
@@ -237,22 +242,45 @@ namespace
 
     constexpr const char* boss_title_for_room(int r)
     {
-        return r == 4  ? "Thornhide, the Rootbreaker" :
-               r == 6  ? "Briarbill, the Hollow King" :
-               r == 9  ? "Sunstone Warden" :
-               r == 11 ? "Crystal Behemoth" :
-               r == 13 ? "Glacier Sovereign" :
-                         "The Warden";
+        constexpr const char* titles[run_acts] = {
+            "Thornhide, the Rootbreaker", "Briarbill, the Hollow King", "Sunstone Warden",
+            "Crystal Behemoth", "Glacier Sovereign", "The Warden",
+        };
+        return titles[act_of_room(r)];
     }
 
     constexpr bn::string_view boss_short_name_for_room(int r)
     {
-        return r == 4  ? bn::string_view("Thornhide") :
-               r == 6  ? bn::string_view("Briarbill") :
-               r == 9  ? bn::string_view("Sunstone") :
-               r == 11 ? bn::string_view("Behemoth") :
-               r == 13 ? bn::string_view("Glacier") :
-                         bn::string_view("Warden");
+        constexpr bn::string_view names[run_acts] = { "Thornhide", "Briarbill", "Sunstone", "Behemoth", "Glacier", "Warden" };
+        return names[act_of_room(r)];
+    }
+
+    constexpr const char* act_name(int r)
+    {
+        constexpr const char* names[run_acts] = { "Woods", "Marsh", "Desert", "Cavern", "Frostpeak", "Sanctum" };
+        return names[act_of_room(r)];
+    }
+
+    // The two mini-bosses of each act: a champion of one of the big foes, and
+    // from the desert on some fight in pairs.
+    struct mini_boss
+    {
+        enemy_kind kind;
+        const char* name;
+        bool pair;
+    };
+
+    constexpr mini_boss mini_boss_for_room(int r)
+    {
+        constexpr mini_boss foes[run_acts][2] = {
+            { { enemy_kind::mauler, "Old Mossback", false },      { enemy_kind::hurler, "The Cairnkeeper", false } },
+            { { enemy_kind::brood_glob, "Mire Matron", false },   { enemy_kind::mauler, "Bogstomper", false } },
+            { { enemy_kind::hurler, "The Dune Twins", true },     { enemy_kind::mauler, "Sunbaked Brute", false } },
+            { { enemy_kind::brood_glob, "Geode Mother", false },  { enemy_kind::mauler, "The Deep Brothers", true } },
+            { { enemy_kind::mauler, "Rimeback", false },          { enemy_kind::hurler, "The Avalanche", true } },
+            { { enemy_kind::brood_glob, "Cinder Matron", false }, { enemy_kind::mauler, "The Ash Brothers", true } },
+        };
+        return foes[act_of_room(r)][stage_of_room(r) == 3 ? 0 : 1];
     }
 
     // Biome-specific 16-color OBJ palettes for Ember Glob & Brood Glob (0 extra VRAM tiles!)
@@ -348,6 +376,7 @@ namespace
         int boss_combo = 0;
         int boss_windup = 30;
         bool elite = false;                     // tougher, faster, wears an ember crest
+        bool champion = false;                  // a mini-boss, or an act's boss without its own kind
         bn::optional<bn::sprite_ptr> crest {};
     };
 
@@ -720,7 +749,7 @@ namespace
         bool _slash_is_padded = false;
         bn::sprite_text_generator _text;
         bn::vector<enemy, 16> _enemies;
-        bn::vector<projectile, 24> _projectiles;
+        bn::vector<projectile, 36> _projectiles;
         bn::vector<thrown_stone, 12> _stones;
         bn::vector<thorn_patch, 3> _thorns;
         int _boss_last_move = -1;   // Thornhide's attack picker: 0 sweep, 1 charge, 2 stomp
@@ -1173,7 +1202,7 @@ namespace
             {
                 if(! _ground_cards[i].valid())
                 {
-                    card_id card = roll_card(_gear_rng, _current_room_num, _hand, at_least);
+                    card_id card = roll_card(_gear_rng, depth_of_room(_current_room_num), _hand, at_least);
                     if(! card.valid())
                     {
                         return false;
@@ -1712,6 +1741,11 @@ namespace
 
             reward_kind rewards[2];
             _book.roll_doors(_rng, _hp < _max_hp, rewards);
+            if(is_lean_room(_current_room_num))
+            {
+                rewards[0] = reward_kind::embers;
+                rewards[1] = _hp < _max_hp ? reward_kind::heal : reward_kind::hearth;
+            }
             room_shape next_shapes[2] = { room_shape::forest_ravine, room_shape::forest_shrine };
             int next_r = _current_room_num + 1;
             if(is_boss_room_num(next_r))
@@ -2394,6 +2428,32 @@ namespace
             return _save.heat;
         }
 
+        // Bosses and mini-bosses grow with the act, to keep up with the hero's boons.
+        int boss_hp() const
+        {
+            constexpr int bosses[run_acts] = { 60, 105, 150, 200, 250, 340 };
+            return scaled_hp(bosses[act_of_room(_current_room_num)], false);
+        }
+
+        int mini_boss_hp(bool pair) const
+        {
+            int hp = 28 + act_of_room(_current_room_num) * 25 + (stage_of_room(_current_room_num) - 3) * 3;
+            return scaled_hp(pair ? hp * 2 / 3 : hp, false);
+        }
+
+        // Elites, mini-bosses, the wounded and everything in the later acts fight harder.
+        bool fierce(const enemy& e) const
+        {
+            return e.elite || e.hp * 2 <= e.max_hp || _depth >= 6;
+        }
+
+        void crown(enemy& e, int hp)
+        {
+            make_elite(e);
+            e.champion = true;
+            e.hp = e.max_hp = hp;
+        }
+
         int scaled_hp(int base, bool deep = true) const
         {
             int hp = (base * (4 + heat()) + 3) / 4;
@@ -2441,6 +2501,12 @@ namespace
             e.crest->set_camera(_camera);
             e.crest->set_visible(false);
             ++pressure_probe.elites;
+        }
+
+        // Foes on foot also quicken a little with depth.
+        bn::fixed chase(bn::fixed base) const
+        {
+            return enemy_speed(base) + base * (_depth - 1) * bn::fixed(0.02);
         }
 
         bn::fixed enemy_speed(bn::fixed base) const
@@ -2518,8 +2584,8 @@ namespace
             _avatar.set_hero_variant(_save.active_hero);
             _avatar.update(_motor, _tuning.dash_charges);
 
-            int waves = boss_room ? 1 : room < 5 ? 3 : 4;
-            _depth = room;
+            int waves = boss_room ? 1 : is_mini_boss_room(room) || room <= rooms_per_act ? 3 : 4;
+            _depth = depth_of_room(room);
             pressure_probe.room = room;
             pressure_probe.waves = waves;
             pressure_probe.waves_spawned = 0;
@@ -2535,6 +2601,7 @@ namespace
             int hovered_door = -1;
 
             if(boss_room) show_banner(boss_title_for_room(room));
+            else if(is_mini_boss_room(room)) show_banner(mini_boss_for_room(room).name);
             else show_banner(room_label(room));
             fade_from_black();
             int banner_timer = 90;
@@ -2545,10 +2612,13 @@ namespace
                 {
                     // Playtest chord: straight to a boss. Hold a direction for a later one.
                     _room_override = bn::keypad::l_held()     ? rooms_per_run :
-                                     bn::keypad::left_held()  ? 6 :
-                                     bn::keypad::up_held()    ? 9 :
-                                     bn::keypad::right_held() ? 11 :
-                                     bn::keypad::down_held()  ? 13 : first_boss_room;
+                                     bn::keypad::left_held()  ? 2 * rooms_per_act :
+                                     bn::keypad::up_held()    ? 3 * rooms_per_act :
+                                     bn::keypad::right_held() ? 4 * rooms_per_act :
+                                     bn::keypad::down_held()  ? 5 * rooms_per_act : first_boss_room;
+                    // With A or START held too: that act's first or second mini-boss.
+                    if(bn::keypad::a_held()) _room_override -= 5;
+                    else if(bn::keypad::start_held()) _room_override -= 2;
                     _next_shape = -1;
                     fade_to_black();
                     return true;
@@ -2716,7 +2786,7 @@ namespace
                             return finish_boss(room);
                         }
 
-                        _run_embers += room * 2;
+                        _run_embers += 1 + depth_of_room(room);
                         refresh_hud();
                     }
                 }
@@ -2886,7 +2956,9 @@ namespace
                             bn::string<32> prompt = "A: ";
                             prompt += reward_name(d.reward);
                             prompt += " - ";
-                            prompt += next_is_boss ? boss_short_name_for_room(room + 1) : procedural_room::shape_short_name(d.next_shape);
+                            prompt += next_is_boss ? boss_short_name_for_room(room + 1) :
+                                      is_mini_boss_room(room + 1) ? bn::string_view("Mini-boss") :
+                                                                    procedural_room::shape_short_name(d.next_shape);
                             show_banner(prompt);
                             banner_timer = 0;
                         }
@@ -2919,7 +2991,7 @@ namespace
                         }
                         else
                         {
-                            _run_embers += 6;
+                            _run_embers += 8 + depth_of_room(room);
                             refresh_hud();
                         }
 
@@ -2933,10 +3005,13 @@ namespace
             }
         }
 
-        static bn::string<16> room_label(int room)
+        static bn::string<24> room_label(int room)
         {
-            bn::string<16> s = "Room ";
-            s += bn::to_string<4>(room);
+            bn::string<24> s = act_name(room);
+            s += "  ";
+            s += bn::to_string<4>(stage_of_room(room));
+            s += " / ";
+            s += bn::to_string<4>(rooms_per_act);
             return s;
         }
 
@@ -2997,15 +3072,15 @@ namespace
 
             const bn::sprite_item& item = enemy_item(kind);
             int base_hp = kind == enemy_kind::imp || kind == enemy_kind::glob || kind == enemy_kind::bramble ? 3 :
-                          kind == enemy_kind::brood_glob ? 16 :
-                          kind == enemy_kind::mauler ? 8 : kind == enemy_kind::hurler ? 6 : kind == enemy_kind::wraith ? 4 :
-                          kind == enemy_kind::thornhide ? 30 : kind == enemy_kind::briarbill ? 32 : 40;
-            int hp = scaled_hp(base_hp, ! is_boss(kind));
+                          kind == enemy_kind::brood_glob ? 18 :
+                          kind == enemy_kind::mauler ? 14 : kind == enemy_kind::hurler ? 10 : 4;
+            int hp = is_boss(kind) ? boss_hp() : scaled_hp(base_hp);
             if(! is_boss(kind)) ++pressure_probe.room_enemies;
             if(base_hp == 3) pressure_probe.fodder_hp = hp;
             _enemies.push_back(enemy{ kind, item.create_sprite(project(p)), bn::sprite_items::shadow.create_sprite(project(p)),
                                       p, bn::fixed_point(), hp, hp });
             enemy& e = _enemies.back();
+            e.boss_phase = kind == enemy_kind::thornhide ? 1 : 0;   // the others count from their first summons
             if(! is_boss(kind)) ++enemy_probe.spawned;
             if(kind == enemy_kind::wraith) ++enemy_probe.wisp_spawned;
             if(kind == enemy_kind::glob) ++enemy_probe.glob_spawned;
@@ -3079,32 +3154,30 @@ namespace
                     add_enemy(enemy_kind::thornhide, _room.boss_spawn());
                     return;
                 }
-                if(room == 6)
+                if(room == 2 * rooms_per_act)
                 {
                     // World 2 Mega-Boss: Briarbill, the Hollow King in Bog Hollow!
                     add_enemy(enemy_kind::briarbill, _room.boss_spawn());
                     return;
                 }
-                if(room == 11 || room == 13)
+                if(room == 4 * rooms_per_act || room == 5 * rooms_per_act)
                 {
                     // Biome Boss Encounters: Mire Matriarch (Marsh), Crystal Behemoth (Cavern), Glacier Sovereign (Frostpeak)
                     add_enemy(enemy_kind::brood_glob, _room.boss_spawn());
                     if(! _enemies.empty())
                     {
-                        _enemies.back().hp += 10 + room;
-                        _enemies.back().max_hp = _enemies.back().hp;
-                        make_elite(_enemies.back());
+                        crown(_enemies.back(), boss_hp());
                     }
-                    if(room == 11) add_enemy(enemy_kind::hurler, random_spawn());
-                    if(room == 13) add_enemy(enemy_kind::mauler, random_spawn());
+                    if(room == 4 * rooms_per_act) add_enemy(enemy_kind::hurler, random_spawn());
+                    if(room == 5 * rooms_per_act) add_enemy(enemy_kind::mauler, random_spawn());
                     add_enemy(enemy_kind::glob, random_spawn());
                     add_enemy(enemy_kind::glob, random_spawn());
                     return;
                 }
-                // World 3 Sunstone Warden (room 9) & World 6 Final Warden (room 16)
+                // The Sunstone Warden (desert) and the last Warden
                 add_enemy(enemy_kind::warden, _room.boss_spawn());
 
-                for(int i = 0; i < (room == 9 ? 2 : heat() / 2) && i < 3; ++i)
+                for(int i = 0; i < 2 + heat() / 3 && i < 4; ++i)
                 {
                     add_enemy(enemy_kind::imp, random_spawn());
                 }
@@ -3112,8 +3185,30 @@ namespace
                 return;
             }
 
-            int imps = bn::min(3 + (room - 1) / 2 + wave / 2 + heat() / 2, 8);
-            int wraiths = wave == 0 ? 0 : bn::min(room / 3 + heat() / 3, 2);
+            if(is_mini_boss_room(room))
+            {
+                // The champion, then its followers a few at a time.
+                mini_boss foe = mini_boss_for_room(room);
+                if(wave == 0)
+                {
+                    for(int i = 0; i < (foe.pair ? 2 : 1); ++i)
+                    {
+                        int before = _enemies.size();
+                        add_enemy(foe.kind, random_spawn());
+                        if(_enemies.size() > before) crown(_enemies.back(), mini_boss_hp(foe.pair));
+                    }
+                }
+                for(int i = 0; i < (wave == 0 ? 1 : 3) + act_of_room(room) / 3; ++i)
+                {
+                    add_enemy(i % 2 ? enemy_kind::imp : wave == 1 ? enemy_kind::bramble : enemy_kind::glob, random_spawn());
+                }
+                if(wave > 0 && room > rooms_per_act) add_enemy(enemy_kind::wraith, random_spawn());
+                return;
+            }
+
+            int imps = bn::min(4 + (_depth - 1) / 3 + wave / 2 + heat() / 2, 8);
+            int wraiths = wave == 0 ? 0 : bn::min((_depth + 1) / 3 + heat() / 3, 2);
+            bool big_two = _depth >= 5 && wave % 2 == 1;    // a second big foe
 
             for(int i = 0; i < imps; ++i)
             {
@@ -3122,9 +3217,10 @@ namespace
                 if(i == imps - 1 && room >= 2) kind = enemy_kind::mauler;
                 if(i == imps - 1 && room >= 3 && wave % 2 == 0) kind = enemy_kind::hurler;
                 if(i == imps - 1 && room >= 3 && wave == 1) kind = enemy_kind::brood_glob;
+                if(i == imps - 2 && big_two) kind = wave == 1 ? enemy_kind::hurler : enemy_kind::mauler;
                 int before = _enemies.size();
                 add_enemy(kind, random_spawn());
-                if(room >= 2 && wave == 1 && i == (imps > 3 ? 2 : 0) && _enemies.size() > before)   // a small one, not the Mauler
+                if(room >= 2 && (wave == 1 || (wave == 3 && _depth >= 5)) && i == (imps > 3 ? 2 : 0) && _enemies.size() > before)   // a small one, not the Mauler
                 {
                     make_elite(_enemies.back());
                 }
@@ -3224,8 +3320,8 @@ namespace
             if(final_boss)
             {
                 // The run ends here, so the Warden's cards go straight home.
-                keep_card(roll_card(_gear_rng, _current_room_num, _hand, 2));
-                keep_card(roll_card(_gear_rng, _current_room_num, _hand));
+                keep_card(roll_card(_gear_rng, depth_of_room(_current_room_num), _hand, 2));
+                keep_card(roll_card(_gear_rng, depth_of_room(_current_room_num), _hand));
             }
             _run_embers += (final_boss ? 10 : 15) + heat() * 3;
             if(! final_boss)
@@ -3240,8 +3336,8 @@ namespace
                         store_save(cur_save);
                     }
                 }
-                // Mid-run biome bosses reward 2 cards (first Rare+) and +1 HP before the next World!
-                _hp = bn::min(_hp + 1, _max_hp);
+                // Mid-run biome bosses reward 2 cards (first Rare+) and 2 hearts before the next act.
+                _hp = bn::min(_hp + 2, _max_hp);
                 drop_card(_pos, 0, 2);
                 drop_card(_pos, 180);
                 ++boss_probe.reward_drops;
@@ -3340,6 +3436,11 @@ namespace
                 if(stoke)
                 {
                     choose_boon(reward_kind::hearth);
+                }
+                else
+                {
+                    _run_embers += 10;      // nothing left to learn
+                    refresh_hud();
                 }
 
                 return;
@@ -4866,7 +4967,7 @@ namespace
         bool launch_stone(const bn::fixed_point& from, const bn::fixed_point& target, int flight = 0,
                           int lift = 24, int peak = 30, int delay = 0, bool debris = false)
         {
-            if(_stones.full()) return false;
+            if(_stones.full() || ! fx_fits(bn::sprite_items::cairn_stone, 3, 0)) return false;
             _stones.push_back(thrown_stone{
                 bn::sprite_items::cairn_stone.create_sprite(project(from, lift)),
                 bn::sprite_items::mauler_mark.create_sprite(project(target)),
@@ -4884,6 +4985,38 @@ namespace
             if(! debris) ++enemy_probe.stones_thrown;
             if(delay == 0) bn::sound_items::sfx_slash.play_optional(0.35, 0.65, 0);
             return true;
+        }
+
+        // More stones after the first: one ahead of a hero on the move, and
+        // from a fierce thrower one to each side as well.
+        void follow_up_stone(const enemy& e, int number)
+        {
+            if(number > (fierce(e) ? 3 : 1)) return;
+            bn::fixed_point lead(_motor.vel().x() * 26, _motor.vel().y() * 26);
+            bn::fixed_point dir = from_angle(angle_between(e.pos, _pos), 1);
+            bn::fixed_point side(-dir.y() * 28, dir.x() * 28);
+            bn::fixed_point target = _pos + lead;
+            if(number == 2) target += side;
+            if(number == 3) target -= side;
+            launch_stone(e.pos, clamp_to_arena(target, 4), 36, 24, 34, 2 + number * 5, true);
+        }
+
+        // Rubble rolls out from a slam: room to slip between, or dash through.
+        void roll_stones(const bn::fixed_point& from, int count)
+        {
+            bn::fixed step = bn::fixed(360) / count;
+            bn::fixed offset = angle_between(from, _pos) + step / 2;
+            for(int i = 0; i < count && ! _projectiles.full(); ++i)
+            {
+                bn::fixed angle = offset + step * i;
+                while(angle >= 360) angle -= 360;
+                bn::optional<bn::sprite_ptr> sprite =
+                        bn::sprite_items::cairn_stone.create_sprite_optional(project(from, 5));
+                if(! sprite) return;
+                sprite->set_camera(_camera);
+                _projectiles.push_back(projectile{ bn::move(*sprite), from + from_angle(angle, 14),
+                                                   from_angle(angle, enemy_speed(1.25)), 50, true });
+            }
         }
 
         void clear_stones()
@@ -4959,15 +5092,23 @@ namespace
             enemy_probe.stones_active = _stones.size();
         }
 
-        void fire(const bn::fixed_point& from, bn::fixed angle, bn::fixed speed)
+        void fire(const bn::fixed_point& from, bn::fixed angle, bn::fixed speed, int delay = 0)
         {
+            while(angle >= 360) angle -= 360;
+            while(angle < 0) angle += 360;
             if(_projectiles.full())
             {
                 return;
             }
 
-            _projectiles.push_back(projectile{ bn::sprite_items::fireball.create_sprite(project(from, fireball_lift)), from,
-                                              from_angle(angle, speed), 300 });
+            bn::optional<bn::sprite_ptr> sprite =
+                    bn::sprite_items::fireball.create_sprite_optional(project(from, fireball_lift));
+            if(! sprite)
+            {
+                return;
+            }
+            sprite->set_visible(delay == 0);
+            _projectiles.push_back(projectile{ bn::move(*sprite), from, from_angle(angle, speed), 300, false, delay });
             _projectiles.back().sprite.set_camera(_camera);
         }
 
@@ -5213,9 +5354,10 @@ namespace
                                 {
                                     e.crest.reset();
                                     drop_embers(e.pos, 4);
-                                    if(_gear_rng.get_int(100) < 20)   // elites: 1 in 5 drops a card
+                                    // One elite in five drops a card; a mini-boss always does, Uncommon or better.
+                                    if(e.champion || _gear_rng.get_int(100) < 20)
                                     {
-                                        drop_card(e.pos, bn::fixed(_gear_rng.get_int(360)));
+                                        drop_card(e.pos, bn::fixed(_gear_rng.get_int(360)), e.champion ? 1 : 0);
                                     }
                                     ++pressure_probe.elite_kills;
                                     // Elites carry a gem: kept at once, even if you burn out.
@@ -5263,10 +5405,11 @@ namespace
                 case enemy_kind::hurler:
                     if(e.attack_tick < 0)
                     {
-                        if(d2 > 95 * 95) e.pos += from_angle(to_hero, enemy_speed(0.3));
-                        else if(d2 < 65 * 65) e.pos -= from_angle(to_hero, enemy_speed(0.3));
+                        if(d2 > 95 * 95) e.pos += from_angle(to_hero, chase(0.5));
+                        else if(d2 < 65 * 65) e.pos -= from_angle(to_hero, chase(0.55));
                         if(e.timer > 0) --e.timer;
-                        if(e.timer <= 0 && d2 < 120 * 120)
+                        if(e.flash == 6) e.timer -= 14;         // cut it and it answers sooner
+                        if(e.timer <= 0 && d2 < 150 * 150)
                         {
                             e.attack_tick = 0;
                             e.attack_angle = to_hero;
@@ -5285,7 +5428,15 @@ namespace
                         e.attack_marker->set_position(project(e.attack_target));
                         set_frame(*e.attack_marker, bn::sprite_items::mauler_mark, (_walk_tick / 5) % 2);
                     }
-                    if(e.attack_tick == enemy_art::hurler::release_tick) launch_stone(e.pos, e.attack_target);
+                    if(e.attack_tick == enemy_art::hurler::release_tick)
+                    {
+                        launch_stone(e.pos, e.attack_target);
+                    }
+                    else if(e.attack_tick > enemy_art::hurler::release_tick)
+                    {
+                        // One a frame: launching them together would drop a frame.
+                        follow_up_stone(e, e.attack_tick - enemy_art::hurler::release_tick);
+                    }
                     enemy_probe.hurler_attack_tick = e.attack_tick;
                     enemy_probe.hurler_target_x = e.attack_target.x().data();
                     enemy_probe.hurler_target_y = e.attack_target.y().data();
@@ -5295,8 +5446,8 @@ namespace
                     if(e.attack_tick < 0)
                     {
                         if(e.timer > 0) --e.timer;
-                        e.pos += from_angle(to_hero, enemy_speed(0.85));
-                        if(e.timer <= 0 && d2 < 48 * 48)
+                        e.pos += from_angle(to_hero, chase(0.9));
+                        if(e.timer <= 0 && d2 < 52 * 52)
                         {
                             e.attack_tick = 0;
                             e.attack_angle = to_hero;
@@ -5319,12 +5470,15 @@ namespace
                     if(e.attack_tick < 0)
                     {
                         if(e.timer > 0) --e.timer;
-                        e.pos += from_angle(to_hero, enemy_speed(0.32));
-                        if(e.timer <= 0 && d2 < 44 * 44)
+                        if(e.flash == 6) e.timer -= 14;         // cut it and it answers sooner
+                        e.pos += from_angle(to_hero, chase(0.6));
+                        if(e.timer <= 0 && d2 < 58 * 58)
                         {
+                            // It slams where the hero is heading, as far as its arms reach.
+                            bn::fixed_point aim = _pos + bn::fixed_point(_motor.vel().x() * 14, _motor.vel().y() * 14);
                             e.attack_tick = 0;
-                            e.attack_angle = to_hero;
-                            e.attack_target = e.pos + from_angle(to_hero, 26);
+                            e.attack_angle = angle_between(e.pos, aim);
+                            e.attack_target = dist2(e.pos, aim) < 46 * 46 ? aim : e.pos + from_angle(e.attack_angle, 46);
                             if(! e.attack_marker)
                             {
                                 e.attack_marker = bn::sprite_items::mauler_mark.create_sprite(project(e.attack_target));
@@ -5348,6 +5502,7 @@ namespace
                         bn::sound_items::sfx_boom.play_optional(0.5, 0.8, 0);
                         _shake = bn::max(_shake, 5);
                         _fx.spawn(fx_kind::step_dust, e.attack_target, false, 2);
+                        if(fierce(e)) roll_stones(e.attack_target, e.champion && _current_room_num > rooms_per_act ? 8 : 6);
                     }
                     enemy_probe.mauler_attack_tick = e.attack_tick;
                     enemy_probe.mauler_attack_angle = e.attack_angle.data();
@@ -5405,6 +5560,11 @@ namespace
                     }
                     else
                     {
+                        // It leaps as it swells, and lands where the hero was.
+                        if(e.attack_tick >= 12 && e.attack_tick < enemy_art::brood_glob::impact_tick && d2 > 6 * 6)
+                        {
+                            e.pos += from_angle(e.attack_angle, chase(e.elite ? bn::fixed(3.2) : bn::fixed(2.2)));
+                        }
                         if(e.attack_tick == 12)
                         {
                             // Windup swell telegraph dust
@@ -5413,6 +5573,10 @@ namespace
                         if(e.attack_tick == enemy_art::brood_glob::impact_tick)
                         {
                             // Brood Slam! Shockwave + spawn 2 mini Ember Globs!
+                            if(e.elite)
+                            {
+                                for(int i = 0; i < 8; ++i) fire(e.pos, bn::fixed(45 * i) + e.attack_angle / 8, enemy_speed(0.95));
+                            }
                             _fx.spawn(fx_kind::burst, e.pos, false, 3);
                             _fx.spawn(fx_kind::step_dust, e.pos, false, 2);
                             bn::sound_items::sfx_boom.play_optional(0.65, 0.95, 0);
@@ -5429,7 +5593,7 @@ namespace
                                 e.boss_phase = 1;
                                 if(! boss_miniboss_pos.full())
                                 {
-                                    enemy_kind mb = (_current_room_num == 6) ? enemy_kind::mauler : enemy_kind::hurler;
+                                    enemy_kind mb = _current_room_num == 4 * rooms_per_act ? enemy_kind::mauler : enemy_kind::hurler;
                                     boss_miniboss_kind[boss_miniboss_pos.size()] = mb;
                                     boss_miniboss_pos.push_back(e.pos);
                                 }
@@ -5442,8 +5606,8 @@ namespace
                     if(e.attack_tick < 0)
                     {
                         if(e.timer > 0) --e.timer;
-                        e.pos += from_angle(to_hero, enemy_speed(0.6));
-                        if(e.timer <= 0 && d2 < 24 * 24)
+                        e.pos += from_angle(to_hero, chase(0.72));
+                        if(e.timer <= 0 && d2 < 26 * 26)
                         {
                             e.attack_tick = 0;
                             e.attack_angle = to_hero;
@@ -5491,7 +5655,7 @@ namespace
                             e.boss_phase = 1;
                             if(! boss_miniboss_pos.full())
                             {
-                                enemy_kind mb = (_current_room_num == 9) ? enemy_kind::hurler : enemy_kind::brood_glob;
+                                enemy_kind mb = _current_room_num == 3 * rooms_per_act ? enemy_kind::hurler : enemy_kind::brood_glob;
                                 boss_miniboss_kind[boss_miniboss_pos.size()] = mb;
                                 boss_miniboss_pos.push_back(e.pos);
                             }
@@ -5501,7 +5665,7 @@ namespace
                             e.boss_phase = 2;
                             if(! boss_miniboss_pos.full())
                             {
-                                enemy_kind mb = (_current_room_num == 9) ? enemy_kind::brood_glob : enemy_kind::hurler;
+                                enemy_kind mb = _current_room_num == 3 * rooms_per_act ? enemy_kind::brood_glob : enemy_kind::hurler;
                                 boss_miniboss_kind[boss_miniboss_pos.size()] = mb;
                                 boss_miniboss_pos.push_back(e.pos);
                             }
@@ -5602,16 +5766,27 @@ namespace
                 if(e.attack_tick >= 0)
                 {
                     int duration = enemy_attack_duration(e.kind);
+                    if(e.kind == enemy_kind::mauler && fierce(e) && e.anim % 3 == 0 &&
+                       e.attack_tick < enemy_art::mauler::active_start - 4)
+                    {
+                        ++e.attack_tick;        // a quicker wind-up
+                    }
                     if(++e.attack_tick >= duration)
                     {
                         e.attack_tick = -1;
-                        e.timer = e.kind == enemy_kind::imp ? bn::max(18, 36 - heat() * 2) :
-                                e.kind == enemy_kind::glob ? bn::max(16, 30 - heat() * 2) :
-                                e.kind == enemy_kind::brood_glob ? bn::max(95, 135 - heat() * 4) :
-                                e.kind == enemy_kind::bramble ? bn::max(30, 48 - heat() * 2) :
-                                e.kind == enemy_kind::mauler ? bn::max(36, 60 - heat() * 2) :
-                                e.kind == enemy_kind::hurler ? bn::max(60, 85 - heat() * 2) :
-                                bn::max(45, 130 - heat() * 8) + _rng.get_int(40);
+                        e.timer = e.kind == enemy_kind::imp ? bn::max(16, 30 - heat() * 2) :
+                                e.kind == enemy_kind::glob ? bn::max(14, 26 - heat() * 2) :
+                                e.kind == enemy_kind::brood_glob ? bn::max(50, 80 - heat() * 4) :
+                                e.kind == enemy_kind::bramble ? bn::max(24, 38 - heat() * 2) :
+                                e.kind == enemy_kind::mauler ? bn::max(20, 36 - heat() * 2) :
+                                e.kind == enemy_kind::hurler ? bn::max(30, 50 - heat() * 2) :
+                                bn::max(45, 100 - heat() * 8) + _rng.get_int(40);
+                        if(e.kind == enemy_kind::mauler && fierce(e))
+                        {
+                            // Slams come in twos, then it draws breath.
+                            e.boss_combo = 1 - e.boss_combo;
+                            if(e.boss_combo) e.timer = 5;
+                        }
                         if(e.elite) e.timer = e.timer * 3 / 5;
                         if(e.kind == enemy_kind::glob || e.kind == enemy_kind::brood_glob) e.anim = 0;
                     }
@@ -5693,11 +5868,11 @@ namespace
                 _shake = bn::max(_shake, 12);
             }
             bool two = e.boss_phase == 2;
-            int rest = two ? 24 : 36;      // stalk between attacks
+            int rest = two ? 18 : 28;      // stalk between attacks
             switch(e.state)
             {
             case 0: // Slow stalk, followed by a committed attack.
-                e.pos += from_angle(to_hero, enemy_speed(two ? 0.24 : 0.18));
+                e.pos += from_angle(to_hero, enemy_speed(two ? 0.5 : 0.38));
                 if(--e.timer <= 0)
                 {
                     aim_thornhide(e, to_hero);
@@ -5717,9 +5892,9 @@ namespace
                     else if(move == 1)
                     {
                         e.state = 1;
-                        e.boss_windup = two ? 26 : 30;
+                        e.boss_windup = two ? 22 : 28;
                         e.timer = e.boss_windup;
-                        e.boss_combo = two ? 1 : 0;
+                        e.boss_combo = two ? 2 : 0;
                     }
                     else
                     {
@@ -5751,7 +5926,7 @@ namespace
                         --e.boss_combo;
                         ++boss_probe.double_charges;
                         e.state = 1;
-                        e.boss_windup = 24;
+                        e.boss_windup = 20;
                         e.timer = e.boss_windup;
                         aim_thornhide(e, to_hero);
                     }
@@ -5965,7 +6140,7 @@ namespace
                 int hop_phase = (e.anim / 9) % 4;
                 if(hop_phase == 2)
                 {
-                    e.pos += from_angle(to_hero, enemy_speed(p2 ? 0.85 : 0.65));
+                    e.pos += from_angle(to_hero, enemy_speed(p2 ? 1.3 : 1.0));
                 }
                 if(e.timer <= 0)
                 {
@@ -5973,7 +6148,7 @@ namespace
                     {
                         // Colossal Belly-Flop Leap!
                         e.state = 1;
-                        e.timer = p2 ? 22 : 28;
+                        e.timer = p2 ? 16 : 22;
                         _fx.spawn(fx_kind::step_dust, e.pos, false, 2);
                     }
                     else
@@ -6012,7 +6187,7 @@ namespace
                 bn::fixed_point delta = _pos - e.pos;
                 if(e.timer > 10 && dist2(e.pos, _pos) > 8 * 8)
                 {
-                    e.pos += from_angle(angle_between(e.pos, _pos), enemy_speed(p2 ? 1.55 : 1.25));
+                    e.pos += from_angle(angle_between(e.pos, _pos), enemy_speed(p2 ? 2.0 : 1.7));
                 }
                 if(e.timer <= 10 && ! _room.can_stand(e.pos, false))
                 {
@@ -6035,7 +6210,7 @@ namespace
                     bn::sound_items::sfx_boom.play_optional(0.85, 0.8, 0);
                     _shake = bn::max(_shake, 11);
 
-                    int ring = p2 ? 8 : 6;
+                    int ring = p2 ? 10 : 8;
                     bn::fixed offset = _rng.get_int(45);
                     for(int i = 0; i < ring; ++i)
                     {
@@ -6046,17 +6221,25 @@ namespace
             }
 
             case 3: // Belly-Flop Slam Recovery (punish window!)
-                if(e.timer <= 0)
+                if(e.timer <= 0 && p2 && e.boss_combo < 2)
                 {
+                    // Enraged, it bounds three times before it rests.
+                    ++e.boss_combo;
+                    e.state = 1;
+                    e.timer = 12;
+                }
+                else if(e.timer <= 0)
+                {
+                    e.boss_combo = 0;
                     e.state = 0;
-                    e.timer = p2 ? 48 : 66;
+                    e.timer = p2 ? 30 : 38;
                 }
                 break;
 
             case 4: // Throat-Sac Spore Belch Volley
-                if(e.timer == 18)
+                if(e.timer == 18 || (p2 && e.timer == 6))
                 {
-                    int spread = p2 ? 7 : 5;
+                    int spread = e.timer == 6 ? 6 : 7;
                     for(int i = 0; i < spread; ++i)
                     {
                         fire(e.pos, e.attack_angle + (i - spread / 2) * 16, enemy_speed(0.95));
@@ -6067,7 +6250,7 @@ namespace
                 if(e.timer <= 0)
                 {
                     e.state = 0;
-                    e.timer = p2 ? 52 : 70;
+                    e.timer = p2 ? 26 : 38;
                 }
                 break;
 
@@ -6088,34 +6271,47 @@ namespace
             }
         }
 
+        // Shots from range, a lunge to close in, and a slam up close. Hurt, it
+        // throws wider fans, follows each ring with a second, and rests less.
         void update_warden(enemy& e, bn::fixed d2, bn::fixed to_hero)
         {
             --e.timer;
+            int rage = e.hp * 100 <= e.max_hp * 35 ? 2 : e.hp * 100 <= e.max_hp * 65 ? 1 : 0;
 
             switch(e.state)
             {
             case 0:  // stalk
-                e.pos += from_angle(to_hero, enemy_speed(0.3));
+                e.pos += from_angle(to_hero, enemy_speed(0.5 + bn::fixed(0.1) * rage));
 
                 if(e.timer <= 0)
                 {
                     if(d2 < 50 * 50)
                     {
                         e.state = 1;
-                        e.timer = 36 - heat() * 2;
+                        e.timer = bn::max(28 - rage * 4 - heat() * 2, 14);
+                    }
+                    else if(e.boss_combo >= 1)
+                    {
+                        // Nothing follows the hero once it has set off.
+                        e.boss_combo = 0;
+                        e.state = 4;
+                        e.timer = 22;
+                        e.attack_angle = angle_between(e.pos, _pos);
+                        bn::sound_items::sfx_dash.play_optional(0.6, 0.6, 0);
                     }
                     else
                     {
                         // Straight at the hero, even while walking round something.
                         bn::fixed aim = angle_between(e.pos, _pos);
-                        int spread = 3 + (heat() >= 3 ? 2 : 0);
+                        int spread = 5 + rage + (heat() >= 3 ? 2 : 0);
 
                         for(int i = 0; i < spread; ++i)
                         {
-                            fire(e.pos, aim + (i - spread / 2) * 18, enemy_speed(0.95));
+                            fire(e.pos, aim + i * 16 - (spread - 1) * 8, enemy_speed(1.15));
                         }
 
-                        e.timer = 90 - heat() * 4;
+                        ++e.boss_combo;
+                        e.timer = bn::max(50 - rage * 8 - heat() * 3, 20);
                     }
                 }
                 break;
@@ -6124,13 +6320,15 @@ namespace
                 if(e.timer <= 0)
                 {
                     e.state = 2;
-                    e.timer = 26;
-                    int ring = 8 + heat();
+                    e.timer = 24;
+                    int ring = 10 + bn::min(heat(), 4);
                     bn::fixed offset = _rng.get_int(45);
 
                     for(int i = 0; i < ring; ++i)
                     {
-                        fire(e.pos, offset + bn::fixed(360 * i) / ring, enemy_speed(0.85));
+                        bn::fixed angle = offset + bn::fixed(360 * i) / ring;
+                        fire(e.pos, angle, enemy_speed(1.0));
+                        if(rage) fire(e.pos, angle + bn::fixed(180) / ring, enemy_speed(1.0), 16);
                     }
 
                     bn::sound_items::sfx_boom.play_optional(0.7);
@@ -6138,16 +6336,32 @@ namespace
                 }
                 break;
 
+            case 3:  // lunge
+                e.pos += from_angle(e.attack_angle, enemy_speed(3.0));
+                if(e.timer <= 0)
+                {
+                    e.state = 1;
+                    e.timer = 14;
+                }
+                break;
+
+            case 4:  // crouch before the lunge
+                if(e.timer <= 0)
+                {
+                    e.state = 3;
+                    e.timer = 24;
+                }
+                break;
+
             default:  // slam recovery
                 if(e.timer <= 0)
                 {
                     e.state = 0;
-                    e.timer = 70;
+                    e.timer = 34 - rage * 8;
                 }
                 break;
             }
         }
-
         void place_enemy(enemy& e)
         {
             if(e.kind == enemy_kind::thornhide)
@@ -6397,7 +6611,7 @@ namespace
 
             default:
                 item = &bn::sprite_items::warden;
-                frame = e.flash ? 4 : e.state == 1 ? 2 : e.state == 2 ? 3 : (e.anim / 16) % 2;
+                frame = e.flash ? 4 : e.state == 1 || e.state == 3 || e.state == 4 ? 2 : e.state == 2 ? 3 : (e.anim / 16) % 2;
                 break;
             }
 
@@ -6434,7 +6648,8 @@ namespace
 
             for(const enemy& e : _enemies)
             {
-                if(is_boss(e.kind))
+                // (Of a pair, the bar shows the first one standing.)
+                if((is_boss(e.kind) || e.champion) && e.hp > 0 && ! boss)
                 {
                     boss = &e;
                 }
@@ -6456,7 +6671,10 @@ namespace
                 _text.set_center_alignment();
                 (void) _text.generate_optional(0, 64,
                     boss->kind == enemy_kind::thornhide ? "THORNHIDE" :
-                    boss->kind == enemy_kind::briarbill ? "BRIARBILL" : "WARDEN", _boss_name);
+                    boss->kind == enemy_kind::briarbill ? "BRIARBILL" :
+                    boss->kind == enemy_kind::warden ? "WARDEN" :
+                    is_boss_room_num(_current_room_num) ? boss_title_for_room(_current_room_num) :
+                                                          mini_boss_for_room(_current_room_num).name, _boss_name);
             }
 
             for(int i = 0; i < bucket; ++i)
@@ -6489,7 +6707,10 @@ namespace
                 else if(it->debris)
                     set_frame(it->sprite, bn::sprite_items::cairn_stone, (it->life / 5) % 4);
                 else
+                {
+                    it->sprite.set_visible(airborne);
                     set_frame(it->sprite, bn::sprite_items::fireball, (it->life / 4) % 2);
+                }
                 bool hit_prop = false;
                 for(const arena_prop& pr : _props)
                 {

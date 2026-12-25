@@ -8,6 +8,8 @@ function ints(name,n){const b=emu.readBytes(emu.symbols.addr('dof::'+name),n*4),
 function step(b=0){emu.setButtons(b);emu.step();return ints('combo_probe',18);}
 function boot(){emu.reset();for(let i=0;i<300;i++)step(setOutToGlade(i));}
 boot();step(BTN.R|BTN.SELECT);for(let i=0;i<80;i++)step();
+// The clearing's prize may land in reach: open it first, as that swallows a press.
+for(let f=0;f<300;f++)step([0,5,17,29].includes(f%75)?BTN.A:0);
 const scenes=[];
 for(let room=0;room<10;room++){
  if(room){step(BTN.SELECT);for(let i=0;i<30;i++)step();}
@@ -36,6 +38,6 @@ boot();step(BTN.R|BTN.B|BTN.SELECT);for(let i=0;i<170;i++)step();
 let observed=false;
 for(let i=0;i<78;i++){const p=step([0,5,17,29].includes(i)?BTN.A:0);if(p[3]>=0)observed=true;}
 assert.ok(observed,'The combo runs in the real Thornhide encounter');
-assert.equal(ints('run_probe',2)[0],4);
+assert.equal(ints('run_probe',2)[0],8);
 fs.writeFileSync(`${out}/results.json`,JSON.stringify({scenes,boss:ints('combo_probe',18)},null,2));
 console.log(`ROM combo VRAM: 40 finishers across 10 arenas plus Thornhide; max ${Math.max(...scenes.map(s=>s.peak))}/1024 tiles; stable cropped effect blocks.`);

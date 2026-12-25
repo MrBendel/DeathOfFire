@@ -96,6 +96,29 @@ paint. Enemies use it to walk round corners and over bridges (`level::steer`).
   `names` in `src/dof_level_gen.cpp`, and its water, weather and drifting
   particles in `src/dof_room_gen.cpp`.
 
+## The run
+
+Six acts of eight rooms, 48 in all (`include/dof_scenes.h`). In each act:
+
+| Room | What's there |
+|---|---|
+| 1, 2, 4, 5, 7 | Waves: three in the first act, four after it |
+| 3, 6 | A mini-boss with followers (`mini_boss_for_room`), with a health bar; from the desert on some come in pairs |
+| 8 | The act's boss |
+
+- The doors of rooms 2 and 5 pay embers or healing instead of a boon, or every
+  build would fill up before the end.
+- `depth_of_room` turns the 48 rooms into a depth of 1 to 16, for small foes'
+  health, the size of the crowds, and card odds.
+- Boss health is a table by act (`boss_hp`), mini-boss health a rule
+  (`mini_boss_hp`): both keep up with the hero's boons.
+- Elites, mini-bosses, big foes below half health and everything from depth 6
+  are `fierce`: quicker slams in pairs with rolling rubble, and more stones.
+- **Playtest:** R+B+SELECT goes to a boss: Thornhide, or with Left, Up, Right,
+  Down or L a later act's. Add A for that act's first mini-boss, or START for
+  its second.
+- `npm run test:run` walks every act from its first mini-boss to its boss.
+
 ## Deep gorges
 
 In the desert, cavern, frost and ember acts the drops have tall cliffs on their far sides

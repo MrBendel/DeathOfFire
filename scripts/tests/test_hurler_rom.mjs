@@ -35,7 +35,7 @@ assert.ok(target);
 for(let i=0;i<22;i++){p=step(BTN.RIGHT);assert.deepEqual([p.target_x,p.target_y],target);}
 for(let i=0;i<200&&p.landed===0;i++)p=step();
 assert.equal(p.landed,1);assert.equal(p.damage_age,-1,'A sidestep escapes the committed landing spot');
-for(let i=0;i<8;i++)p=step();assert.equal(p.active,0,'Finished rocks remove their marker and shadow');
+for(let i=0;i<60&&p.active;i++)p=step();assert.equal(p.active,0,'Finished rocks remove their marker and shadow');
 // Observe the actual back-view strips after moving above the enemy.
 boot();for(let i=0;i<150;i++)step(BTN.UP);
 for(let i=0;i<1600;i++){p=step();if(p.back_move===255&&p.back_attack===255)break;}

@@ -85,7 +85,7 @@ for (let k = 0; k < ROUNDS * ALL; k++) {
       // Let another foe use up the wait for the hazard, so it strikes early.
       run(1, BTN.R | BTN.L | BTN.DOWN); run(90 + tries * 14); run(2, BTN.R | BTN.SELECT); run(2);
     }
-    run(1, BTN.R | BTN.L | BTN.DOWN); run(1);
+    run(1, BTN.R | BTN.L | (tries ? BTN.UP : BTN.DOWN)); run(1);      // the big foe lives through a hazard
     frames = walkTo(p.exit);
     if (tries === 0 || frames < 0) saveScreenshot(emu, `${out}/${name}${frames < 0 ? '-stuck' : ''}.png`, 2);
     assert.ok(frames >= 0, `${tag}: walked from ${p.hero} to ${p.exit}, got to ${cellOf(hero())}`);

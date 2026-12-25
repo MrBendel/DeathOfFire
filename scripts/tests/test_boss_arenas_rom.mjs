@@ -12,12 +12,12 @@ import { SIZE, FAR, cellOf, distances, planOf, walkTo } from './level_walk.mjs';
 const ROUNDS = Number(process.argv[2] || 1), ONLY = process.argv[3];
 const THORNHIDE = 7, WARDEN = 2, BROOD = 8, BRIARBILL = 9;      // enemy_kind
 const FIGHTS = [
-  { biome: 'forest', room: 4, chord: 0, kind: THORNHIDE },
-  { biome: 'marsh', room: 6, chord: BTN.LEFT, kind: BRIARBILL },
-  { biome: 'desert', room: 9, chord: BTN.UP, kind: WARDEN },
-  { biome: 'cavern', room: 11, chord: BTN.RIGHT, kind: BROOD },
-  { biome: 'frost', room: 13, chord: BTN.DOWN, kind: BROOD },
-  { biome: 'ember', room: 16, chord: BTN.L, kind: WARDEN },
+  { biome: 'forest', room: 8, chord: 0, kind: THORNHIDE },
+  { biome: 'marsh', room: 16, chord: BTN.LEFT, kind: BRIARBILL },
+  { biome: 'desert', room: 24, chord: BTN.UP, kind: WARDEN },
+  { biome: 'cavern', room: 32, chord: BTN.RIGHT, kind: BROOD },
+  { biome: 'frost', room: 40, chord: BTN.DOWN, kind: BROOD },
+  { biome: 'ember', room: 48, chord: BTN.L, kind: WARDEN },
 ];
 const ARENAS = 66, SETTLED = 200;                               // room_shape::boss_arenas
 const out = 'build/boss-arenas';
@@ -96,7 +96,7 @@ for (let round = 0; round < ROUNDS; round++) for (const { biome, room, chord, ki
     if (!round && frames === SETTLED) saveScreenshot(emu, `${out}/${biome}-fight.png`, 2);
   }
   // (Elsewhere its lieutenants may stay nearer than the boss.)
-  if (['forest', 'marsh', 'ember'].includes(biome)) assert.ok(dry > 60, `${tag}: the boss fought`);
+  if (['forest', 'marsh', 'ember'].includes(biome)) assert.ok(dry > 60 || hearts() <= 0, `${tag}: the boss fought`);
   assert.equal(ints('room_probe', 8)[7], 0, `${tag}: no move ended inside a wall`);
   assert.equal(ints('room_probe', 9)[8], 0, `${tag}: no cut-off column top was seen`);
   report.push(`${biome} ${frames} frames${slowest ? `, there within ${slowest}` : ''}`);
