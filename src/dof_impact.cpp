@@ -52,7 +52,7 @@ namespace dof
     void impact_layer::upload(slot& effect, int frame)
     {
         bn::memory::copy(effect.item->tiles_item().tiles_ref()[frame * effect.cost],
-                         effect.cost, effect.tiles[0]);
+                         effect.cost, effect.tiles[effect.cost == 16 ? 0 : 16]);
         if(effect.sprite)
         {
             bn::sprite_tiles_ptr tiles = effect.sprite->tiles();
@@ -93,7 +93,7 @@ namespace dof
         chosen->kind = kind;
         chosen->cost = cost;
         upload(*chosen, 0);
-        bn::sprite_tiles_item tiles(bn::span<const bn::tile>(chosen->tiles.data(), cost), bn::bpp_mode::BPP_4);
+        bn::sprite_tiles_item tiles(bn::span<const bn::tile>(chosen->tiles.data() + (cost == 16 ? 0 : 16), cost), bn::bpp_mode::BPP_4);
         auto made_tiles = tiles.create_tiles_optional();
         if(!made_tiles) { ++impact_probe.dropped; return; }
         bn::fixed_point p = project(e.world, kind == 1 ? 20 : 16);

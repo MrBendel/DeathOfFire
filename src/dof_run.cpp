@@ -1127,6 +1127,7 @@ namespace
         int _fall_tick = -1;     // frames into a pit fall, -1 when on the ground
         int _hit_flash = 0;
         int _shake = 0;
+        int _quake = 0;          // frames left of a heavy landing's up-and-down jolt
         int _run_embers = 0;
         int _boss_bucket = -1;
         int _biome_idx = 0;
@@ -6361,7 +6362,7 @@ namespace
                     ++knight_probe.slams;
                     _fx.spawn(fx_kind::step_dust,e.attack_target,e.facing_left,2);
                     bn::sound_items::sfx_boom.play_optional(0.5,0.7,0);
-                    _shake=bn::max(_shake,3);
+                    _quake=quake_frames;
                 }
             }
         }
@@ -7981,6 +7982,23 @@ namespace
             }
         }
 
+        // A heavy blade hitting the ground: one hard vertical jolt that bounces
+        // and settles, unlike the even jitter of _shake. Each step lasts two frames.
+        static constexpr int quake_steps[] = { 5, -4, 4, -3, 2, -2, 1, -1 };
+        static constexpr int quake_frames = 2 * int(sizeof(quake_steps) / sizeof(quake_steps[0]));
+
+        int next_quake_offset()
+        {
+            int offset = 0;
+            if(_quake > 0)
+            {
+                offset = quake_steps[(quake_frames - _quake) / 2];
+                --_quake;
+            }
+            knight_probe.quake_y = offset;
+            return offset;
+        }
+
         void update_camera()
         {
             // A little lead in the direction of travel, so dashes open up space ahead.
@@ -8005,18 +8023,19 @@ namespace
             _cam_pos.set_x(_cam_pos.x() + (target.x() - _cam_pos.x()) / 6);
             _cam_pos.set_y(_cam_pos.y() + (target.y() - _cam_pos.y()) / 6);
 
+            int quake_y = next_quake_offset();
             if(_shake > 0)
             {
                 --_shake;
                 int m = _shake > 6 ? 3 : 2;
                 _camera.set_position(
                     _cam_pos.x().round_integer() + _rng.get_int(-m, m + 1),
-                    _cam_pos.y().round_integer() + _rng.get_int(-m, m + 1));
+                    _cam_pos.y().round_integer() + _rng.get_int(-m, m + 1) + quake_y);
             }
             else
             {
                 // Whole pixels, so the hero and the floor never round apart.
-                _camera.set_position(_cam_pos.x().round_integer(), _cam_pos.y().round_integer());
+                _camera.set_position(_cam_pos.x().round_integer(), _cam_pos.y().round_integer() + quake_y);
             }
             _room.update_weather(_cam_pos, _walk_tick);
             if(_hud_retry)

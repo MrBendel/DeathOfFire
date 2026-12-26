@@ -55,7 +55,9 @@ namespace dof
         {
             // Stable, private backing buffers avoid both shared-frame mutation
             // and allocating a second VRAM frame during animation transitions.
-            bn::array<bn::tile, 16> tiles;
+            // The two sizes keep apart: tiles just let go stay known by address
+            // until the next update, and asking there for another size stops the game.
+            bn::array<bn::tile, 16 + 4> tiles;
             bn::optional<bn::sprite_ptr> sprite;
             const bn::sprite_item* item = nullptr;
             int age = 0, frame = 0, kind = 0, cost = 0;

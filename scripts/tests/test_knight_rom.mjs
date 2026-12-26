@@ -94,6 +94,21 @@ for(const hero of [0,2,3]){
   assert.ok(p()[3]>=1);results.push({dodge:p()});
 }
 
+// The camera jolts up and down when the blade lands, and only then.
+{
+  const {p,ints,step,aim}=boot(),quake=()=>ints('knight_probe',29)[28];
+  for(let i=0;i<900&&p()[3]===0;i++){
+    const a=aim();step(a.distance>23?a.dir:0);
+    if(p()[3]===0)assert.equal(quake(),0,'The camera is calm before the blade lands');
+  }
+  assert.equal(p()[3],1,'A slam was reached');
+  const jolts=[quake()];
+  for(let i=0;i<30;i++){step(0);jolts.push(quake());}
+  assert.ok(Math.max(...jolts)>=4&&Math.min(...jolts)<=-4,`The slam jolts the camera both ways: ${jolts}`);
+  assert.ok(jolts.slice(20).every(y=>y===0),`The jolt settles: ${jolts}`);
+  results.push({quake:jolts});
+}
+
 // No body contact damage: standing still can only be hurt at the actual thunk.
 {
   const {ints,p,step,aim}=boot();let cycles=0,old=-1;

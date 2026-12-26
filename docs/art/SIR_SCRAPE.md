@@ -83,7 +83,8 @@ A brief dragging step moves away from the blow before normal pursuit.
 
 An essential reticle must allocate before a wind-up can begin. It uses the
 existing authored ground marker; tracking, locked and impact states have
-distinct frames. The slam makes one low thunk and ground puff at tick50.
+distinct frames. The slam makes one low thunk and ground puff at tick50, and
+the camera takes a hard vertical jolt that settles over16ticks.
 Death enters the existing canonical reward/removal path once and plays all
 eight head-pop poses. The head is part of the streamed death drawing, rather
 than another transient sprite allocation.

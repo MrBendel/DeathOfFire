@@ -13,6 +13,7 @@ namespace dof
         int min_free_tiles = 1024, spawn_skipped = 0, hero_damage_tick = -1;
         int tile_id0 = -1, tile_id1 = -1, ranged_blocks = 0;
         int last_slam_tick = -1;
+        int quake_y = 0; // the slam's camera jolt this frame, in pixels
     };
     extern knight_probe_t knight_probe;
 }
