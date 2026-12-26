@@ -8023,19 +8023,21 @@ namespace
             _cam_pos.set_x(_cam_pos.x() + (target.x() - _cam_pos.x()) / 6);
             _cam_pos.set_y(_cam_pos.y() + (target.y() - _cam_pos.y()) / 6);
 
-            int quake_y = next_quake_offset();
+            // Kept inside the room, so a jolt at its edge never shows past the art.
+            int cam_y = bn::clamp(_cam_pos.y().round_integer() + next_quake_offset(),
+                                  -_room.cam_max_y(), _room.cam_max_y());
             if(_shake > 0)
             {
                 --_shake;
                 int m = _shake > 6 ? 3 : 2;
                 _camera.set_position(
                     _cam_pos.x().round_integer() + _rng.get_int(-m, m + 1),
-                    _cam_pos.y().round_integer() + _rng.get_int(-m, m + 1) + quake_y);
+                    cam_y + _rng.get_int(-m, m + 1));
             }
             else
             {
                 // Whole pixels, so the hero and the floor never round apart.
-                _camera.set_position(_cam_pos.x().round_integer(), _cam_pos.y().round_integer() + quake_y);
+                _camera.set_position(_cam_pos.x().round_integer(), cam_y);
             }
             _room.update_weather(_cam_pos, _walk_tick);
             if(_hud_retry)
