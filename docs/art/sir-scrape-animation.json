@@ -1,0 +1,19 @@
+{
+  "name": "sir_scrape_candidate",
+  "display_name": "Sir Scrape",
+  "preview_name": "single-thunk-head-pop.gif",
+  "status": "approved_runtime_test_enemy_art",
+  "frame_size": [64,64],
+  "source_anchor": [0.5,0.94],
+  "target_anchor": [32,56],
+  "resample": "box",
+  "alpha_threshold": 128,
+  "palette": ["#f800f8","#282830","#403840","#605860","#888088","#b0a098","#d0c0a0","#f0e0b8","#382830","#603848","#884858","#a86060","#704838","#a07850","#d0a868","#a8a0a0"],
+  "clips": [
+    {"name":"move_se","source":"../../art/source/enemy_sir_scrape/v003-animation/drag.png","grid":[3,2],"source_anchor":[0.68,0.80],"cells":[0,1,2,3,4,5],"ticks_60hz":[7,5,6,7,5,6],"loop":true},
+    {"name":"attack_se","source":"../../art/source/enemy_sir_scrape/v003-animation/attack.png","grid":[4,3],"source_anchor":[0.30,0.86],"cells":[0,2,3,5,6,8,10],"ticks_60hz":[8,8,32,2,4,12,18],"loop":false,"omitted_source_cells":[1,4,7,9,11]},
+    {"name":"death_se","source":"../../art/source/enemy_sir_scrape/v004-head-pop/death.png","grid":[4,2],"source_anchor":[0.47,0.84],"cells":[0,1,2,3,4,5,6,7],"ticks_60hz":[5,3,4,4,3,4,5,18],"loop":false}
+  ],
+  "combat_plan":{"aim_ticks":48,"tracking_ticks":28,"locked_ticks":20,"slam_ticks":6,"exposed_followthrough_ticks":30},
+  "allocation_note":"64x64 streamed test enemy, maximum two independent slots. Rear views and denser-wave tuning remain before campaign rollout."
+}

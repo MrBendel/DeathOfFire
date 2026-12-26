@@ -19,6 +19,16 @@ Warden. Die and you keep your embers to spend at the Hearth. Win and the
 
 ## Playable warriors and the campfire
 
+Sir Scrape, the battered greatsword knight, is available during a run through
+**Start → Debug → Fight Sir Scrape**. Armored hits only shove him; dodge the
+locked reticle, punish his heavy slam, and watch his helmeted head pop off on
+defeat. This is an optional test encounter. [Knight art and combat details](docs/art/SIR_SCRAPE.md).
+
+Successful hits now add a weapon-specific contact flash: dagger nick for Sky,
+crossed steel for Sai, and a broken crescent for Rose. Cairn Hurlers shed stone
+chips and break into larger chunks on defeat. The shared optional effect pool
+is bounded for GBA sprite memory. See [the impact art pipeline](docs/art/IMPACT_SYSTEM.md).
+
 Sky (cyan-haired dagger rogue), Sai (red-haired paired-sai fighter), and Rose
 (pink-haired swordswoman) are playable. Walk up to an inactive warrior around
 the campfire and press **A**: they stand up under your control, and your previous

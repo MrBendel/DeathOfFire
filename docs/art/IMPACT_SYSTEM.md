@@ -1,8 +1,10 @@
 # Shared warrior impact system
 
-Status: design and executable planning prototype. The new impact artwork and
-runtime layer have not been installed. Existing attacks, swipes, damage and
-enemy behavior are unchanged by this design pass.
+Status: phase one installed in the ROM. Sky, Sai and Rose have original weapon
+contact bursts on normal, heavy, spin, lunge and ranged hits. Cairn Hurlers shed
+stone chips and produce one larger breakup at canonical death. Other material
+art, new recoil poses and elemental accents remain planned. Existing trails,
+damage, controls and enemy behavior are preserved.
 
 The goal is a consistent, physical response to every successful strike while
 keeping each warrior recognizable. An impact is composed from independent
@@ -12,6 +14,79 @@ enemy, card and attack combination.
 
 Configuration: [impact-system.json](impact-system.json). Planning tool:
 `python scripts/plan_impact_feedback.py --validate`.
+
+## Installed starter kit
+
+| Runtime sheet | Profile | Native size | Samples |
+| --- | --- | --- | --- |
+| `impact_needle` | Sky dagger (legacy Kael binding compatible) | 16x16 | 6 |
+| `impact_cross` | Sai paired steel glints | 16x16 | 6 |
+| `impact_edge` | Rose broken sword crescent | 16x16 | 6 |
+| `impact_chips` | Surviving Cairn Hurler hit | 16x16 | 6 |
+| `impact_chunks` | Canonical Cairn Hurler death, any damage channel | 32x32 | 6 |
+
+Original high-resolution RGBA masters, exact built-in imagegen prompts and
+SHA256 provenance are under `art/source/impact/v001/`. Rebuild with
+`npm run art:impact:install`. The installer partitions the fixed 3x2 source
+grid, resamples with BOX and thresholds alpha at128, then maps to neutral
+outline/mid/highlight slots in existing body palettes. Dagger, sai and chips
+finish with a transparent native sample where the final particles become
+subpixel; the exported review records this explicitly. It does not invent
+replacement pixels or import reference-game artwork.
+
+The five public `graphics/impact_*.bmp` and matching JSON files are sufficient
+for CI/builds without the private art checkout. They contain6KiB of 4bpp tile
+data before palettes. No new sprite palette bank is required. Runtime contact
+buffers reuse the active warrior palette, including the legacy Kael variant;
+stone layers retain the victim's actual palette handle.
+
+`impact_layer` owns one copied-event queue (24), a recent identity cache (64),
+and six fixed slots. Each slot has stable RAM backing for one streamed frame;
+`reload_tiles_ref()` uploads changes into the same VRAM allocation. Independent
+overlaps cannot mutate a shared frame. Six small sprites cost24tiles; one large
+plus five small cost36tiles (1152bytes). Only one large sprite is admitted.
+Every allocation leaves the96-tile/eight-sprite reserve. Existing palette
+handles mean palette capacity is unaffected. Contacts displace optional chips
+first; lower-priority layers cannot displace contacts. Effects may be skipped
+without changing damage, enemy death, telegraphs or pickups.
+
+Enemy generations are monotonically assigned for the run, independent of
+vector erasure/reuse. Keys are `(victim generation, attack serial, source)`;
+melee, outward knife, return knife and canonical death have separate sources.
+Room cleanup releases queued palette handles and sprites. Hitstop and menus
+pause effect clocks with the world. A lethal direct hit omits ordinary chips;
+a same-frame proc kill also suppresses queued chips. The death transition
+emits the breakup once, including damage-over-time kills. Only stone death
+material is implemented in this pass; all existing body death art remains.
+
+`hero_hit` still performs the same damage/crit rolls, and exposes that resolved
+damage and crit to `strike_feedback`. There is no cosmetic RNG draw. Feedback
+uses maximum pause requests (normal1, heavy/spin/lunge2, kill2, crit4), with
+one ordinary pause per spin. Existing elite/boss/reward pauses remain separate.
+Lethal knife feedback now follows the shared2-tick kill rule (previously3).
+No attack timing, hitboxes, movement or knockback changed. New recoil pose art
+and non-stone materials/status accents remain future phases.
+
+Generated runtime timing/profile constants are checked in as
+`include/dof_impact_art.h`. Regenerate with
+`python scripts/build_impact_registry.py`; `--check` detects registry drift.
+There is no runtime JSON parser.
+
+Validation: `npm run test:impact` checks whiffs, normal/spin hits for all three
+playable warriors, chips, one breakup, unique outward/return feedback, reused
+enemy storage, and overlapping multi-wave combat. The crowd recordings show
+28/33/33 contacts for Sky/Sai/Rose, up to4 live contacts, no skipped effects,
+and at least270/349/397 free sprite tiles respectively. The stone test peaks
+at28 live effect tiles. These are observed fights, not a synthetic claim of
+20 simultaneous runtime hits; the planning validator separately tests20-hit
+saturation, queue overflow and zero-budget fallbacks.
+
+The build, legacy combo, Sai, Rose, camp roster, real playable damage, Cairn
+Hurler behavior/death and all-arena sprite-memory checks pass. Every arena
+retains at least480 free sprite tiles after setup. The Rose animation-only test
+uses a clear floor to avoid a sword-broken urn opening a paused loot dialog.
+Native previews: `build/impact-art/starter-kit.gif` and the actual ROM capture
+`build/impact-preview/sai-stone.gif` (`node scripts/capture_impact.mjs`).
 
 ## The visual recipe
 

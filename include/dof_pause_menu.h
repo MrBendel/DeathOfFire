@@ -32,6 +32,7 @@ namespace dof
         boon,
         drop_card,
         walls,
+        sir_scrape,
     };
 
     // Needs one free background layer for its windows; without one it still

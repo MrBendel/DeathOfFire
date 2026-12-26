@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "status": "design_and_dry_run_only",
-  "runtime_integrated": false,
-  "asset_status": "new_contact_and_material_art_not_generated",
+  "status": "phase_one_runtime_integrated",
+  "runtime_integrated": true,
+  "asset_status": "first_five_effects_generated_and_installed; phases_two_and_three_planned",
   "art_contract": {
     "source_grid": [3, 2],
     "frames_per_clip": 6,
@@ -74,7 +74,8 @@
     "hurler": "stone",
     "thornhide": "soft",
     "brood_glob": "slime",
-    "briarbill": "soft"
+    "briarbill": "soft",
+    "sir_scrape": "metal"
   },
   "material_overrides": "Explicit per enemy/boss variant; never infer armor or damage resistance from material.",
   "statuses": {

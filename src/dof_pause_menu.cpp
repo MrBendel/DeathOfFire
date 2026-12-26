@@ -52,6 +52,7 @@ namespace
         { "Choose a boon", pause_choice::boon },
         { "Drop a card", pause_choice::drop_card },
         { "Show walls", pause_choice::walls },
+        { "Fight Sir Scrape", pause_choice::sir_scrape },
     };
     constexpr int shortcut_count = sizeof(shortcuts) / sizeof(shortcuts[0]);
 
@@ -140,7 +141,7 @@ pause_choice pause_menu(const pause_view& view)
     };
     auto can_do = [&](int row)
     {
-        return ! (view.boss_room && shortcuts[row].choice == pause_choice::clear_room);
+        return ! (view.boss_room && (shortcuts[row].choice == pause_choice::clear_room || shortcuts[row].choice==pause_choice::sir_scrape));
     };
 
     auto draw_header = [&]()

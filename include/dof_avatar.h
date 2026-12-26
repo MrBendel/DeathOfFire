@@ -30,6 +30,7 @@ namespace dof
                     int spin_tick = -1, int swing_stage = 1, int slash_level = 0);
 
         [[nodiscard]] int frame_index() const { return _shown_frame; }
+        [[nodiscard]] bn::sprite_palette_ptr palette() const { return _sprite.palette(); }
 
         // Override the frame (e.g. the death animation). -1 returns to normal.
         void set_forced_frame(int frame)

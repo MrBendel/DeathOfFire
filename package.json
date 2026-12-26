@@ -68,7 +68,13 @@
     "test:sai": "node scripts/tests/test_sai_rom.mjs",
     "test:rose": "node scripts/tests/test_rose_rom.mjs",
     "test:camp-heroes": "node scripts/tests/test_camp_heroes_rom.mjs",
-    "test:playable-damage": "node scripts/tests/test_playable_damage_rom.mjs"
+    "test:playable-damage": "node scripts/tests/test_playable_damage_rom.mjs",
+    "art:impact:install": "python scripts/build_impact_registry.py && python scripts/install_impact_art.py",
+    "test:impact": "python scripts/build_impact_registry.py --check && node scripts/tests/test_impact_rom.mjs && node scripts/tests/test_impact_crowd_rom.mjs",
+    "art:sir-scrape": "python scripts/build_sir_scrape_preview.py",
+    "art:wren:concept": "python scripts/build_wren_concept.py",
+    "art:knight:install": "python scripts/install_sir_scrape_art.py",
+    "test:knight": "node scripts/tests/test_knight_rom.mjs"
   },
   "engines": {
     "node": ">=22"

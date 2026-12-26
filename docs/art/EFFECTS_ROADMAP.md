@@ -1,5 +1,10 @@
 # Next visual feedback pass
 
+Phase one is installed: three original weapon-contact bursts plus Cairn Hurler
+stone chips and a single stone breakup. See [IMPACT_SYSTEM.md](IMPACT_SYSTEM.md)
+for runtime bounds, source art, rebuild instructions and ROM checks. Non-stone
+material effects, new recoil poses and status accents below remain planned.
+
 The shared implementation design is now in [IMPACT_SYSTEM.md](IMPACT_SYSTEM.md),
 with a machine-readable registry in `impact-system.json` and a dry-run planner.
 

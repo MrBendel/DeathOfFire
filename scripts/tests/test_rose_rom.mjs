@@ -11,6 +11,9 @@ step(BTN.START);for(let i=0;i<110;i++)step(i<60?BTN.L:0);
 assert.equal(ints('sai_art::probe',1)[0],3);
 assert.ok(ints('combat_probe',5)[4]>0);
 step(BTN.R|BTN.SELECT);idle(80);
+// The broad sword can break a nearby urn, opening a loot popup and pausing
+// this animation-only check. Use the clear forest boss floor instead.
+for(let room=0;room<6;room++){step(BTN.SELECT);idle(30);}
 for(let i=0;i<8;i++)step(BTN.RIGHT);idle(4);
 const initial=ints('combo_probe',3);let parts=0,lift=0,frames=new Set(),states=new Set();
 for(let i=0;i<85;i++){

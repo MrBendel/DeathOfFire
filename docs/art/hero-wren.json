@@ -1,0 +1,18 @@
+{
+  "name":"hero_wren_concept",
+  "display_name":"Wren / bow warrior concept",
+  "source":"../../art/source/hero_wren/v001-concept/concept.png",
+  "grid":[2,2],
+  "frame_size":[32,32],
+  "source_anchor":[0.415,0.93],
+  "target_anchor":[16,29],
+  "scale":0.06,
+  "resample":"box",
+  "alpha_threshold":128,
+  "palette":["#f800f8","#302830","#504858","#786048","#b08858","#e0b878","#a86840","#d89860","#f0c898","#203840","#285860","#488880","#80b0a0","#a0b8b0","#d0d0b0","#f8f0d8"],
+  "clips":[
+    {"name":"idle_se","cells":[0],"ticks_60hz":[30],"loop":false},
+    {"name":"draw_se","cells":[1],"source_anchors":[[0.36,0.93]],"ticks_60hz":[30],"loop":false}
+  ],
+  "preview_note":"Two isolated concept poses for scale comparison only. Cells2/3 intentionally remain in the high-resolution study because their projectile art must be separated before production export."
+}
