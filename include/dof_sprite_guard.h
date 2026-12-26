@@ -41,6 +41,7 @@ namespace dof
 
     constexpr int decor_reserve_palettes = 2;
     constexpr int decor_reserve_tiles = 96;     // about six enemies with shadows
+    constexpr int decor_reserve_sprites = 20;   // of 128: a wave of foes, or a hurler's stones
 
     [[nodiscard]] inline bool decor_fits(const bn::sprite_item& item)
     {
@@ -71,7 +72,7 @@ namespace dof
     [[nodiscard]] inline bool fx_fits(const bn::sprite_item& item, int count = 1,
                                       int reserve = decor_reserve_tiles, int frame = 0)
     {
-        return bn::sprites::available_items_count() >= count + reserve / 12 &&
+        return bn::sprites::available_items_count() >= count + (reserve > 0 ? decor_reserve_sprites : 0) &&
                bn::sprite_tiles::available_tiles_count() >= sprite_tiles(item, frame) * count + reserve &&
                (reserve > 0 ? decor_fits(item) :
                 bn::sprite_palette_ptr::find(item.palette_item()) ||

@@ -17,7 +17,7 @@ function reward(){
 }
 function boot(upgraded=false,wait=0){e.reset();for(let i=0;i<300;i++)step(setOutToGlade(i));for(let i=0;i<wait;i++)step();
  if(upgraded)for(let i=0;i<3;i++)reward();
- step(BTN.R|BTN.B|BTN.SELECT);step();for(let i=0;i<210;i++)step();saveScreenshot(e,`${out}/entrance.png`,3);assert.equal(ints('run_probe',2)[0],8);assert.equal(probe()[21],2);assert.equal(probe()[5],120)}
+ step(BTN.R|BTN.B|BTN.SELECT);step();for(let i=0;i<210;i++)step();saveScreenshot(e,`${out}/entrance.png`,3);assert.equal(ints('run_probe',2)[0],20);assert.equal(probe()[21],2);assert.equal(probe()[5],120)}
 // The hero starts far across the arena, so Thornhide opens with a charge that
 // stops short of a hero who stands still. While it brakes, the hero walks up
 // and stands next to it, which draws a sweep.

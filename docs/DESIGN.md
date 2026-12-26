@@ -256,7 +256,8 @@ safety picks.
 
 ## A run
 
-- **48 rooms**: six acts of eight, each with two mini-bosses and a boss (built,
+- **120 rooms**: six acts of four levels (1-1 to 6-4) of five rooms, each level
+  ending in a mini-boss, or the act's boss (built,
   see "The run" in `docs/LEVELS.md`). The plan is an **endless
   climb**: areas (forest, sandstone, sanctum) each ending in a boss, looping
   harder each lap until you burn out, with rescues and achievements as the

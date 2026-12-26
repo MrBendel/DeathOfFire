@@ -38,6 +38,6 @@ boot();step(BTN.R|BTN.B|BTN.SELECT);for(let i=0;i<170;i++)step();
 let observed=false;
 for(let i=0;i<78;i++){const p=step([0,5,17,29].includes(i)?BTN.A:0);if(p[3]>=0)observed=true;}
 assert.ok(observed,'The combo runs in the real Thornhide encounter');
-assert.equal(ints('run_probe',2)[0],8);
+assert.equal(ints('run_probe',2)[0],20);
 fs.writeFileSync(`${out}/results.json`,JSON.stringify({scenes,boss:ints('combo_probe',18)},null,2));
 console.log(`ROM combo VRAM: 40 finishers across 10 arenas plus Thornhide; max ${Math.max(...scenes.map(s=>s.peak))}/1024 tiles; stable cropped effect blocks.`);

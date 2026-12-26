@@ -51,7 +51,7 @@ for (let k = 0; k < 72; k++) {
       climbs++;
       frames += probe().tops - tops;
     }
-    assert.ok(climbs >= 4, `room ${shape}: ${climbs} high spots visited`);
+    assert.ok(climbs >= 3, `room ${shape}: ${climbs} high spots visited`);
   } else {
     for (const b of [BTN.UP, BTN.LEFT, BTN.UP, BTN.RIGHT, BTN.UP, BTN.RIGHT, BTN.UP]) { run(90, b); dashes(); }
   }

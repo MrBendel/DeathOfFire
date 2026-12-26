@@ -98,17 +98,28 @@ paint. Enemies use it to walk round corners and over bridges (`level::steer`).
 
 ## The run
 
-Six acts of eight rooms, 48 in all (`include/dof_scenes.h`). In each act:
+Six acts of four levels of five rooms, 1-1 to 6-4: 120 rooms in all
+(`include/dof_scenes.h`). The level's name shows as it starts (`level_name`),
+and its number and a pip for each room stay in the bottom left corner.
 
-| Room | What's there |
+| Room of the level | What's there |
 |---|---|
-| 1, 2, 4, 5, 7 | Waves: four in the first room, five in the rest of the first act, six after it |
-| 3, 6 | A mini-boss with followers (`mini_boss_for_room`), with a health bar; from the desert on some come in pairs |
-| 8 | The act's boss |
+| 1 to 4 | Waves: four in room 1-1, five in the rest of the first act, six after it |
+| 5, levels 1 to 3 | A mini-boss with followers (`mini_boss_for_room`), with a health bar; from the desert on some come in pairs, and the third level's is one of each of the first two |
+| 5, level 4 | The act's boss |
 
-- The doors of rooms 2 and 5 pay embers or healing instead of a boon, or every
-  build would fill up before the end.
-- `depth_of_room` turns the 48 rooms into a depth of 1 to 16, for small foes'
+- **Kept runs** (`src/dof_checkpoint.cpp`): the run is saved at the start of
+  each level, with its boons, health, hand and embers, and offered again when
+  setting out. Dying drops it, and so does an update that
+  changes the size of what's saved (new boons do). Change `run_tag` for any other change.
+- **Later starts:** beating an act's boss opens a start at the next act, with two
+  boons to pick for each act skipped (`catch_up_per_act`). The choice is
+  `choose_start()`, and only shows once there is one to make.
+- Boons come from the doors of a level's second room and its mini-boss. The
+  others pay embers or healing, or every build would fill up before the end;
+  an unhurt hero gets a Hearth boon at the third.
+- A level never repeats a room. The next one can.
+- `depth_of_room` turns the 120 rooms into a depth of 1 to 16, for small foes'
   health, the size of the crowds, and card odds.
 - The slash starts at 2 damage, so each +1 is a small step, not a doubling. A
   small foe has 10 health: a fresh hero needs a whole combo for it, and
@@ -124,9 +135,10 @@ Six acts of eight rooms, 48 in all (`include/dof_scenes.h`). In each act:
 - Elites, mini-bosses, big foes below half health and everything from depth 6
   are `fierce`: quicker slams in pairs with rolling rubble, and more stones.
 - **Playtest:** R+B+SELECT goes to a boss: Thornhide, or with Left, Up, Right,
-  Down or L a later act's. Add A for that act's first mini-boss, or START for
-  its second.
-- `npm run test:run` walks every act from its first mini-boss to its boss.
+  Down or L a later act's. Add A for that act's first mini-boss, START for its
+  second, or both for its third.
+- `npm run test:run` walks every act from its first mini-boss to its boss, and
+  `node scripts/tests/test_checkpoint_rom.mjs` leaves a run and picks it up again.
 
 ## Deep gorges
 

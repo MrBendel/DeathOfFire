@@ -100,9 +100,12 @@ namespace dof
     };
 
     // Six escalating biome acts: Woods -> Marsh -> Desert -> Cavern -> Frostpeak -> Sanctum.
-    // Each act is eight rooms: mini-bosses hold the third and sixth, its boss the last.
+    // Each act is four levels of five rooms, 1-1 to 1-4. A mini-boss ends the
+    // first three, the act's boss the fourth.
     constexpr int run_acts = 6;
-    constexpr int rooms_per_act = 8;
+    constexpr int levels_per_act = 4;
+    constexpr int rooms_per_level = 5;
+    constexpr int rooms_per_act = levels_per_act * rooms_per_level;
     constexpr int first_boss_room = rooms_per_act;
     constexpr int rooms_per_run = run_acts * rooms_per_act;
 
@@ -111,9 +114,19 @@ namespace dof
         return (room - 1) / rooms_per_act;
     }
 
-    constexpr int stage_of_room(int room)       // 1 to 8
+    constexpr int stage_of_room(int room)       // 1 to 20
     {
         return (room - 1) % rooms_per_act + 1;
+    }
+
+    constexpr int level_of_room(int room)       // 1 to 4
+    {
+        return (stage_of_room(room) - 1) / rooms_per_level + 1;
+    }
+
+    constexpr int step_of_room(int room)        // 1 to 5, within its level
+    {
+        return (room - 1) % rooms_per_level + 1;
     }
 
     // How deep a room is, 1 to 16 over the run: for health, crowds and card odds.

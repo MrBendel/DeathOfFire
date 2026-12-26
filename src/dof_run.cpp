@@ -32,6 +32,7 @@
 
 #include "bn_regular_bg_items_canopy.h"
 #include "bn_sprite_items_pip.h"
+#include "bn_sprite_items_level_pips.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_slash_grand_q0.h"
 #include "bn_sprite_items_slash_grand_q1.h"
@@ -110,6 +111,7 @@
 #include "dof_card_art.h"
 #include "dof_card_animation.h"
 #include "dof_run_probe.h"
+#include "dof_checkpoint.h"
 #include "dof_pause_menu.h"
 #include "dof_pressure_probe.h"
 #include "dof_kill_streak.h"
@@ -237,14 +239,14 @@ namespace
 
     constexpr bool is_mini_boss_room(int r)
     {
-        return stage_of_room(r) == 3 || stage_of_room(r) == 6;
+        return step_of_room(r) == rooms_per_level && ! is_boss_room_num(r);
     }
 
-    // A door in each half of an act pays embers or healing, not a boon. Over a
-    // whole run the boons would otherwise all fill up, and every run end alike.
+    // Boons come from the doors of a level's second room and its mini-boss. The
+    // others pay embers or healing, or every build would fill up before the end.
     constexpr bool is_lean_room(int r)
     {
-        return stage_of_room(r) == 2 || stage_of_room(r) == 5;
+        return step_of_room(r) != 2 && step_of_room(r) != rooms_per_level;
     }
 
     constexpr level_biome biome_for_room(int r)
@@ -278,13 +280,28 @@ namespace
         return names[act_of_room(r)];
     }
 
-    // The two mini-bosses of each act: a champion of one of the big foes, and
-    // from the desert on some fight in pairs.
+    constexpr const char* level_name(int r)
+    {
+        constexpr const char* names[run_acts][levels_per_act] = {
+            { "Forest Edge", "Deep Woods", "Old Grove", "Thornhide's Den" },
+            { "Reedbank", "Sinking Mire", "Lantern Bog", "The Hollow" },
+            { "Dune Road", "Canyon Rim", "Buried Temple", "Sunspire" },
+            { "Cave Mouth", "Crystal Halls", "Black River", "The Abyss" },
+            { "Snowline", "Ice Caves", "Whiteout Pass", "Glacier Crown" },
+            { "Ash Fields", "Lava Works", "Burnt Cloister", "The Last Court" },
+        };
+        return names[act_of_room(r)][level_of_room(r) - 1];
+    }
+
+    // The mini-bosses that end an act's first three levels: a champion of one
+    // of the big foes, from the desert on sometimes a pair, and in the third
+    // level one of each.
     struct mini_boss
     {
         enemy_kind kind;
         const char* name;
         bool pair;
+        enemy_kind second = kind;
     };
 
     constexpr mini_boss mini_boss_for_room(int r)
@@ -297,7 +314,12 @@ namespace
             { { enemy_kind::mauler, "Rimeback", false },          { enemy_kind::hurler, "The Avalanche", true } },
             { { enemy_kind::brood_glob, "Cinder Matron", false }, { enemy_kind::mauler, "The Ash Brothers", true } },
         };
-        return foes[act_of_room(r)][stage_of_room(r) == 3 ? 0 : 1];
+        constexpr const char* duos[run_acts] = {
+            "Moss and Cairn", "Mire and Stomp", "Dune and Brute", "Geode and Stone", "Rime and Avalanche", "Cinder and Ash",
+        };
+        const mini_boss* act = foes[act_of_room(r)];
+        if(level_of_room(r) == 3) return { act[0].kind, duos[act_of_room(r)], true, act[1].kind };
+        return act[level_of_room(r) == 1 ? 0 : 1];
     }
 
     // Biome-specific 16-color OBJ palettes for Ember Glob & Brood Glob (0 extra VRAM tiles!)
@@ -751,8 +773,9 @@ namespace
         run_result play()
         {
             run_result result;
+            int first = choose_start();
 
-            for(int room = 1; room <= rooms_per_run; ++room)
+            for(int room = first; room <= rooms_per_run; ++room)
             {
                 if(_room_override >= 0)
                 {
@@ -763,12 +786,16 @@ namespace
 
                 if(! play_room(room))
                 {
+                    drop_checkpoint_run();
                     result.embers = _run_embers;
                     fill_card_result(result);
                     return result;
                 }
+
+                if(_room_override < 0 && room < rooms_per_run && step_of_room(room + 1) == 1) keep_run(room + 1);
             }
 
+            drop_checkpoint_run();
             result.won = true;
             result.embers = _run_embers;
             fill_card_result(result);
@@ -776,6 +803,155 @@ namespace
         }
 
     private:
+        // Boons to pick for each biome skipped by a later start.
+        static constexpr int catch_up_per_act = 2;
+
+        // The run as it stands at the start of a level.
+        void keep_run(int room)
+        {
+            checkpoint kept = load_checkpoint();
+            kept.reached_act = bn::max(int(kept.reached_act), act_of_room(room));
+            kept.room = room;
+            kept.next_shape = _next_shape;
+            kept.active_hero = _save.active_hero;
+            kept.heat = _save.heat;
+            kept.hp = _hp;
+            kept.max_hp = _max_hp;
+            kept.damage = _damage;
+            kept.gear_hp = _gear_hp;
+            kept.embers = _run_embers;
+            kept.gems = _run_gems;
+            kept.lightning_lvl = _lightning_lvl;
+            kept.knife_lvl = _knife_lvl;
+            kept.flame_lvl = _flame_lvl;
+            kept.tuning = _tuning;
+            for(int i = 0; i < gear_slot_count; ++i) kept.worn[i] = _worn[i];
+            kept.gear = _gear;
+            kept.book = _book;
+            kept.hand = _hand;
+            kept.found_count = _found_cards.size();
+            for(int i = 0; i < _found_cards.size(); ++i) kept.found[i] = _found_cards[i];
+            store_checkpoint(kept);
+            ++checkpoint_probe.stored;
+        }
+
+        void restore_run(const checkpoint& kept)
+        {
+            _save.active_hero = kept.active_hero;
+            _save.heat = kept.heat;
+            _next_shape = kept.next_shape;
+            _hp = kept.hp;
+            _max_hp = kept.max_hp;
+            _damage = kept.damage;
+            _gear_hp = kept.gear_hp;
+            _run_embers = kept.embers;
+            _run_gems = kept.gems;
+            _tuning = kept.tuning;
+            for(int i = 0; i < gear_slot_count; ++i) _worn[i] = kept.worn[i];
+            _gear = kept.gear;
+            _book = kept.book;
+            sync_boon_levels();
+            // Relics raise these past the book.
+            _lightning_lvl = kept.lightning_lvl;
+            _knife_lvl = kept.knife_lvl;
+            _flame_lvl = kept.flame_lvl;
+            _hand = kept.hand;
+            _cards = hand_totals(_hand);
+            _found_cards.clear();
+            for(int i = 0; i < kept.found_count; ++i) _found_cards.push_back(kept.found[i]);
+            for(int i = 0; i < boon_count; ++i) flame_probe.levels[i] = uint8_t(_book.level(boon_id(i)));
+            ++checkpoint_probe.restored;
+        }
+
+        // Where to set out from, on a black screen: the run kept, if there is
+        // one, then every biome reached, furthest first. Returns the first room.
+        int choose_start()
+        {
+            checkpoint kept = load_checkpoint();
+            int rows = (kept.room ? 1 : 0) + kept.reached_act + 1;
+            // L held is the tests' way straight into the first room.
+            if(rows == 1 || bn::keypad::l_held()) return 1;
+
+            bn::vector<bn::sprite_ptr, 80> lines;
+            int row = 0;
+            bool dirty = true;
+            checkpoint_probe.menu = rows;
+            _camera.set_position(1000, 1000);       // nothing but the words
+            _hearts.clear();
+            _ember_hud.clear();
+            bn::bg_palettes::set_fade(bn::colors::black, 0);
+            bn::sprite_palettes::set_fade(bn::colors::black, 0);
+
+            for(int frame = 0; ; ++frame)
+            {
+                if(dirty)
+                {
+                    dirty = false;
+                    lines.clear();
+                    bn::core::update();
+                    checkpoint_probe.row = row;
+                    _text.set_center_alignment();
+                    (void) _text.generate_optional(0, -58, "Set out from", lines);
+                    for(int i = 0; i < rows; ++i)
+                    {
+                        bool resume = kept.room && i == 0;
+                        int act = kept.reached_act - (i - (kept.room ? 1 : 0));
+                        int room = resume ? int(kept.room) : act * rooms_per_act + 1;
+                        bn::string<40> line;
+                        if(resume) line += "Continue  ";
+                        line += level_label(room);
+                        line += "  ";
+                        line += resume ? level_name(room) : act_name(room);
+                        (void) _text.generate_optional(0, -36 + i * 13, line, lines);
+                        if(i == row)
+                        {
+                            auto mark = bn::sprite_items::pip.create_sprite_optional(-_text.width(line) / 2 - 10, -35 + i * 13);
+                            if(mark) lines.push_back(bn::move(*mark));
+                        }
+                    }
+                    bn::string<40> help;
+                    int act = kept.reached_act - (row - (kept.room ? 1 : 0));
+                    if(kept.room && row == 0) help = "The run you left";
+                    else if(kept.room) help = "Ends the run you left";
+                    else if(act == 0) help = "The whole journey";
+                    if(! (kept.room && row == 0) && act > 0)
+                    {
+                        help = bn::to_string<4>(act * catch_up_per_act);
+                        help += " boons to catch up";
+                        if(kept.room) help += ", ends old run";
+                    }
+                    (void) _text.generate_optional(0, 66, help, lines);
+                }
+
+                if(bn::keypad::up_pressed()) { row = (row + rows - 1) % rows; dirty = true; }
+                else if(bn::keypad::down_pressed()) { row = (row + 1) % rows; dirty = true; }
+                else if(frame > 10 && (bn::keypad::a_pressed() || bn::keypad::start_pressed())) break;
+                bn::core::update();
+            }
+
+            bn::sound_items::sfx_select.play_optional(0.7);
+            lines.clear();
+            _menu_press = true;
+            checkpoint_probe.menu = 0;
+            bn::bg_palettes::set_fade(bn::colors::black, 1);
+            bn::sprite_palettes::set_fade(bn::colors::black, 1);
+            bn::core::update();
+            if(kept.room && row == 0)
+            {
+                restore_run(kept);
+                return kept.room;
+            }
+
+            // The embers of the run left behind still come home.
+            if(kept.room) _run_embers += kept.embers;
+            drop_checkpoint_run();
+            int act = kept.reached_act - (row - (kept.room ? 1 : 0));
+            _catch_up = checkpoint_probe.catch_up = act * catch_up_per_act;
+            return act * rooms_per_act + 1;
+        }
+
+        int _catch_up = 0;
+
         // The run-end screen lists the cards found, best first.
         void fill_card_result(run_result& result) const
         {
@@ -796,7 +972,7 @@ namespace
             }
         }
 
-        const save_data& _save;
+        save_data _save;        // a copy: a run picked up again brings its own hero and heat
         bn::random _rng;
         bn::camera_ptr _camera;
         procedural_room _room;
@@ -867,6 +1043,7 @@ namespace
         int _debug_reward = 0;    // L cycles boon screens for testing
         bn::vector<bn::sprite_ptr, 12> _hearts;
         bn::vector<bn::sprite_ptr, 8> _ember_hud;
+        bn::vector<bn::sprite_ptr, 5> _level_hud;
         bn::vector<bn::sprite_ptr, 12> _boss_bar;
         bn::vector<bn::sprite_ptr, 12> _boss_name;
         bn::vector<bn::sprite_ptr, 24> _banner;
@@ -879,7 +1056,8 @@ namespace
         bn::fixed_point _last_safe_pos;
         bn::fixed_point _cam_pos;
         int _next_shape = -1;
-        bool _shapes_seen[int(room_shape::count)] = {};     // so one run doesn't repeat a room
+        bool _shapes_seen[int(room_shape::count)] = {};     // so one level doesn't repeat a room
+        int _last_shape = -1;
         int _current_room_num = 1;
         int _room_override = -1;
         int _max_hp = 3;
@@ -958,6 +1136,7 @@ namespace
             combo_probe = combo_probe_t();
             _shape_idx = int(shape) % int(room_shape::count);
             _shapes_seen[_shape_idx] = true;
+            _last_shape = _shape_idx;
             _biome_idx = procedural_room::biome_for_shape(shape);
             _room.generate(shape, _biome_idx, seed, _camera);
             spawn_props_for_biome(_biome_idx);
@@ -1648,6 +1827,7 @@ namespace
             kill_streak.glyphs = 0;
             _hearts.clear();        // behind the windows: the menu has its own
             _ember_hud.clear();
+            _level_hud.clear();
             _fx.clear();
             _impacts.clear();
             _canopy.reset();
@@ -1657,6 +1837,7 @@ namespace
                                                _run_embers, is_boss_room_num(_current_room_num) });
             create_canopy();
             refresh_hud();
+            show_level_hud();
             rebuild_kill_streak();
             return choice;
         }
@@ -1905,8 +2086,10 @@ namespace
             _book.roll_doors(_rng, _hp < _max_hp, rewards);
             if(is_lean_room(_current_room_num))
             {
+                // An unhurt hero gets one Hearth boon a level, at its third room.
                 rewards[0] = reward_kind::embers;
-                rewards[1] = _hp < _max_hp ? reward_kind::heal : reward_kind::hearth;
+                rewards[1] = _hp < _max_hp ? reward_kind::heal :
+                             step_of_room(_current_room_num) == 3 ? reward_kind::hearth : reward_kind::embers;
             }
             room_shape next_shapes[2] = { room_shape::forest_ravine, room_shape::forest_shrine };
             int next_r = _current_room_num + 1;
@@ -2604,7 +2787,7 @@ namespace
 
         int mini_boss_hp(bool pair) const
         {
-            int hp = 60 + act_of_room(_current_room_num) * 42 + (stage_of_room(_current_room_num) - 3) * 6;
+            int hp = 60 + act_of_room(_current_room_num) * 42 + (level_of_room(_current_room_num) - 1) * 18;
             return scaled_hp(pair ? hp * 2 / 3 : hp, false);
         }
 
@@ -2711,6 +2894,13 @@ namespace
                 glade            ? room_shape::forest_clearing :
                                    generated_shape(biome_for_room(room), level_layout(_rng.get_int(int(level_layout::count))));
             _next_shape = -1;
+            // Rooms may come back in a later level, never twice in one. The
+            // shape the hero has just left counts for the new one too.
+            if(step_of_room(room) == 1)
+            {
+                for(bool& seen : _shapes_seen) seen = false;
+                if(_last_shape >= 0) _shapes_seen[_last_shape] = true;
+            }
             load_room_layout(shape, unsigned(_rng.get_int(0, 65535)), boss_room);
             _hazard.reset();
             _hazard_cd = 150;
@@ -2757,6 +2947,7 @@ namespace
             _boss_name.clear();
             _boss_bucket = -1;
             refresh_hud();
+            show_level_hud();
             _avatar.set_hero_variant(_save.active_hero);
             _avatar.update(_motor, _tuning.dash_charges);
 
@@ -2782,6 +2973,17 @@ namespace
             fade_from_black();
             int banner_timer = 90;
 
+            // Setting out from a later biome: a few boons to catch up.
+            if(_catch_up > 0) _banner.clear();
+            while(_catch_up > 0)
+            {
+                constexpr reward_kind kinds[3] = { reward_kind::cinder, reward_kind::spark, reward_kind::hearth };
+                choose_boon(kinds[_catch_up % 3]);
+                checkpoint_probe.catch_up = --_catch_up;
+                bn::core::update();
+                if(! _catch_up) show_banner(room_label(room));
+            }
+
             while(true)
             {
                 if(bn::keypad::r_held() && bn::keypad::b_held() && bn::keypad::select_pressed())
@@ -2792,9 +2994,10 @@ namespace
                                      bn::keypad::up_held()    ? 3 * rooms_per_act :
                                      bn::keypad::right_held() ? 4 * rooms_per_act :
                                      bn::keypad::down_held()  ? 5 * rooms_per_act : first_boss_room;
-                    // With A or START held too: that act's first or second mini-boss.
-                    if(bn::keypad::a_held()) _room_override -= 5;
-                    else if(bn::keypad::start_held()) _room_override -= 2;
+                    // With A, START or both held too: that act's first, second or third mini-boss.
+                    if(bn::keypad::a_held() && bn::keypad::start_held()) _room_override -= rooms_per_level;
+                    else if(bn::keypad::a_held()) _room_override -= 3 * rooms_per_level;
+                    else if(bn::keypad::start_held()) _room_override -= 2 * rooms_per_level;
                     _next_shape = -1;
                     fade_to_black();
                     return true;
@@ -3035,6 +3238,7 @@ namespace
                     update_camera();
                 }
 
+                update_level_hud();
                 update_kill_streak();
                 if(_hp <= 0)
                 {
@@ -3207,12 +3411,45 @@ namespace
 
         static bn::string<24> room_label(int room)
         {
-            bn::string<24> s = act_name(room);
-            s += "  ";
-            s += bn::to_string<4>(stage_of_room(room));
-            s += " / ";
-            s += bn::to_string<4>(rooms_per_act);
+            bn::string<24> s = level_label(room);
+            if(step_of_room(room) == 1)
+            {
+                s += "  ";
+                s += level_name(room);
+            }
             return s;
+        }
+
+        static bn::string<8> level_label(int room)      // "1-2"
+        {
+            bn::string<8> s = bn::to_string<4>(act_of_room(room) + 1);
+            s += "-";
+            s += bn::to_string<4>(level_of_room(room));
+            return s;
+        }
+
+        // Bottom left: the level, and a pip for each of its rooms, lit up to this one.
+        void show_level_hud()
+        {
+            _level_hud.clear();
+            _text.set_left_alignment();
+            (void) _text.generate_optional(-114, 73, level_label(_current_room_num), _level_hud);
+            checkpoint_probe.pips = 0;
+            int step = step_of_room(_current_room_num);
+            if(auto pips = bn::sprite_items::level_pips.create_sprite_optional(-76, 74, step - 1))
+            {
+                pips->set_bg_priority(1);
+                _level_hud.push_back(bn::move(*pips));
+                checkpoint_probe.pips = step;
+            }
+        }
+
+        // Big fights use nearly every sprite there is: the level steps aside.
+        void update_level_hud()
+        {
+            int free = bn::sprites::available_items_count();
+            if(! _level_hud.empty() && free < 24) _level_hud.clear();
+            else if(_level_hud.empty() && free > 44) show_level_hud();
         }
 
         // Gems awaken card attributes at camp (docs/CARD_PROGRESSION.md).
@@ -3265,7 +3502,8 @@ namespace
 
         void add_enemy(enemy_kind kind, const bn::fixed_point& p)
         {
-            if(_enemies.full())
+            // One fewer in the crowd rather than no sprites left for the rest.
+            if(_enemies.full() || (! is_boss(kind) && bn::sprites::available_items_count() < 8))
             {
                 return;
             }
@@ -3421,7 +3659,7 @@ namespace
                     for(int i = 0; i < (foe.pair ? 2 : 1); ++i)
                     {
                         int before = _enemies.size();
-                        add_enemy(foe.kind, random_spawn());
+                        add_enemy(i ? foe.second : foe.kind, random_spawn());
                         if(_enemies.size() > before) crown(_enemies.back(), mini_boss_hp(foe.pair));
                     }
                 }
@@ -3827,6 +4065,13 @@ namespace
                 apply_boon(int(offer.id));
             }
 
+            sync_boon_levels();
+            sync_knives();
+            sync_flock_and_spores();
+        }
+
+        void sync_boon_levels()
+        {
             // Slot boons can push each other out, so levels come from the book.
             _lightning_lvl = _book.level(boon_id::stormcall);
             _knife_lvl = _book.level(boon_id::phantom_knives);
@@ -3835,8 +4080,6 @@ namespace
             _boom_lvl = _book.level(boon_id::volt_boomerang);
             _flock_lvl = _book.level(boon_id::ember_flock);
             _spore_lvl = _book.level(boon_id::spore_ring);
-            sync_knives();
-            sync_flock_and_spores();
         }
 
         void apply_boon(int index)
