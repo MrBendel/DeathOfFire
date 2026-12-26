@@ -3994,57 +3994,55 @@ namespace
             bool dirty = true;
             bool cleared = false;
 
-            auto tier_for = [&](const boon_offer& o) -> int
-            {
-                if(boon_info(o.id).source == flame::duo) return 4;
-                if(o.grade == rarity::epic)              return 3;
-                if(o.grade == rarity::rare)              return 2;
-                return stoke ? 4 : 1;
-            };
-
             auto draw_plaque_text = [&](int i, bool is_sel)
             {
                 const boon_offer& offer = options[i];
                 const boon_def& def = boon_info(offer.id);
                 int held = _book.level(offer.id);
+                int next_lvl = def.max_level > 0 ? bn::min(held + offer.levels, int(def.max_level)) : 1;
+                bool is_new = (held == 0 && def.max_level > 0);
+                bool is_max = (def.max_level > 1 && next_lvl >= int(def.max_level));
                 int py = plaque_y[i];
-                int ctier = tier_for(offer);
 
-                // Top-left: Boon Name (bright rarity color on selected, clean white/rarity on others)
+                // Top-left: Boon Name (gold on MAX! / Duo, sky-blue on Lv upgrade, emerald on NEW!)
                 _text.set_left_alignment();
-                if(is_sel) menu::color_text(_text, fonts.tiers[bn::clamp(ctier, 0, card_tier_count - 1)]);
-                else       menu::plain_text(_text);
-                (void) _text.generate_optional(-70, py - 8, def.name, labels);
-
-                // Top-right: NEW! or Lv upgrade tag
-                _text.set_right_alignment();
-                bn::string<16> tag;
-                if(offer.id == boon_id::wide_arc)
+                if(is_sel)
                 {
-                    tag = held == 0 ? "Med" : "Large";
-                }
-                else if(def.max_level == 0)
-                {
-                    tag = "Heal";
-                }
-                else if(held == 0)
-                {
-                    tag = "NEW!";
+                    int c = (is_max || def.source == flame::duo) ? 4 : is_new ? 1 : 2;
+                    menu::color_text(_text, fonts.tiers[c]);
                 }
                 else
                 {
-                    int to = bn::min(held + offer.levels, int(def.max_level));
-                    tag = "Lv";
-                    tag += bn::to_string<4>(held);
-                    tag += ">";
-                    tag += bn::to_string<4>(to);
+                    menu::plain_text(_text);
                 }
-                if(held == 0 && def.max_level > 0) menu::color_text(_text, fonts.tiers[4]);
-                else if(is_sel)                    menu::plain_text(_text);
-                else                               menu::color_text(_text, fonts.dim);
+                (void) _text.generate_optional(-70, py - 8, def.name, labels);
+
+                // Top-right: NEW! / Lv 2 / MAX! badge
+                _text.set_right_alignment();
+                bn::string<16> tag;
+                if(def.max_level == 0)
+                {
+                    tag = "Heal";
+                }
+                else if(is_new)
+                {
+                    tag = "NEW!";
+                }
+                else if(is_max)
+                {
+                    tag = "MAX!";
+                }
+                else
+                {
+                    tag = "Lv ";
+                    tag += bn::to_string<4>(next_lvl);
+                }
+                if(is_new || is_max) menu::color_text(_text, fonts.tiers[4]);
+                else if(is_sel)      menu::color_text(_text, fonts.tiers[2]);
+                else                 menu::color_text(_text, fonts.dim);
                 (void) _text.generate_optional(108, py - 8, tag, labels);
 
-                // Bottom-left: Concise effect description (bright on selected, softly dimmed on others)
+                // Bottom-left: Tangible per-level evolution description!
                 _text.set_left_alignment();
                 if(is_sel) menu::plain_text(_text);
                 else       menu::color_text(_text, fonts.dim);
@@ -4058,7 +4056,7 @@ namespace
                 }
                 else
                 {
-                    (void) _text.generate_optional(-70, py + 7, def.description, labels);
+                    (void) _text.generate_optional(-70, py + 7, boon_level_desc(offer.id, next_lvl), labels);
                 }
             };
 

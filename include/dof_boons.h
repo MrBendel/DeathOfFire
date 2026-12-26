@@ -75,6 +75,7 @@ namespace dof
     };
 
     [[nodiscard]] const boon_def& boon_info(boon_id id);
+    [[nodiscard]] const char* boon_level_desc(boon_id id, int next_level);
     [[nodiscard]] const char* flame_name(flame source);
 
     enum class rarity : uint8_t

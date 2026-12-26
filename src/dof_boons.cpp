@@ -54,20 +54,68 @@ namespace dof
                 ids[j] = t;
             }
         }
-
-        rarity roll_rarity(bn::random& rng, int heat)
-        {
-            int roll = rng.get_int(100);
-            int epic = 6 + bn::min(heat, 6);
-            int rare = epic + 22 + bn::min(heat, 6) * 2;
-            return roll < epic ? rarity::epic : roll < rare ? rarity::rare : rarity::common;
-        }
     }
 
     const boon_def& boon_info(boon_id id)
     {
         BN_ASSERT(int(id) < boon_count, "Invalid boon: ", int(id));
         return defs[int(id)];
+    }
+
+    const char* boon_level_desc(boon_id id, int next_level)
+    {
+        BN_ASSERT(int(id) < boon_count, "Invalid boon: ", int(id));
+        if(next_level <= 1)
+        {
+            return defs[int(id)].description;
+        }
+        switch(id)
+        {
+        case boon_id::cinder_bomb:
+            return next_level == 2 ? "Bigger blast, faster lobs" : "Lobs twin cluster bombs!";
+        case boon_id::volt_boomerang:
+            return next_level == 2 ? "Throws 2 boomerangs in fan" : "Throws 3 boomerangs, max stun!";
+        case boon_id::ember_flock:
+            return next_level == 2 ? "5-bird V-flock, faster swoops" : "2 birds swoop at once + Burn!";
+        case boon_id::spore_ring:
+            return next_level == 2 ? "Wider aura, faster spore ticks" : "Huge aura + 2x toxic damage!";
+        case boon_id::phantom_knives:
+            return next_level == 2 ? "3 orbiting blades, faster darts" : "4 orbiting blades, heavy hits!";
+        case boon_id::wide_arc:
+            return "Slash grows to Large!";
+        case boon_id::stormcall:
+            return "Faster bolts, higher shock dmg";
+        case boon_id::ember_wake:
+            return "Hotter trail, extra Burn stacks";
+        case boon_id::kindled_blade:
+            return "+1 more slash damage";
+        case boon_id::quickstep:
+            return "Even faster movement speed";
+        case boon_id::hearthstone:
+            return "+1 max health & heal 1";
+        case boon_id::tailwind:
+            return "Even faster dash recovery";
+        case boon_id::searing_strike:
+            return "More Burn stacks per slash";
+        case boon_id::kindling:
+            return "Burn ticks even faster";
+        case boon_id::flashpoint:
+            return "Wider Burn spread on death";
+        case boon_id::deep_coals:
+            return "Heavier Burn burst damage";
+        case boon_id::static_strike:
+            return "More Charge per slash";
+        case boon_id::thunder_dash:
+            return "Stronger Thunder Dash shock";
+        case boon_id::conductor:
+            return "Overloads jump even further";
+        case boon_id::overvolt:
+            return "Overloads hit even harder";
+        case boon_id::firestorm:
+            return "Stronger Burn & bolt synergy!";
+        default:
+            return defs[int(id)].description;
+        }
     }
 
     const char* flame_name(flame source)
@@ -206,11 +254,11 @@ namespace dof
             out[count++].id = filler[i];
         }
 
+        (void) heat;
         for(int i = 0; i < count; ++i)
         {
-            const boon_def& def = defs[int(out[i].id)];
-            out[i].grade = def.max_level > 1 && out[i].id != boon_id::wide_arc ? roll_rarity(rng, heat) : rarity::common;
-            out[i].levels = 1 + int(out[i].grade);
+            out[i].grade = rarity::common;
+            out[i].levels = 1;
         }
 
         return count;
