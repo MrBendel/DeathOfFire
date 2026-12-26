@@ -26,11 +26,13 @@
 #include "bn_sprite_affine_mat_ptr.h"
 #include "bn_sprite_double_size_mode.h"
 #include "bn_regular_bg_ptr.h"
+#include "bn_bg_palette_item.h"
 #include "bn_bg_palettes.h"
 #include "bn_sprite_palettes.h"
 #include "bn_sprite_text_generator.h"
 
 #include "bn_regular_bg_items_canopy.h"
+#include "bn_regular_bg_items_menu_boon_bg.h"
 #include "bn_sprite_items_pip.h"
 #include "bn_sprite_items_level_pips.h"
 #include "bn_sprite_items_shadow.h"
@@ -3930,192 +3932,173 @@ namespace
                 return;
             }
 
-            dim_bg(0.65);
+            dim_bg(0.62);
             combat_probe.reward_count = count;
             for(int i = 0; i < 3; ++i) combat_probe.reward_ids[i] = i < count ? int(options[i].id) : -1;
 
-            // The streak count and room banner give their sprites back so cards are crystal clear.
+            // Clear streak & room banner sprites so the 3 stacked boon plaques have full VRAM headroom.
             _streak_sprites.clear();
             _banner.clear();
             kill_streak.glyphs = 0;
             bn::core::update();
 
-            auto room = [](int tiles)
-            {
-                return bn::sprite_tiles::available_tiles_count() >= tiles &&
-                       bn::sprites::available_items_count() >= 14;
+            // Elemental BG palettes for Cinder (fiery amber trim) and Spark (electric cyan trim)
+            static constexpr bn::color cinder_bg_colors[16] = {
+                bn::color(31,  0, 31), bn::color( 2,  1,  2), bn::color( 4,  2,  3), bn::color( 5,  3,  4),
+                bn::color( 7,  4,  5), bn::color( 3,  1,  2), bn::color(11,  6,  6), bn::color(18,  8,  4),
+                bn::color(25, 12,  5), bn::color(30, 19,  8), bn::color(31, 26, 15), bn::color( 8,  4,  5),
+                bn::color(14,  7,  5), bn::color( 4,  3,  4), bn::color( 8,  6,  6), bn::color(31, 31, 31),
             };
-
-            auto card_tier_for = [&](const boon_offer& o) -> int
-            {
-                if(boon_info(o.id).source == flame::duo) return 4;   // Legendary Gold
-                if(o.grade == rarity::epic)              return 3;   // Epic Amethyst
-                if(o.grade == rarity::rare)              return 2;   // Rare Sapphire
-                return stoke ? 4 : 1;                                // Emerald (or Gold for Stoke)
+            static constexpr bn::color spark_bg_colors[16] = {
+                bn::color(31,  0, 31), bn::color( 1,  2,  4), bn::color( 2,  3,  6), bn::color( 3,  5,  9),
+                bn::color( 5,  7, 12), bn::color( 1,  2,  5), bn::color( 7, 10, 14), bn::color( 8, 15, 20),
+                bn::color(10, 22, 27), bn::color(16, 27, 30), bn::color(24, 30, 31), bn::color( 5,  8, 13),
+                bn::color( 7, 12, 16), bn::color( 3,  4,  7), bn::color( 6,  9, 13), bn::color(31, 31, 31),
             };
+            static constexpr bn::bg_palette_item cinder_bg_pal(cinder_bg_colors, bn::bpp_mode::BPP_4);
+            static constexpr bn::bg_palette_item spark_bg_pal(spark_bg_colors, bn::bpp_mode::BPP_4);
 
+            bn::optional<bn::regular_bg_ptr> plaque_bg = bn::regular_bg_items::menu_boon_bg.create_bg_optional(8, 48);
+            if(plaque_bg)
+            {
+                plaque_bg->set_priority(0);
+                if(kind == reward_kind::cinder)      plaque_bg->set_palette(cinder_bg_pal);
+                else if(kind == reward_kind::spark)  plaque_bg->set_palette(spark_bg_pal);
+            }
+
+            _text.set_bg_priority(0);
             menu::fonts fonts;
-            bn::vector<bn::sprite_ptr, 3> card_frames;
-            bn::vector<bn::sprite_ptr, 3> card_shadows;
-            bn::vector<bn::sprite_ptr, 3> icons;
-            bn::optional<bn::sprite_ptr> pointer;
-            int spacing = 58;
-            int left = -(count - 1) * (spacing / 2);
+            constexpr int plaque_y[3] = { -33, 7, 47 };
+            constexpr int icon_x = -87;
 
-            for(int i = 0; i < count && room(24); ++i)
+            bn::vector<bn::sprite_ptr, 3> icons;
+            for(int i = 0; i < count; ++i)
             {
-                int cx = left + i * spacing;
-                int ctier = card_tier_for(options[i]);
-                if(auto sh = bn::sprite_items::shadow.create_sprite_optional(cx, 12))
-                {
-                    sh->set_z_order(-998);
-                    sh->set_scale(bn::fixed(1.7), bn::fixed(0.9));
-                    sh->set_blending_enabled(true);
-                    card_shadows.push_back(bn::move(*sh));
-                }
-                if(auto cf = bn::sprite_items::card_face.create_sprite_optional(cx, -14, card_art::frame(ctier, 0)))
-                {
-                    cf->set_z_order(-1000);
-                    cf->set_double_size_mode(bn::sprite_double_size_mode::ENABLED);
-                    card_frames.push_back(bn::move(*cf));
-                }
-                icons.push_back(boon_icon(options[i].id, cx, -15));
+                icons.push_back(boon_icon(options[i].id, icon_x, plaque_y[i]));
+                icons.back().set_bg_priority(0);
                 icons.back().set_z_order(-1002);
                 icons.back().set_double_size_mode(bn::sprite_double_size_mode::ENABLED);
             }
-            if(room(4))
-            {
-                pointer = bn::sprite_items::card_ui_pointer.create_sprite_optional(0, -45);
-                if(pointer)
-                {
-                    pointer->set_z_order(-1004);
-                    pointer->set_vertical_flip(true);
-                }
-            }
 
-            bn::vector<bn::sprite_ptr, 48> labels;
             bn::vector<bn::sprite_ptr, 8> title;
             _text.set_center_alignment();
-            if(room(64))
-            {
-                menu::plain_text(_text);
-                (void) _text.generate_optional(0, -56, stoke ? "Stoke a Boon" : kind == reward_kind::cinder ? "Cinder Boon" :
-                                       kind == reward_kind::spark ? "Spark Boon" : "Hearth Boon", title);
-            }
+            menu::plain_text(_text);
+            (void) _text.generate_optional(0, -66,
+                stoke ? "Stoke a Boon" :
+                kind == reward_kind::cinder ? "Cinder Boon" :
+                kind == reward_kind::spark  ? "Spark Boon"  : "Hearth Boon", title);
+
+            bn::vector<bn::sprite_ptr, 96> labels;
             int selected = count / 2;
+            menu::hand_cursor cursor(-111, plaque_y[selected] + 2, 0);
             bool dirty = true;
             bool cleared = false;
-            bn::fixed card_scale[3] = { 1, 1, 1 };
-            bn::fixed card_lift[3] = { 0, 0, 0 };
+
+            auto tier_for = [&](const boon_offer& o) -> int
+            {
+                if(boon_info(o.id).source == flame::duo) return 4;
+                if(o.grade == rarity::epic)              return 3;
+                if(o.grade == rarity::rare)              return 2;
+                return stoke ? 4 : 1;
+            };
+
+            auto draw_plaque_text = [&](int i, bool is_sel)
+            {
+                const boon_offer& offer = options[i];
+                const boon_def& def = boon_info(offer.id);
+                int held = _book.level(offer.id);
+                int py = plaque_y[i];
+                int ctier = tier_for(offer);
+
+                // Top-left: Boon Name (bright rarity color on selected, clean white/rarity on others)
+                _text.set_left_alignment();
+                if(is_sel) menu::color_text(_text, fonts.tiers[bn::clamp(ctier, 0, card_tier_count - 1)]);
+                else       menu::plain_text(_text);
+                (void) _text.generate_optional(-70, py - 8, def.name, labels);
+
+                // Top-right: NEW! or Lv upgrade tag
+                _text.set_right_alignment();
+                bn::string<16> tag;
+                if(offer.id == boon_id::wide_arc)
+                {
+                    tag = held == 0 ? "Med" : "Large";
+                }
+                else if(def.max_level == 0)
+                {
+                    tag = "Heal";
+                }
+                else if(held == 0)
+                {
+                    tag = "NEW!";
+                }
+                else
+                {
+                    int to = bn::min(held + offer.levels, int(def.max_level));
+                    tag = "Lv";
+                    tag += bn::to_string<4>(held);
+                    tag += ">";
+                    tag += bn::to_string<4>(to);
+                }
+                if(held == 0 && def.max_level > 0) menu::color_text(_text, fonts.tiers[4]);
+                else if(is_sel)                    menu::plain_text(_text);
+                else                               menu::color_text(_text, fonts.dim);
+                (void) _text.generate_optional(108, py - 8, tag, labels);
+
+                // Bottom-left: Concise effect description (bright on selected, softly dimmed on others)
+                _text.set_left_alignment();
+                if(is_sel) menu::plain_text(_text);
+                else       menu::color_text(_text, fonts.dim);
+
+                boon_id holder = def.slot == boon_slot::passive ? boon_id::count : _book.slot_holder(def.slot);
+                if(is_sel && holder != boon_id::count && holder != offer.id)
+                {
+                    bn::string<36> rep = "Replaces ";
+                    rep += boon_info(holder).name;
+                    (void) _text.generate_optional(-70, py + 7, rep, labels);
+                }
+                else
+                {
+                    (void) _text.generate_optional(-70, py + 7, def.description, labels);
+                }
+            };
 
             for(int frame = 0;; ++frame)
             {
-                // Redraw in two steps: drop the old lines, then draw the new
-                // ones once there's room (a frame later on a crowded screen).
                 if(dirty && ! cleared)
                 {
                     labels.clear();
                     cleared = true;
                 }
-
-                if(dirty && room(180))
+                else if(dirty)
                 {
                     dirty = false;
                     cleared = false;
-                    const boon_offer& offer = options[selected];
-                    const boon_def& def = boon_info(offer.id);
-                    int held = _book.level(offer.id);
-                    int ctier = card_tier_for(offer);
-                    bn::string<40> line = def.name;
-
-                    if(offer.id == boon_id::wide_arc)
+                    // Draw selected plaque first so it ALWAYS gets priority on crowded screens
+                    draw_plaque_text(selected, true);
+                    for(int i = 0; i < count; ++i)
                     {
-                        line += " ";
-                        line += combat_art::slash_tier_name(held);
-                        line += " > ";
-                        line += combat_art::slash_tier_name(held + 1);
+                        if(i != selected) draw_plaque_text(i, false);
                     }
-                    else if(def.max_level > 1)
-                    {
-                        int to = bn::min(held + offer.levels, int(def.max_level));
-                        line += " Lv ";
-                        if(held)
-                        {
-                            line += bn::to_string<4>(held);
-                            line += " to ";
-                        }
-                        line += bn::to_string<4>(to);
-                    }
-
-                    menu::color_text(_text, fonts.tiers[bn::clamp(ctier, 0, card_tier_count - 1)]);
-                    (void) _text.generate_optional(0, 22, line, labels);
                     menu::plain_text(_text);
-                    (void) _text.generate_optional(0, 38, def.description, labels);
-                    bn::string<40> info = flame_name(def.source);
-
-                    if(! stoke && def.max_level > 1)
-                    {
-                        info += " - ";
-                        info += rarity_name(offer.grade);
-                    }
-
-                    boon_id holder = def.slot == boon_slot::passive ? boon_id::count : _book.slot_holder(def.slot);
-
-                    if(holder != boon_id::count && holder != offer.id)
-                    {
-                        info = "Replaces ";
-                        info += boon_info(holder).name;
-                    }
-
-                    menu::color_text(_text, fonts.dim);
-                    (void) _text.generate_optional(0, 52, info, labels);
-                    menu::plain_text(_text);
+                    cursor.point_at(-111, plaque_y[selected] + 2);
                 }
 
-                // Animate deal-in slide, smooth selection pop/scale, foil shimmer, and pointer bob!
+                cursor.update();
                 for(int i = 0; i < icons.size(); ++i)
                 {
-                    int deal_age = frame - i * 3;
-                    bn::fixed deal_off = deal_age < 0 ? bn::fixed(24) :
-                                         deal_age < 10 ? bn::fixed(24 * (10 - deal_age)) / 10 : bn::fixed(0);
-                    bn::fixed target_scale = (i == selected) ? bn::fixed(1.18) : bn::fixed(0.95);
-                    bn::fixed target_lift  = (i == selected) ? bn::fixed(7 + ((frame / 10) % 2) * 2) : bn::fixed(0);
-                    card_scale[i] += (target_scale - card_scale[i]) / 4;
-                    card_lift[i]  += (target_lift  - card_lift[i]) / 4;
-
-                    int cx = left + i * spacing;
-                    bn::fixed cy = bn::fixed(-14) - card_lift[i] + deal_off;
-
-                    if(i < card_frames.size())
-                    {
-                        int ctier = card_tier_for(options[i]);
-                        card_frames[i].set_position(cx, cy);
-                        card_frames[i].set_scale(card_scale[i]);
-                        set_frame(card_frames[i], bn::sprite_items::card_face, card_art::frame(ctier, frame + i * 19));
-                    }
-                    icons[i].set_position(cx, cy - 1);
-                    icons[i].set_scale(card_scale[i]);
-                    if(i < card_shadows.size())
-                    {
-                        bn::fixed sh_s = (i == selected) ? bn::fixed(1.45) : bn::fixed(1.7);
-                        card_shadows[i].set_position(cx, bn::fixed(12) + deal_off / 2);
-                        card_shadows[i].set_scale(sh_s, bn::fixed(0.85));
-                    }
-                }
-                if(pointer && selected < icons.size())
-                {
-                    int px = left + selected * spacing;
-                    int py = -45 - ((frame / 8) % 2) * 2;
-                    pointer->set_position(px, py);
+                    bool is_sel = (i == selected);
+                    int bob = is_sel ? ((frame / 10) % 2) : 0;
+                    icons[i].set_y(plaque_y[i] - bob);
+                    icons[i].set_scale(is_sel ? bn::fixed(1.12) : bn::fixed(1.0));
                 }
 
-                if(bn::keypad::left_pressed())
+                if(bn::keypad::up_pressed() || bn::keypad::left_pressed())
                 {
                     selected = (selected + count - 1) % count;
                     dirty = true;
                     bn::sound_items::sfx_select.play_optional(0.45);
                 }
-                else if(bn::keypad::right_pressed())
+                else if(bn::keypad::down_pressed() || bn::keypad::right_pressed())
                 {
                     selected = (selected + 1) % count;
                     dirty = true;
@@ -4125,18 +4108,11 @@ namespace
                 {
                     take_boon(options[selected]);
                     bn::sound_items::sfx_ember.play_optional(0.85);
-                    // Snappy 8-frame confirmation pop before returning to combat!
-                    for(int pop = 0; pop < 8; ++pop)
+                    for(int pop = 0; pop < 6; ++pop)
                     {
-                        if(selected < card_frames.size())
-                        {
-                            card_frames[selected].set_y(card_frames[selected].y() - bn::fixed(1.2));
-                            card_frames[selected].set_scale(bn::fixed(1.22) + bn::fixed(pop) * bn::fixed(0.03));
-                        }
                         if(selected < icons.size())
                         {
-                            icons[selected].set_y(icons[selected].y() - bn::fixed(1.2));
-                            icons[selected].set_scale(bn::fixed(1.22) + bn::fixed(pop) * bn::fixed(0.03));
+                            icons[selected].set_scale(bn::fixed(1.15) + bn::fixed(pop) * bn::fixed(0.05));
                         }
                         bn::core::update();
                     }
@@ -4147,6 +4123,9 @@ namespace
             }
 
             menu::plain_text(_text);
+            _text.set_center_alignment();
+            _text.set_bg_priority(1);
+            plaque_bg.reset();
             dim_bg(0);
             combat_probe.reward_count = 0;
             refresh_hud();
