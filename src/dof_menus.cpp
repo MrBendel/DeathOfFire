@@ -592,8 +592,9 @@ scene title_scene(save_data& save)
             int pose = id == 3 ? (phase < 52 ? 0 : phase < 84 ? 1 : phase < 100 ? 2 : 3) :
                        id == 2 ? (phase < 24 ? 0 : phase < 36 ? 1 : phase < 44 ? 2 : 3) :
                                  (phase < 36 ? 0 : phase < 60 ? 1 : phase < 68 ? 2 : 3);
-            bn::sprite_tiles_ptr tiles = hero.sprite.tiles();
-            tiles.set_tiles_ref(hero_seat_items[id]->tiles_item(),pose);
+            // Not set_tiles_ref: just after the seats are rebuilt, the old sprite's
+            // tiles are still loaded, and loading them twice stops the game.
+            if(auto tiles = hero_seat_items[id]->tiles_item().create_tiles_optional(pose)) hero.sprite.set_tiles(*tiles);
             camp_roster_probe.frames[id] = pose;
         }
     };

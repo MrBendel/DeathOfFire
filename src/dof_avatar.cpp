@@ -321,8 +321,9 @@ void hero_avatar::_update_sai(const hero_motor& motor, int max_charges, bool fla
         int index = rose ? age : side * 9 + pose;
         bool back = i % 2 == 0;
         const bn::sprite_item& item = back ? ring_back : ring_front;
-        bn::sprite_tiles_ptr tiles = _sai_rings[i].tiles();
-        tiles.set_tiles_ref(item.tiles_item(), index);
+        // Not set_tiles_ref: a ring can want tiles another ring, or one just
+        // removed, still has loaded, and loading them twice stops the game.
+        if(auto tiles = item.tiles_item().create_tiles_optional(index)) _sai_rings[i].set_tiles(*tiles);
         bool up = !spinning && rear;
         bn::fixed_point center = project(pos, 10);
         if(!spinning) center += bn::fixed_point(fx * 8, fy * 4);
