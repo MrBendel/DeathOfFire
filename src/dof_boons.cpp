@@ -35,6 +35,8 @@ namespace dof
 
             { "Cinder Bomb", "Auto-lobs burning grenades", flame::cinder, boon_slot::passive, 3 },
             { "Volt Boomerang", "Throws stunning boomerangs", flame::spark, boon_slot::passive, 3 },
+            { "Ember Flock", "V-flock of birds swoops foes", flame::hearth, boon_slot::passive, 3 },
+            { "Spore Ring", "Mushroom aura slows enemies", flame::hearth, boon_slot::passive, 3 },
         };
 
         bool pool_has(flame source, const boon_def& def)

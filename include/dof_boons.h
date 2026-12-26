@@ -57,6 +57,8 @@ namespace dof
 
         cinder_bomb,
         volt_boomerang,
+        ember_flock,
+        spore_ring,
 
         count
     };
@@ -112,6 +114,7 @@ namespace dof
         uint8_t overload_cool = 0;  // frames before it can gain Charge again
         uint8_t dash_mark = 0;      // last dash that charged it
         uint8_t stun_timer = 0;     // frames enemy is shocked/stunned in place
+        uint8_t slow_timer = 0;     // frames enemy is slowed by Spore Ring
         uint16_t boom_pass = 0;     // last Volt Boomerang pass that hit this enemy
         bool dead = false;          // death already handled
     };

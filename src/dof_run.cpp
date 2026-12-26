@@ -91,6 +91,7 @@
 #include "bn_sprite_items_vfx_chain.h"
 #include "bn_sprite_items_vfx_flame.h"
 #include "bn_sprite_items_vfx_gadgets.h"
+#include "bn_sprite_items_vfx_nature.h"
 #include "bn_sprite_items_chest.h"
 #include "bn_sprite_items_relics.h"
 #include "bn_sprite_items_card.h"
@@ -549,6 +550,15 @@ namespace
         int pass_id = 0;
     };
 
+    struct flock_bird_obj
+    {
+        bn::sprite_ptr sprite;
+        bn::fixed_point pos;
+        bn::fixed_point vel;
+        int state = 0;   // 0 = V-formation follow, 1 = swooping at enemy
+        int timer = 0;
+    };
+
     struct arena_hazard
     {
         bn::sprite_ptr mark;
@@ -827,6 +837,8 @@ namespace
         bn::vector<ember_pool, 10> _flames;
         bn::vector<cinder_bomb_obj, 3> _bombs;
         bn::vector<volt_boomerang_obj, 3> _boomerangs;
+        bn::vector<flock_bird_obj, 5> _birds;
+        bn::vector<bn::sprite_ptr, 6> _spore_motes;
         bn::vector<loot_drop, 12> _loot;
         bn::optional<room_chest> _chest;
         bn::optional<arena_hazard> _hazard;
@@ -843,6 +855,13 @@ namespace
         int _boom_lvl = 0;
         int _boom_cd = 0;
         int _boom_pass_serial = 1000;
+        int _flock_lvl = 0;
+        int _flock_cd = 0;
+        bn::fixed _flock_heading = 270;
+        int _spore_lvl = 0;
+        int _spore_tick_cd = 0;
+        bn::fixed _spore_angle = 0;
+        int _nature_anim = 0;
         boon_book _book;          // this run's boons and their levels
         int _dash_serial = 0;     // counts dashes, so Thunder Dash charges a foe once a dash
         int _debug_reward = 0;    // L cycles boon screens for testing
@@ -2730,7 +2749,10 @@ namespace
             _flames.clear();
             _bombs.clear();
             _boomerangs.clear();
+            _birds.clear();
+            _spore_motes.clear();
             sync_knives();
+            sync_flock_and_spores();
             _boss_bar.clear();
             _boss_name.clear();
             _boss_bucket = -1;
@@ -3613,6 +3635,14 @@ namespace
             {
                 return bn::sprite_items::vfx_gadgets.create_sprite(x, y, 2);
             }
+            if(id == boon_id::ember_flock)
+            {
+                return bn::sprite_items::vfx_nature.create_sprite(x, y, 0);
+            }
+            if(id == boon_id::spore_ring)
+            {
+                return bn::sprite_items::vfx_nature.create_sprite(x, y, 2);
+            }
             if(int(id) <= int(boon_id::ember_wake))
             {
                 return bn::sprite_items::boons.create_sprite(x, y, int(id));
@@ -3803,7 +3833,10 @@ namespace
             _flame_lvl = _book.level(boon_id::ember_wake);
             _bomb_lvl = _book.level(boon_id::cinder_bomb);
             _boom_lvl = _book.level(boon_id::volt_boomerang);
+            _flock_lvl = _book.level(boon_id::ember_flock);
+            _spore_lvl = _book.level(boon_id::spore_ring);
             sync_knives();
+            sync_flock_and_spores();
         }
 
         void apply_boon(int index)
@@ -4053,6 +4086,36 @@ namespace
         }
 
         // ------------------------------------------------------------- powerups
+
+        void sync_flock_and_spores()
+        {
+            int want_birds = (_flock_lvl == 0) ? 0 : (_flock_lvl == 1 ? 3 : 5);
+            while(_birds.size() > want_birds) _birds.pop_back();
+            while(_birds.size() < want_birds)
+            {
+                if(auto spr = bn::sprite_items::vfx_nature.create_sprite_optional(project(_pos, 22), 0))
+                {
+                    spr->set_camera(_camera);
+                    spr->set_z_order(depth_z(_pos) - 4);
+                    _birds.push_back(flock_bird_obj{ bn::move(*spr), _pos, bn::fixed_point(0, 0), 0, 0 });
+                }
+                else break;
+            }
+
+            int want_spores = (_spore_lvl > 0) ? 6 : 0;
+            while(_spore_motes.size() > want_spores) _spore_motes.pop_back();
+            while(_spore_motes.size() < want_spores)
+            {
+                if(auto spr = bn::sprite_items::vfx_nature.create_sprite_optional(project(_pos, 8), 2))
+                {
+                    spr->set_camera(_camera);
+                    spr->set_z_order(depth_z(_pos) + 1);
+                    spr->set_blending_enabled(true);
+                    _spore_motes.push_back(bn::move(*spr));
+                }
+                else break;
+            }
+        }
 
         void sync_knives()
         {
@@ -4525,6 +4588,172 @@ namespace
                 else
                 {
                     ++it;
+                }
+            }
+
+            // 7) Ember Flock: V-formation of glowing birds that follow behind you & swoop random foes!
+            ++_nature_anim;
+            if(! _birds.empty())
+            {
+                if(_motor.face_x() != 0 || _motor.face_y() != 0)
+                {
+                    bn::fixed target_h = bn::degrees_atan2(_motor.face_y(), _motor.face_x());
+                    if(target_h < 0) target_h += 360;
+                    bn::fixed diff = target_h - _flock_heading;
+                    if(diff > 180) diff -= 360;
+                    if(diff < -180) diff += 360;
+                    _flock_heading += diff / 8;
+                    if(_flock_heading < 0) _flock_heading += 360;
+                    if(_flock_heading >= 360) _flock_heading -= 360;
+                }
+
+                if(_flock_cd > 0) --_flock_cd;
+                if(_flock_cd == 0)
+                {
+                    // Pick a random living enemy in range
+                    enemy* targets[12];
+                    int t_count = 0;
+                    for(enemy& e : _enemies)
+                    {
+                        if(e.spawn > 0 || e.hp <= 0) continue;
+                        if(e.kind == enemy_kind::thornhide && e.state == 8) continue;
+                        if(dist2(_pos, e.pos) <= 140 * 140 && t_count < 12)
+                        {
+                            targets[t_count++] = &e;
+                        }
+                    }
+                    if(t_count > 0)
+                    {
+                        int launch_want = (_flock_lvl >= 3) ? 2 : 1;
+                        int launched = 0;
+                        for(flock_bird_obj& b : _birds)
+                        {
+                            if(b.state == 0 && launched < launch_want)
+                            {
+                                enemy* pick = targets[_rng.get_int(t_count)];
+                                bn::fixed ang = angle_between(b.pos, pick->pos);
+                                b.vel = from_angle(ang, bn::fixed(4.6));
+                                b.state = 1;
+                                b.timer = 32;
+                                ++launched;
+                            }
+                        }
+                        if(launched > 0)
+                        {
+                            _flock_cd = bn::max(68 - (_flock_lvl - 1) * 16, 34);
+                            bn::sound_items::sfx_slash.play_optional(0.3, 1.9, 0);
+                        }
+                    }
+                }
+
+                bn::fixed back_ang = _flock_heading + 180;
+                if(back_ang >= 360) back_ang -= 360;
+                bn::fixed right_ang = _flock_heading + 90;
+                if(right_ang >= 360) right_ang -= 360;
+                bn::fixed_point back_dir = from_angle(back_ang, bn::fixed(1));
+                bn::fixed_point side_dir = from_angle(right_ang, bn::fixed(1));
+
+                for(int idx = 0; idx < _birds.size(); ++idx)
+                {
+                    flock_bird_obj& b = _birds[idx];
+                    if(b.state == 0)
+                    {
+                        // True V-formation: idx 0 = apex behind hero, 1/2 = inner wings, 3/4 = outer wings
+                        int rank = (idx == 0) ? 1 : ((idx + 1) / 2) + 1;
+                        int side = (idx == 0) ? 0 : ((idx & 1) ? -1 : 1);
+                        bn::fixed_point slot = _pos
+                            + back_dir * (12 + rank * 12)
+                            + side_dir * (side * (10 + (rank - 1) * 11));
+                        bn::fixed_point prev_b = b.pos;
+                        b.pos = bn::fixed_point(
+                            b.pos.x() + (slot.x() - b.pos.x()) / 7,
+                            b.pos.y() + (slot.y() - b.pos.y()) / 7);
+                        bn::fixed_point scr_vel = project(b.pos) - project(prev_b);
+                        if(bn::abs(scr_vel.x()) > bn::fixed(0.15))
+                        {
+                            b.sprite.set_horizontal_flip(scr_vel.x() < 0);
+                        }
+                        int flap = ((_nature_anim + idx * 5) / 8) % 2;
+                        int bob = flap ? 2 : 0;
+                        b.sprite.set_position(project(b.pos, 22 + bob));
+                        b.sprite.set_z_order(depth_z(b.pos) - 4);
+                        set_frame(b.sprite, bn::sprite_items::vfx_nature, flap);
+                    }
+                    else
+                    {
+                        b.pos += b.vel;
+                        --b.timer;
+                        bn::fixed_point scr_vel = project(b.pos + b.vel) - project(b.pos);
+                        if(bn::abs(scr_vel.x()) > bn::fixed(0.1))
+                        {
+                            b.sprite.set_horizontal_flip(scr_vel.x() < 0);
+                        }
+                        int flap = ((_nature_anim + idx * 3) / 4) % 2;
+                        b.sprite.set_position(project(b.pos, 18));
+                        b.sprite.set_z_order(depth_z(b.pos) - 4);
+                        set_frame(b.sprite, bn::sprite_items::vfx_nature, flap);
+
+                        bool hit = _room.blocks_projectile(b.pos);
+                        for(enemy& e : _enemies)
+                        {
+                            if(e.spawn > 0 || e.hp <= 0) continue;
+                            if(e.kind == enemy_kind::thornhide && e.state == 8) continue;
+                            int r = radius(e.kind) + 9;
+                            if(dist2(b.pos, e.pos) <= r * r)
+                            {
+                                if(knight_armored(e)) continue;
+                                e.hp -= 2 + _flock_lvl;
+                                e.flash = 6;
+                                if(_flock_lvl >= 3) add_burn(e, 2);
+                                bn::sound_items::sfx_hit.play_optional(0.4, 1.6, 0);
+                                hit = true;
+                                break;
+                            }
+                        }
+                        if(hit || b.timer <= 0)
+                        {
+                            b.state = 0;  // bank smoothly back into V-formation!
+                        }
+                    }
+                }
+            }
+
+            // 8) Spore Ring: bioluminescent mushroom aura that slows & ticks enemies inside!
+            if(! _spore_motes.empty())
+            {
+                _spore_angle += bn::fixed(1.6);
+                if(_spore_angle >= 360) _spore_angle -= 360;
+                int spore_r = 40 + _spore_lvl * 10;  // 50 / 60 / 70 world units
+                for(int i = 0; i < _spore_motes.size(); ++i)
+                {
+                    bn::fixed ang = _spore_angle + i * 60;
+                    if(ang >= 360) ang -= 360;
+                    bn::fixed_point mp = _pos + from_angle(ang, bn::fixed(spore_r));
+                    _spore_motes[i].set_position(project(mp, 6 + (((_nature_anim / 10) + i) % 2)));
+                    _spore_motes[i].set_z_order(depth_z(mp) + 1);
+                    set_frame(_spore_motes[i], bn::sprite_items::vfx_nature, 2 + (((_nature_anim / 12) + i) % 2));
+                }
+
+                if(_spore_tick_cd > 0) --_spore_tick_cd;
+                bool do_tick = (_spore_tick_cd == 0);
+                bool hit_any = false;
+                for(enemy& e : _enemies)
+                {
+                    if(e.spawn > 0 || e.hp <= 0) continue;
+                    if(dist2(_pos, e.pos) <= spore_r * spore_r)
+                    {
+                        e.status.slow_timer = 18;
+                        if(do_tick && ! (e.kind == enemy_kind::thornhide && e.state == 8) && ! knight_armored(e))
+                        {
+                            e.hp -= (_spore_lvl >= 3) ? 2 : 1;
+                            e.flash = 4;
+                            hit_any = true;
+                        }
+                    }
+                }
+                if(do_tick && hit_any)
+                {
+                    _spore_tick_cd = bn::max(44 - _spore_lvl * 8, 20);
                 }
             }
         }
@@ -6284,6 +6513,14 @@ namespace
                 }
 
                 if(e.elite && e.attack_tick < 0) e.pos += (e.pos - prev_epos) / 3;
+                if(e.status.slow_timer > 0)
+                {
+                    --e.status.slow_timer;
+                    if(! is_boss(e.kind))
+                    {
+                        e.pos = prev_epos + (e.pos - prev_epos) / 2;
+                    }
+                }
                 if(e.kind==enemy_kind::sir_scrape && e.attack_tick>=0) e.knock=bn::fixed_point();
                 if(e.kind==enemy_kind::sir_scrape && (bn::abs(e.knock.x())+bn::abs(e.knock.y()))>bn::fixed(0.1)) ++knight_probe.push_frames;
                 if(e.kind != enemy_kind::thornhide && e.kind != enemy_kind::briarbill) e.pos += (e.kind == enemy_kind::mauler || e.kind == enemy_kind::hurler || e.kind == enemy_kind::brood_glob) ? e.knock / 4 : e.knock;
