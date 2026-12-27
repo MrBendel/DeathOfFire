@@ -45,29 +45,134 @@ int upgrade_cost(const save_data& save, int index)
     return hearth_upgrades[index].base_cost * (upgrade_level(copy, index) + 1);
 }
 
-int camp_tier(const save_data& save)
+int hero_xp_for_level(int level)
 {
-    int tier = bn::clamp(save.camp_level, 0, 3);
+    if(level <= 1) return 0;
+    int lv = bn::clamp(level, 1, max_hero_level);
+    int total = 0;
+    for(int l = 1; l < lv; ++l)
+    {
+        total += 40 + (l - 1) * 25 + (l - 1) * (l - 1) * 5;
+    }
+    return total;
+}
+
+int hero_level_from_xp(int xp)
+{
+    if(xp <= 0) return 1;
+    int lv = 1;
+    while(lv < max_hero_level && xp >= hero_xp_for_level(lv + 1))
+    {
+        ++lv;
+    }
+    return lv;
+}
+
+int hero_max_hp_bonus(int level)
+{
+    int lv = bn::clamp(level, 1, max_hero_level);
+    return (lv - 1) * 8;
+}
+
+int hero_atk_bonus(int level)
+{
+    int lv = bn::clamp(level, 1, max_hero_level);
+    return (lv - 1) / 3;
+}
+
+int hero_def_bonus(int level)
+{
+    int lv = bn::clamp(level, 1, max_hero_level);
+    return (lv - 1) / 2;
+}
+
+int add_hero_xp(save_data& save, int xp)
+{
+    if(xp <= 0) return 0;
+    int before = hero_level_from_xp(save.hero_xp);
+    save.hero_xp = bn::min(999999, bn::max(0, save.hero_xp) + xp);
+    save.hero_level = hero_level_from_xp(save.hero_xp);
+    return bn::max(0, save.hero_level - before);
+}
+
+int camp_xp_for_rank(int rank)
+{
+    static constexpr int thresholds[max_camp_rank] = {
+        0, 25, 60, 110, 175, 255, 350, 460, 585, 725
+    };
+    return thresholds[bn::clamp(rank, 1, max_camp_rank) - 1];
+}
+
+int camp_rank(const save_data& save)
+{
+    int by_stoke = 1 + bn::clamp(save.camp_level, 0, max_camp_rank - 1);
+    int by_xp = 1;
+    int xp = bn::max(0, save.camp_xp);
+    while(by_xp < max_camp_rank && xp >= camp_xp_for_rank(by_xp + 1))
+    {
+        ++by_xp;
+    }
+    int r = bn::max(by_stoke, by_xp);
+    // Preserve milestone floor for veteran saves
     int upgrades = save.up_hp + save.up_damage + save.up_dash;
     if(save.wins > 0 || upgrades >= 4 || save.heat > 0)
     {
-        tier = bn::max(tier, 3);
+        r = bn::max(r, 7);
     }
     else if(upgrades >= 2 || save.runs >= 3)
     {
-        tier = bn::max(tier, 2);
+        r = bn::max(r, 4);
     }
-    return tier;
+    return bn::clamp(r, 1, max_camp_rank);
 }
 
-int camp_stoke_cost(int current_tier)
+int camp_tier(const save_data& save)
 {
-    static constexpr int costs[3] = { 15, 35, 65 };
-    if(current_tier < 0 || current_tier >= 3)
+    int r = camp_rank(save);
+    if(r >= 7) return 3;
+    if(r >= 4) return 2;
+    if(r >= 2) return 1;
+    return 0;
+}
+
+int camp_stoke_cost(int current_rank)
+{
+    static constexpr int costs[max_camp_rank - 1] = {
+        15, 25, 40, 60, 85, 115, 150, 190, 240
+    };
+    if(current_rank < 1 || current_rank >= max_camp_rank)
     {
         return 0;
     }
-    return costs[current_tier];
+    return costs[current_rank - 1];
+}
+
+int camp_hp_bonus(const save_data& save)
+{
+    return (camp_rank(save) - 1) * 5;
+}
+
+int camp_xp_pct(const save_data& save)
+{
+    return (camp_rank(save) - 1) * 5;
+}
+
+int camp_ember_pct(const save_data& save)
+{
+    return (camp_rank(save) - 1) * 5;
+}
+
+int add_camp_xp(save_data& save, int xp)
+{
+    if(xp <= 0) return 0;
+    int before = camp_rank(save);
+    save.camp_xp = bn::min(999999, bn::max(0, save.camp_xp) + xp);
+    int after = camp_rank(save);
+    if(after - 1 > save.camp_level)
+    {
+        save.camp_level = after - 1;
+    }
+    return bn::max(0, after - before);
 }
 
 int hearth_cap_for_tier(int tier, int index)
@@ -126,8 +231,12 @@ save_data load_save()
         bn::sram::write(save);
     }
 
-    save.active_hero = bn::clamp(save.active_hero, 0, 4);
+    save.active_hero = bn::clamp(save.active_hero, 0, 5);
     if(save.active_hero == 1) save.active_hero = 0;  // retired palette-swap slot -> Sky
+    if(save.hero_xp < 0 || save.hero_xp > 999999) save.hero_xp = 0;
+    save.hero_level = hero_level_from_xp(save.hero_xp);
+    if(save.camp_xp < 0 || save.camp_xp > 999999) save.camp_xp = 0;
+    if(save.camp_level < 0 || save.camp_level >= max_camp_rank) save.camp_level = 0;
     return save;
 }
 

@@ -94,6 +94,9 @@ namespace dof
         bool won = false;
         int room = 1;
         int embers = 0;
+        int xp_gained = 0;          // Hero XP earned during the run (kept on death)
+        int levels_gained = 0;      // Hero level-ups triggered during the run
+        int camp_xp_gained = 0;     // Camp XP earned from rooms, rescues, and bosses
         int cards_found = 0;        // cards picked up on the run (already saved)
         int gems = 0;               // gems found on the run (already saved)
         int best_count = 0;         // the best few, for the run-end screen

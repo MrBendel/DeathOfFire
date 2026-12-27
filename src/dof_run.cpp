@@ -40,6 +40,7 @@
 #include "bn_regular_bg_items_menu_boon_bg.h"
 #include "bn_regular_bg_items_bg_dragon_resurrect.h"
 #include "bn_sprite_items_pip.h"
+#include "bn_sprite_items_hud_hp_bar.h"
 #include "bn_sprite_items_level_pips.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_slash_grand_q0.h"
@@ -755,8 +756,10 @@ namespace
             }
 
             int c_tier = camp_tier(save);
-            _max_hp = 3 + save.up_hp;
-            _damage = 2 + save.up_damage;     // each +1 is half as much again, not double
+            _hero_xp_live = bn::max(0, save.hero_xp);
+            _hero_lv_live = hero_level_from_xp(_hero_xp_live);
+            _max_hp = 60 + save.up_hp * 15 + hero_max_hp_bonus(_hero_lv_live) + camp_hp_bonus(save);
+            _damage = 2 + save.up_damage + hero_atk_bonus(_hero_lv_live);
             _tuning = tuning();  // whatever the Movement Lab is set to
             _tuning.recharge_frames = bn::max(_tuning.recharge_frames - save.up_dash * 5, 6);
 
@@ -769,7 +772,7 @@ namespace
                 }
                 else if(save.active_hero == 1)
                 {
-                    _max_hp += 1;
+                    _max_hp += 15;
                     if(c_tier >= 2)
                     {
                         _damage += 1;
@@ -777,10 +780,10 @@ namespace
                 }
             }
 
-            // Pip's Bazaar Heart Blessing (+1 Max Heart for this expedition)
+            // Pip's Bazaar Heart Blessing (+20 Max HP for this expedition)
             if(save.run_blessing > 0)
             {
-                _max_hp += 1;
+                _max_hp += 20;
                 save_data consumed = load_save();
                 consumed.run_blessing = 0;
                 store_save(consumed);
@@ -789,9 +792,10 @@ namespace
 
             // The hand's stats, through the same totals gear used.
             _gear = _cards.gear;
-            _gear_hp = _gear[gear_stat::max_hp];
+            _gear_hp = _gear[gear_stat::max_hp] * 15;
             _max_hp += _gear_hp;
             _hp = _max_hp;
+            _hp_display = _hp;
 
             create_canopy();
             _text.set_bg_priority(1);
@@ -815,16 +819,23 @@ namespace
                 {
                     drop_checkpoint_run();
                     result.embers = _run_embers;
+                    result.xp_gained = _run_xp;
+                    result.levels_gained = _run_levels;
+                    result.camp_xp_gained = _run_camp_xp;
                     fill_card_result(result);
                     return result;
                 }
 
+                _run_camp_xp += 3;
                 if(_room_override < 0 && room < rooms_per_run && step_of_room(room + 1) == 1) keep_run(room + 1);
             }
 
             drop_checkpoint_run();
             result.won = true;
             result.embers = _run_embers;
+            result.xp_gained = _run_xp;
+            result.levels_gained = _run_levels;
+            result.camp_xp_gained = _run_camp_xp + 25;
             fill_card_result(result);
             return result;
         }
@@ -869,6 +880,7 @@ namespace
             _next_shape = kept.next_shape;
             _hp = kept.hp;
             _max_hp = kept.max_hp;
+            _hp_display = _hp;
             _damage = kept.damage;
             _gear_hp = kept.gear_hp;
             _run_embers = kept.embers;
@@ -1070,8 +1082,8 @@ namespace
         boon_book _book;          // this run's boons and their levels
         int _dash_serial = 0;     // counts dashes, so Thunder Dash charges a foe once a dash
         int _debug_reward = 0;    // L cycles boon screens for testing
-        bn::vector<bn::sprite_ptr, 12> _hearts;
-        bn::vector<bn::sprite_ptr, 8> _ember_hud;
+        bn::vector<bn::sprite_ptr, 16> _hearts;
+        bn::vector<bn::sprite_ptr, 12> _ember_hud;
         bn::vector<bn::sprite_ptr, 5> _level_hud;
         bn::vector<bn::sprite_ptr, 12> _boss_bar;
         bn::vector<bn::sprite_ptr, 12> _boss_name;
@@ -1089,8 +1101,15 @@ namespace
         int _last_shape = -1;
         int _current_room_num = 1;
         int _room_override = -1;
-        int _max_hp = 3;
-        int _hp = 3;
+        int _max_hp = 60;
+        int _hp = 60;
+        int _hp_display = 60;
+        int _hp_drain_hold = 0;
+        int _run_xp = 0;
+        int _run_levels = 0;
+        int _run_camp_xp = 0;
+        int _hero_xp_live = 0;
+        int _hero_lv_live = 1;
         int _damage = 2;
         int _hitstop = 0;        // impact pause frames left: the world holds still
         bool _menu_press = false;     // the A that closed a menu is not an attack
@@ -1763,7 +1782,7 @@ namespace
 
         void add_embers(int amount)
         {
-            int bonus = _gear[gear_stat::embers];
+            int bonus = _gear[gear_stat::embers] + camp_ember_pct(_save);
 
             if(bonus > 0)
             {
@@ -1781,7 +1800,7 @@ namespace
             {
                 _gear.values[i] += _cards.gear.values[i];
             }
-            int hp = _gear[gear_stat::max_hp];
+            int hp = _gear[gear_stat::max_hp] * 15;
             int delta = hp - _gear_hp;
             _gear_hp = hp;
             _max_hp += delta;
@@ -1902,8 +1921,9 @@ namespace
             case 0: ++_damage; break;
             case 1: _tuning.run_speed_x100 += 16; break;
             case 2:
-                if(_max_hp < 10) ++_max_hp;
-                _hp = bn::min(_hp + 1, _max_hp);
+                _max_hp = bn::min(999, _max_hp + 20);
+                _hp = bn::min(_hp + 20, _max_hp);
+                _hp_display = bn::max(_hp_display, _hp);
                 break;
             case 3: ++_lightning_lvl; break;
             case 4:
@@ -2049,8 +2069,13 @@ namespace
                     {
                         if(_hp < _max_hp)
                         {
-                            _hp = bn::min(_hp + 1, _max_hp);
-                            show_banner("Potion +1 HP");
+                            int heal = bn::max(20, _max_hp * 35 / 100);
+                            _hp = bn::min(_hp + heal, _max_hp);
+                            _hp_display = bn::max(_hp_display, _hp);
+                            bn::string<24> msg("Potion +");
+                            msg += bn::to_string<6>(heal);
+                            msg += " HP";
+                            show_banner(msg);
                             _toast_timer = 70;
                         }
                         else
@@ -2512,10 +2537,12 @@ namespace
                         }
                         d.shadow.reset();
 
-                        // Drop loot (1 ember, or rare +1 HP forest recovery when hurt)
+                        // Drop loot (1 ember, or rare forest HP recovery when hurt)
                         if(d.biome == 0 && _hp < _max_hp && _rng.get_int(4) == 0)
                         {
-                            _hp = bn::min(_hp + 1, _max_hp);
+                            int heal = bn::max(10, _max_hp * 15 / 100);
+                            _hp = bn::min(_hp + heal, _max_hp);
+                            _hp_display = bn::max(_hp_display, _hp);
                             bn::sound_items::sfx_ember.play_optional(0.7, 1.2, 0);
                             refresh_hud();
                         }
@@ -3460,7 +3487,9 @@ namespace
                         }
                         else if(d.reward == reward_kind::heal)
                         {
-                            _hp = bn::min(_hp + 1, _max_hp);
+                            int heal = bn::max(25, _max_hp * 40 / 100);
+                            _hp = bn::min(_hp + heal, _max_hp);
+                            _hp_display = bn::max(_hp_display, _hp);
                             _run_embers += 3;
                             refresh_hud();
                         }
@@ -3897,6 +3926,7 @@ namespace
                 keep_card(roll_card(_gear_rng, depth_of_room(_current_room_num), _hand));
             }
             _run_embers += (final_boss ? 10 : 15) + heat() * 3;
+            _run_camp_xp += final_boss ? 40 : 18;
             if(! final_boss)
             {
                 // Rescuing Kael (playable companion) upon defeating Thornhide in Room 4!
@@ -3909,8 +3939,10 @@ namespace
                         store_save(cur_save);
                     }
                 }
-                // Mid-run biome bosses reward 2 cards (first Rare+) and 2 hearts before the next act.
-                _hp = bn::min(_hp + 2, _max_hp);
+                // Mid-run biome bosses reward 2 cards (first Rare+) and 50% HP recovery before the next act.
+                int heal = bn::max(30, _max_hp * 50 / 100);
+                _hp = bn::min(_hp + heal, _max_hp);
+                _hp_display = bn::max(_hp_display, _hp);
                 drop_card(_pos, 0, 2);
                 drop_card(_pos, 180);
                 ++boss_probe.reward_drops;
@@ -4503,12 +4535,9 @@ namespace
                 break;
 
             case 2:
-                if(_max_hp < 10)
-                {
-                    ++_max_hp;
-                }
-
-                _hp = bn::min(_hp + 1, _max_hp);
+                _max_hp = bn::min(999, _max_hp + 20);
+                _hp = bn::min(_hp + 20, _max_hp);
+                _hp_display = bn::max(_hp_display, _hp);
                 break;
 
             case 3:
@@ -4520,6 +4549,7 @@ namespace
 
             case 5:
                 _hp = _max_hp;
+                _hp_display = _hp;
                 break;
 
             default:
@@ -6094,7 +6124,7 @@ namespace
                 _avatar.set_fall(-1);
                 _pos = _last_safe_pos;
                 _motor.reset(_pos, _motor.face_x(), _motor.face_y());
-                hurt_hero(true);
+                hurt_hero(14, true);
                 ++fall_probe;
             }
 
@@ -6462,15 +6492,81 @@ namespace
 
         // A fall always costs health, even mid-dash or just after a hit.
         // Gear on a kill: heal every N kills, and a small chance to drop gear.
-        void on_kill(const bn::fixed_point& at)
+        void award_xp(int base_xp)
+        {
+            if(base_xp <= 0) return;
+            int pct = 100 + camp_xp_pct(_save);
+            int gained = bn::max(1, (base_xp * pct + 50) / 100);
+            _run_xp += gained;
+            int prev_lv = _hero_lv_live;
+            _hero_xp_live = bn::min(999999, _hero_xp_live + gained);
+            int next_lv = hero_level_from_xp(_hero_xp_live);
+            if(next_lv > prev_lv)
+            {
+                int lv_up = next_lv - prev_lv;
+                _hero_lv_live = next_lv;
+                _run_levels += lv_up;
+                int hp_gain = lv_up * 8;
+                _max_hp = bn::min(999, _max_hp + hp_gain);
+                _hp = bn::min(_hp + hp_gain, _max_hp);
+                _hp_display = bn::max(_hp_display, _hp);
+                int atk_delta = hero_atk_bonus(next_lv) - hero_atk_bonus(prev_lv);
+                if(atk_delta > 0) _damage += atk_delta;
+                bn::sound_items::sfx_ember.play_optional(0.95, 1.35, 0);
+                bn::string<36> msg("LEVEL UP! Lv ");
+                msg += bn::to_string<4>(next_lv);
+                msg += "  +";
+                msg += bn::to_string<4>(hp_gain);
+                msg += " HP";
+                show_banner(msg);
+                _toast_timer = 115;
+                refresh_hud();
+            }
+        }
+
+        int player_damage_for(enemy_kind kind) const
+        {
+            int base = 10;
+            switch(kind)
+            {
+            case enemy_kind::imp:
+            case enemy_kind::wraith:
+            case enemy_kind::glob:
+                base = 10;
+                break;
+            case enemy_kind::bramble:
+            case enemy_kind::sir_scrape:
+                base = 14;
+                break;
+            case enemy_kind::mauler:
+            case enemy_kind::hurler:
+            case enemy_kind::brood_glob:
+                base = 18;
+                break;
+            default:  // Bosses (Thornhide, Briarbill, Warden)
+                base = 22;
+                break;
+            }
+            return base + act_of_room(_current_room_num) * 2 + _save.heat * 2;
+        }
+
+        void on_kill(const bn::fixed_point& at, enemy_kind kind, bool champion)
         {
             ++_kills;
             kill_streak.kill();
             rebuild_kill_streak();
+            int base_xp = is_boss(kind) ? 65 :
+                          champion ? 35 :
+                          (kind == enemy_kind::mauler || kind == enemy_kind::hurler || kind == enemy_kind::brood_glob) ? 18 :
+                          (kind == enemy_kind::bramble || kind == enemy_kind::sir_scrape) ? 12 : 8;
+            award_xp(base_xp + act_of_room(_current_room_num) * 2);
+            if(champion) _run_camp_xp += 8;
+
             int every = _gear[gear_stat::heal_kills];
             if(every > 0 && _kills % every == 0 && _hp < _max_hp)
             {
-                ++_hp;
+                _hp = bn::min(_hp + 8, _max_hp);
+                _hp_display = bn::max(_hp_display, _hp);
                 bn::sound_items::sfx_ember.play_optional(0.6, 1.4, 0);
                 refresh_hud();
             }
@@ -6534,7 +6630,7 @@ namespace
             }
         }
 
-        void hurt_hero(bool fall = false)
+        void hurt_hero(int raw_dmg = 12, bool fall = false)
         {
             if(_hp <= 0 || (! fall && (_invuln > 0 || _motor.invulnerable())))
             {
@@ -6551,7 +6647,10 @@ namespace
                 return;
             }
 
-            --_hp;
+            int def = fall ? 0 : hero_def_bonus(_hero_lv_live);
+            int dmg = bn::max(3, raw_dmg - def);
+            _hp = bn::max(0, _hp - dmg);
+            _hp_drain_hold = 14;
             _invuln = 60;
             _hit_flash = 8;
             _shake = 8;
@@ -7033,7 +7132,7 @@ namespace
                                     hit_pause(8);
                                     _shake = bn::max(_shake, 6);
                                 }
-                                on_kill(e.pos);
+                                on_kill(e.pos, e.kind, e.champion);
                             }
                         }
                         else ++e.death_tick;
@@ -7449,7 +7548,7 @@ namespace
                 if((can_hurt && dist2(e.pos, _pos) < touch * touch) || mauler_hit || boar_hit || knight_hit)
                 {
                     int old_hp = _hp;
-                    hurt_hero();
+                    hurt_hero(player_damage_for(e.kind));
                     if(e.kind==enemy_kind::sir_scrape && _hp<old_hp) knight_probe.hero_damage_tick=e.attack_tick;
                     if(e.kind == enemy_kind::imp && _hp < old_hp) enemy_probe.hound_damage_tick = e.attack_tick;
                     if(e.kind == enemy_kind::glob && _hp < old_hp) enemy_probe.glob_damage_tick = e.attack_tick;
@@ -8572,6 +8671,24 @@ namespace
                 _camera.set_position(_cam_pos.x().round_integer(), cam_y);
             }
             _room.update_weather(_cam_pos, _walk_tick);
+            if(_hp_display > _hp)
+            {
+                if(_hp_drain_hold > 0)
+                {
+                    --_hp_drain_hold;
+                }
+                else
+                {
+                    int step = bn::max(1, (_hp_display - _hp + 5) / 6);
+                    _hp_display = bn::max(_hp, _hp_display - step);
+                    refresh_hud();
+                }
+            }
+            else if(_hp_display < _hp)
+            {
+                _hp_display = _hp;
+                refresh_hud();
+            }
             if(_hud_retry)
             {
                 refresh_hud();
@@ -8584,20 +8701,51 @@ namespace
         {
             _hearts.clear();
 
-            for(int i = 0; i < _max_hp; ++i)
+            // Crisp gilded HP bar (56x8: left cap + 5 pixel-accurate 8x8 fill segments + right cap)
+            int fill_px = (_max_hp > 0 && _hp > 0) ? bn::clamp((_hp * 40 + _max_hp - 1) / _max_hp, 1, 40) : 0;
+            int drain_px = (_max_hp > 0 && _hp_display > _hp)
+                ? bn::clamp((_hp_display * 40 + _max_hp - 1) / _max_hp, fill_px, 40) : fill_px;
+
+            if(auto cap_l = bn::sprite_items::hud_hp_bar.create_sprite_optional(-112, -72, 10))
             {
-                _hearts.push_back(bn::sprite_items::heart.create_sprite(-112 + i * 9, -72, i < _hp ? 0 : 1));
-                _hearts.back().set_bg_priority(1);
+                cap_l->set_bg_priority(1);
+                _hearts.push_back(bn::move(*cap_l));
             }
+            for(int s = 0; s < 5; ++s)
+            {
+                int seg_fill = bn::clamp(fill_px - s * 8, 0, 8);
+                int seg_drain = bn::clamp(drain_px - s * 8, 0, 8);
+                int frame = (seg_fill == 0 && seg_drain > 0) ? 9 : seg_fill;
+                if(auto seg = bn::sprite_items::hud_hp_bar.create_sprite_optional(-104 + s * 8, -72, frame))
+                {
+                    seg->set_bg_priority(1);
+                    _hearts.push_back(bn::move(*seg));
+                }
+            }
+            if(auto cap_r = bn::sprite_items::hud_hp_bar.create_sprite_optional(-64, -72, 11))
+            {
+                cap_r->set_bg_priority(1);
+                _hearts.push_back(bn::move(*cap_r));
+            }
+
+            // Numeric HP readout right beside the bar (e.g. "60/60")
+            _text.set_left_alignment();
+            bn::string<12> hp_str = bn::to_string<4>(bn::max(0, _hp));
+            hp_str += "/";
+            hp_str += bn::to_string<4>(bn::max(1, _max_hp));
+            bool hp_ok = _text.generate_optional(-57, -72, hp_str, _hearts);
 
             _ember_hud.clear();
             _ember_hud.push_back(bn::sprite_items::ember.create_sprite(84, -72));
             _ember_hud.back().set_bg_priority(1);
-            _text.set_left_alignment();
             // Butano gives the old digits' tiles back at the end of the frame,
             // so with sprite memory nearly full the new ones may not fit until
             // then: try again next frame rather than stop the game.
-            _hud_retry = ! _text.generate_optional(92, -72, bn::to_string<8>(_run_embers), _ember_hud);
+            bool emb_ok = _text.generate_optional(92, -72, bn::to_string<8>(_run_embers), _ember_hud);
+            bn::string<8> lv_str("Lv");
+            lv_str += bn::to_string<4>(_hero_lv_live);
+            bool lv_ok = _text.generate_optional(82, -62, lv_str, _ember_hud);
+            _hud_retry = ! (hp_ok && emb_ok && lv_ok);
         }
     };
 

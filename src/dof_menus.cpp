@@ -40,6 +40,7 @@
 #include "bn_sprite_items_camp_hero_sai.h"
 #include "bn_sprite_items_camp_hero_rose.h"
 #include "bn_sprite_items_camp_hero_wren.h"
+#include "bn_sprite_items_camp_hero_tor.h"
 #include "bn_sprite_tiles_ptr.h"
 #include "dof_camp_heroes.h"
 #include "bn_sprite_items_shadow.h"
@@ -270,16 +271,16 @@ scene title_scene(save_data& save)
     static constexpr bn::sprite_palette_item kael_palette(kael_colors, bn::bpp_mode::BPP_4);
 
     struct seated_hero { bn::sprite_ptr sprite; int hero; };
-    bn::vector<seated_hero, 3> seated_heroes;
+    bn::vector<seated_hero, 4> seated_heroes;
     const bn::fixed_point hero_places[] = {
         camp_screen_to_world(-30,26), camp_screen_to_world(-26,-4),
         camp_screen_to_world(30,26), camp_screen_to_world(26,-4),
-        camp_screen_to_world(-30,-10)
+        camp_screen_to_world(-30,-10),camp_screen_to_world(58,10)
     };
     const bn::sprite_item* hero_seat_items[] = {
         &bn::sprite_items::camp_hero_sky, &bn::sprite_items::camp_hero_sky,
         &bn::sprite_items::camp_hero_sai, &bn::sprite_items::camp_hero_rose,
-        &bn::sprite_items::camp_hero_wren
+        &bn::sprite_items::camp_hero_wren,&bn::sprite_items::camp_hero_tor
     };
     auto rebuild_heroes = [&]()
     {
@@ -290,7 +291,10 @@ scene title_scene(save_data& save)
         camp_roster_probe.wren_frame=-1;
         camp_roster_probe.wren_x=hero_places[4].x().data();
         camp_roster_probe.wren_y=hero_places[4].y().data();
-        for(int i=0; i<5; ++i)
+        camp_roster_probe.tor_frame=-1;
+        camp_roster_probe.tor_x=hero_places[5].x().data();
+        camp_roster_probe.tor_y=hero_places[5].y().data();
+        for(int i=0; i<6; ++i)
         {
             if(i<4)
             {
@@ -303,7 +307,7 @@ scene title_scene(save_data& save)
             if(!made) continue;
             made->set_camera(camera);
             made->set_z_order(depth_z(hero_places[i]));
-            made->set_horizontal_flip(i == 2 || i == 3);
+            made->set_horizontal_flip(i == 2 || i == 3 || i == 5);
             seated_heroes.push_back(seated_hero{ bn::move(*made), i });
             camp_roster_probe.seated_mask |= 1 << i;
             ++camp_roster_probe.seated_count;
@@ -565,7 +569,7 @@ scene title_scene(save_data& save)
                 "Stoke the Fire",
             };
             add(bn::sprite_items::card_ui_keys, -105, menu::help_y, menu::key_a, prompt);
-            constexpr const char* hero_labels[] = { "Play as Sky", "Play as Kael", "Play as Sai", "Play as Rose", "Play as Wren" };
+            constexpr const char* hero_labels[] = { "Play as Sky", "Play as Kael", "Play as Sai", "Play as Rose", "Play as Wren", "Play as Tor" };
             write(-94, menu::help_y, station >= 8 ? hero_labels[station-8] : names[station], prompt);
         }
         else
@@ -604,10 +608,12 @@ scene title_scene(save_data& save)
                        id == 2 ? (phase < 24 ? 0 : phase < 36 ? 1 : phase < 44 ? 2 : 3) :
                                  (phase < 36 ? 0 : phase < 60 ? 1 : phase < 68 ? 2 : 3);
             if(id==4) pose=((frame+id*17)/16)%6;
+            if(id==5) pose=((frame+id*17)/20)%4;
             // Not set_tiles_ref: just after the seats are rebuilt, the old sprite's
             // tiles are still loaded, and loading them twice stops the game.
             if(auto tiles = hero_seat_items[id]->tiles_item().create_tiles_optional(pose)) hero.sprite.set_tiles(*tiles);
-            if(id==4) camp_roster_probe.wren_frame=pose;
+            if(id==5) camp_roster_probe.tor_frame=pose;
+            else if(id==4) camp_roster_probe.wren_frame=pose;
             else camp_roster_probe.frames[id] = pose;
         }
     };
@@ -750,8 +756,9 @@ scene title_scene(save_data& save)
         menu::hand_cursor cursor(-108, -14, 0);
         while(true)
         {
-            int cost = camp_stoke_cost(tier);
-            bool at_max = (tier >= 3);
+            int rank = camp_rank(save);
+            int cost = camp_stoke_cost(rank);
+            bool at_max = (rank >= max_camp_rank);
             bool can_stoke = (! at_max) && (save.embers >= cost);
             if(dirty)
             {
@@ -759,9 +766,9 @@ scene title_scene(save_data& save)
                 lines.clear();
                 menu::plain_text(text);
                 text.set_left_alignment();
-                bn::string<24> hdr = "Campfire Lv ";
-                hdr += bn::to_string<4>(tier + 1);
-                hdr += "/4";
+                bn::string<24> hdr = "Camp Lv ";
+                hdr += bn::to_string<4>(rank);
+                hdr += "/10";
                 write(-104, -42, hdr, lines);
 
                 if(at_max)
@@ -787,17 +794,12 @@ scene title_scene(save_data& save)
                 skin_row += camp_skin_names[cur_skin];
                 write(-96, 16, skin_row, lines);
 
-                // Right panel: recruited count + next Camp Level capability unlocks
-                int rescued = 0;
-                if(save.rescued_mask & rescue_sage)  ++rescued;
-                if(save.rescued_mask & rescue_smith) ++rescued;
-                if(save.rescued_mask & rescue_shop)  ++rescued;
-                if(save.rescued_mask & rescue_ash)   ++rescued;
+                // Right panel: Hero Level + Camp passive buffs / unlocks
+                int hero_lv = hero_level_from_xp(save.hero_xp);
                 menu::plain_text(text);
-                bn::string<24> rec = "Recruits ";
-                rec += bn::to_string<4>(rescued);
-                rec += "/4";
-                write(32, -42, rec, lines);
+                bn::string<24> hlv = "Hero Lv ";
+                hlv += bn::to_string<4>(hero_lv);
+                write(32, -42, hlv, lines);
 
                 menu::color_text(text, fonts.dim);
                 if(sel == 1)
@@ -815,29 +817,34 @@ scene title_scene(save_data& save)
                     write(32, -5,  "Stoke Fire", lines);
                     write(32, 10,  "for more!", lines);
                 }
-                else if(tier == 0)
-                {
-                    write(32, -20, "Lv2 Unlocks:", lines);
-                    write(32, -5,  "Fuse, Pack", lines);
-                    write(32, 10,  "Autumn Skin", lines);
-                }
-                else if(tier == 1)
-                {
-                    write(32, -20, "Lv3 Unlocks:", lines);
-                    write(32, -5,  "Awaken Card", lines);
-                    write(32, 10,  "Winter Skin", lines);
-                }
-                else if(tier == 2)
-                {
-                    write(32, -20, "Lv4 Unlocks:", lines);
-                    write(32, -5,  "Max Skills", lines);
-                    write(32, 10,  "Ember Skin!", lines);
-                }
                 else
                 {
-                    write(32, -20, "Grand Camp:", lines);
-                    write(32, -5,  "All Perks &", lines);
-                    write(32, 10,  "Skins Open!", lines);
+                    bn::string<24> b1 = "+";
+                    b1 += bn::to_string<4>(camp_hp_bonus(save));
+                    b1 += " Max HP";
+                    write(32, -20, b1, lines);
+
+                    bn::string<24> b2 = "+";
+                    b2 += bn::to_string<4>(camp_xp_pct(save));
+                    b2 += "%XP +";
+                    b2 += bn::to_string<4>(camp_ember_pct(save));
+                    b2 += "%E";
+                    write(32, -5, b2, lines);
+
+                    if(! at_max)
+                    {
+                        int cur_xp = bn::max(0, save.camp_xp);
+                        int nxt_xp = camp_xp_for_rank(rank + 1);
+                        bn::string<24> xp_row = "XP ";
+                        xp_row += bn::to_string<6>(bn::min(cur_xp, nxt_xp));
+                        xp_row += "/";
+                        xp_row += bn::to_string<6>(nxt_xp);
+                        write(32, 10, xp_row, lines);
+                    }
+                    else
+                    {
+                        write(32, 10, "Grand Camp!", lines);
+                    }
                 }
 
                 cursor.point_at(-107, -17 + sel * 18);
@@ -851,8 +858,8 @@ scene title_scene(save_data& save)
                 }
                 else
                 {
-                    help.draw(text, at_max ? "The flame burns at full power!" :
-                                    can_stoke ? "A: Stoke Fire to level up!" : "Need more Embers!",
+                    help.draw(text, at_max ? "Camp burns at max Lv 10!" :
+                                    can_stoke ? "A: Stoke Fire to level Camp!" : "Earn Embers or Camp XP!",
                               can_stoke);
                 }
                 draw_header();
@@ -898,7 +905,8 @@ scene title_scene(save_data& save)
                 if(can_stoke)
                 {
                     save.embers -= cost;
-                    save.camp_level = tier + 1;
+                    save.camp_level = bn::min(max_camp_rank - 1, rank);
+                    save.camp_xp = bn::max(save.camp_xp, camp_xp_for_rank(rank + 1));
                     store_save(save);
                     tier = camp_tier(save);
                     bn::sound_items::sfx_ember.play(0.8);
@@ -1125,7 +1133,7 @@ scene title_scene(save_data& save)
                 hero_lines.clear();
                 text.set_left_alignment();
                 bn::string<24> hero_line = "Hero: ";
-                hero_line += save.active_hero == 4 ? "Wren" : save.active_hero == 3 ? "Rose" : save.active_hero == 2 ? "Sai" : save.active_hero == 1 ? "Kael" : "Sky";
+                hero_line += save.active_hero == 5 ? "Tor" : save.active_hero == 4 ? "Wren" : save.active_hero == 3 ? "Rose" : save.active_hero == 2 ? "Sai" : save.active_hero == 1 ? "Kael" : "Sky";
                 write(-108, 1, hero_line, hero_lines);
                 write(-108, 13, "At fire: A to play", hero_lines);
             }
@@ -1586,6 +1594,9 @@ void result_scene(save_data& save, const run_result& result)
 {
     ++save.runs;
     save.embers += result.embers;
+    int hero_up = add_hero_xp(save, result.xp_gained);
+    int camp_xp_gain = bn::max(5, result.camp_xp_gained);
+    int camp_up = add_camp_xp(save, camp_xp_gain);
 
     if(result.room > save.best_room)
     {
@@ -1612,29 +1623,45 @@ void result_scene(save_data& save, const run_result& result)
 
     if(result.won)
     {
-        text.generate(0, -40, "THE WARDEN FALLS", lines);
-        text.generate(0, -16, number_line("Heat rises to ", save.heat), lines);
+        text.generate(0, -52, "THE WARDEN FALLS", lines);
+        text.generate(0, -34, number_line("Heat rises to ", save.heat), lines);
     }
     else
     {
-        text.generate(0, -40, "YOU BURNED OUT", lines);
+        text.generate(0, -52, "YOU BURNED OUT", lines);
         bn::string<32> room = number_line("Room ", result.room);
         room += " of ";
         room += bn::to_string<4>(rooms_per_run);
-        text.generate(0, -16, room, lines);
+        text.generate(0, -34, room, lines);
     }
 
-    text.generate(0, 4, number_line("Embers carried home  ", result.embers), lines);
+    bn::string<40> xp_line("Hero Lv ");
+    xp_line += bn::to_string<4>(save.hero_level);
+    xp_line += "  +";
+    xp_line += bn::to_string<6>(result.xp_gained);
+    xp_line += " XP";
+    if(hero_up > 0) xp_line += "  UP!";
+    text.generate(0, -14, xp_line, lines);
+
+    bn::string<40> camp_line("Camp Lv ");
+    camp_line += bn::to_string<4>(camp_rank(save));
+    camp_line += "  +";
+    camp_line += bn::to_string<6>(camp_xp_gain);
+    camp_line += " XP";
+    if(camp_up > 0) camp_line += "  UP!";
+    text.generate(0, -1, camp_line, lines);
+
+    text.generate(0, 14, number_line("Embers carried home  ", result.embers), lines);
     bn::string<40> found = number_line("Cards found  ", result.cards_found);
     if(result.gems > 0)
     {
         found += "   Gems  ";
         found += bn::to_string<4>(result.gems);
     }
-    text.generate(0, 18, found, lines);
-    for(int i = 0; i < result.best_count; ++i)
+    text.generate(0, 27, found, lines);
+    for(int i = 0; i < result.best_count && i < 2; ++i)
     {
-        text.generate(0, 30 + i * 11, card_title(card_id{ result.best_kind[i], result.best_tier[i] }), lines);
+        text.generate(0, 40 + i * 11, card_title(card_id{ result.best_kind[i], result.best_tier[i] }), lines);
     }
     text.generate(0, 66, "A  return to the Hearth", lines);
 
