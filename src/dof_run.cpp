@@ -9,6 +9,13 @@
 #include "dof_sai_art.h"
 #include "dof_rose_art.h"
 #include "dof_wren_art.h"
+#include "dof_tor_art.h"
+#include "bn_sprite_items_tor_axe.h"
+#include "bn_sprite_items_tor_trail_0.h"
+#include "bn_sprite_items_tor_trail_1.h"
+#include "bn_sprite_items_tor_trail_2.h"
+#include "bn_sprite_items_tor_swipe_0.h"
+#include "bn_sprite_items_tor_swipe_1.h"
 #include "bn_sprite_items_wren_arrow.h"
 #include "bn_sprite_items_wren_snap_0.h"
 #include "bn_sprite_items_wren_snap_1.h"
@@ -180,6 +187,7 @@ namespace
     // Only one descent is active. Keep streaming buffers in EWRAM rather
     // than adding4KiB to the run's already substantial IWRAM stack frame.
     BN_DATA_EWRAM_BSS bn::array<bn::array<bn::tile,64>,2> knight_tile_buffers;
+    BN_DATA_EWRAM_BSS bn::array<bn::tile,16> tor_weapon_buffer;
     const bn::sprite_item* const slash_small[] = {
         &bn::sprite_items::slash_grand_q0, &bn::sprite_items::slash_grand_q1,
         &bn::sprite_items::slash_grand_q2, &bn::sprite_items::slash_grand_q3,
@@ -738,6 +746,7 @@ namespace
             enemy_probe = enemy_probe_t();
             knight_probe = knight_probe_t();
             wren_art::probe = wren_art::probe_t();
+            tor_art::probe = tor_art::probe_t();
             boss_probe = boss_probe_t();
             flame_probe = flame_probe_t();
             fall_probe = 0;
@@ -758,10 +767,22 @@ namespace
             int c_tier = camp_tier(save);
             _hero_xp_live = bn::max(0, save.hero_xp);
             _hero_lv_live = hero_level_from_xp(_hero_xp_live);
-            _max_hp = 60 + save.up_hp * 15 + hero_max_hp_bonus(_hero_lv_live) + camp_hp_bonus(save);
-            _damage = 2 + save.up_damage + hero_atk_bonus(_hero_lv_live);
+            _max_hp = 60 + save.up_hp * 15 + hero_max_hp_bonus(_hero_lv_live) + camp_hp_bonus(save)
+                    + hero_stat_rank(save, hero_stat::def_vitality) * 12;
+            _damage = 2 + save.up_damage + hero_atk_bonus(_hero_lv_live)
+                    + hero_stat_rank(save, hero_stat::atk_power);
             _tuning = tuning();  // whatever the Movement Lab is set to
-            _tuning.recharge_frames = bn::max(_tuning.recharge_frames - save.up_dash * 5, 6);
+            _tuning.run_speed_x100 += hero_stat_rank(save, hero_stat::spd_move) * 8;
+            int dash_spd = hero_stat_rank(save, hero_stat::spd_dash);
+            _tuning.dash_distance += dash_spd * 3;
+            _tuning.exit_speed_pct = bn::min(115, _tuning.exit_speed_pct + dash_spd * 3);
+            _tuning.recharge_frames = bn::max(
+                _tuning.recharge_frames - save.up_dash * 5 - hero_stat_rank(save, hero_stat::spd_recover) * 3, 6);
+            int pivot = hero_stat_rank(save, hero_stat::spd_pivot);
+            _tuning.turn_boost_x10 += pivot * 4;
+            _tuning.accel_frames = bn::max(1, _tuning.accel_frames - pivot / 2);
+            _tuning.stop_frames = bn::max(1, _tuning.stop_frames - pivot / 2);
+            _tuning.iframes_after += hero_stat_rank(save, hero_stat::def_grace) / 2;
 
             // Camp Lv 2+ Hero Signatures: Sky gets brisker dash recovery; Kael gets heavier brawn
             if(c_tier >= 1)
@@ -1178,6 +1199,12 @@ namespace
         bn::fixed_point _bow_fx_origin;
         int _bow_volley=0,_bow_fx_age=-1,_bow_fx_dir=4;
         bool _bow_fx_fan=false;
+        bn::optional<bn::sprite_ptr> _tor_axe;
+        bn::array<bn::optional<bn::sprite_ptr>,3> _tor_trails;
+        bn::vector<bn::sprite_ptr,2> _tor_fx;
+        bn::fixed_point _tor_origin;
+        int _tor_direction=4,_tor_extension=0,_tor_rest=0;
+        bool _tor_late=false,_tor_paused=false;
         int _invuln = 0;
         int _fall_tick = -1;     // frames into a pit fall, -1 when on the ground
         int _hit_flash = 0;
@@ -1190,6 +1217,7 @@ namespace
 
         void load_room_layout(room_shape shape, unsigned seed, bool boss_room = false)
         {
+            clear_tor();
             clear_bow();
             kill_streak = kill_streak_t();
             _streak_sprites.clear();
@@ -3965,6 +3993,7 @@ namespace
 
         void burn_out()
         {
+            clear_tor();
             clear_bow();
             // A card still showing hands its sprites back for the death & resurrection sequence.
             _card_face.reset();
@@ -5441,6 +5470,8 @@ namespace
 
         // ----------------------------------------------------------------- hero
 
+#include "dof_run_tor.inc"
+
         bool sai_hero() const { return _save.active_hero == sai_art::variant; }
         bool rose_hero() const { return _save.active_hero == rose_art::variant; }
         bool wren_hero() const { return _save.active_hero == wren_art::variant; }
@@ -5618,7 +5649,9 @@ namespace
             wren_art::probe.shot_tick=_swing_tick;wren_art::probe.stage=_swing_stage;
             wren_art::probe.free_tiles=bn::sprite_tiles::available_tiles_count();
             wren_art::probe.min_free_tiles=bn::min(wren_art::probe.min_free_tiles,wren_art::probe.free_tiles);
-            if(_swing_tick>=0 && ++_swing_tick>=wren_art::duration(_swing_stage==4))
+            int bow_dur = bn::max(wren_art::release(_swing_stage==4) + 2,
+                wren_art::duration(_swing_stage==4) - hero_stat_rank(_save, hero_stat::atk_speed));
+            if(_swing_tick>=0 && ++_swing_tick>=bow_dur)
             {
                 _swing_tick=-1;
                 if(_swing_stage==4) {_combo_stage=0;_combo_window=0;}
@@ -5632,10 +5665,25 @@ namespace
             if(rose_hero()) return rose_art::travel[bn::min(tick,18)];
             return sai_hero() ? sai_art::travel[bn::min(tick,16)] : combo_art::travel[tick];
         }
-        int hero_normal_duration() const { return rose_hero() ? rose_art::attack_duration(_swing_stage) : sai_hero() ? sai_art::attack_duration(_swing_stage) : combat_art::attack_duration; }
-        int hero_link_tick() const { return rose_hero() ? rose_art::link_tick(_swing_stage) : sai_hero() ? sai_art::link_tick(_swing_stage) : combo_art::normal_link_tick; }
+        int hero_normal_duration() const
+        {
+            int base = rose_hero() ? rose_art::attack_duration(_swing_stage) : sai_hero() ? sai_art::attack_duration(_swing_stage) : combat_art::attack_duration;
+            int spd = hero_stat_rank(_save, hero_stat::atk_speed);
+            return spd > 0 ? bn::max(combat_art::active_end + 1, base - spd) : base;
+        }
+        int hero_link_tick() const
+        {
+            int base = rose_hero() ? rose_art::link_tick(_swing_stage) : sai_hero() ? sai_art::link_tick(_swing_stage) : combo_art::normal_link_tick;
+            int lnk = hero_stat_rank(_save, hero_stat::atk_link);
+            return lnk > 0 ? bn::max(combat_art::active_start + 3, base - lnk) : base;
+        }
 
-        int hero_rest() const { return sai_hero() ? combo_rest_ticks_sai : combo_rest_ticks; }
+        int hero_rest() const
+        {
+            int base = sai_hero() ? combo_rest_ticks_sai : combo_rest_ticks;
+            int rec = hero_stat_rank(_save, hero_stat::combo_rest);
+            return rec > 0 ? bn::max(4, base - rec * 3) : base;
+        }
 
         // An empty pip over the hero while the blade rests; it fills when ready.
         void update_combo_rest()
@@ -5819,7 +5867,7 @@ namespace
 
             if(_hp > 0)
             {
-                bool spinning = _spin_tick >= 0 && _spin_tick < hero_landing_tick();
+                bool spinning = (_spin_tick >= 0 && _spin_tick < hero_landing_tick()) || (tor_spinning() && tor_age()<32);
                 input.dx = spinning ? 0 : int(bn::keypad::right_held()) - int(bn::keypad::left_held());
                 input.dy = spinning ? 0 : int(bn::keypad::down_held()) - int(bn::keypad::up_held());
                 input.dash_pressed = pressed(2);
@@ -5910,6 +5958,7 @@ namespace
             }
 
             if(wren_hero()) {update_wren_combat();return;}
+            if(tor_hero()) {update_tor_combat();return;}
 
             bool lunge = _motor.dash_started() && _spin_tick < 0 && _combo_window > 0 &&
                          (_combo_stage == 2 || _combo_stage == 3);
@@ -6097,6 +6146,7 @@ namespace
 
         void start_fall()
         {
+            clear_tor();
             clear_bow();
             cancel_combo();
             _fall_tick = 0;
@@ -6516,8 +6566,8 @@ namespace
                 bn::string<36> msg("LEVEL UP! Lv ");
                 msg += bn::to_string<4>(next_lv);
                 msg += "  +";
-                msg += bn::to_string<4>(hp_gain);
-                msg += " HP";
+                msg += bn::to_string<4>(lv_up * 2);
+                msg += " SP";
                 show_banner(msg);
                 _toast_timer = 115;
                 refresh_hud();
@@ -6647,11 +6697,11 @@ namespace
                 return;
             }
 
-            int def = fall ? 0 : hero_def_bonus(_hero_lv_live);
+            int def = fall ? 0 : (hero_def_bonus(_hero_lv_live) + hero_stat_rank(_save, hero_stat::def_armor) * 2);
             int dmg = bn::max(3, raw_dmg - def);
             _hp = bn::max(0, _hp - dmg);
             _hp_drain_hold = 14;
-            _invuln = 60;
+            _invuln = 60 + hero_stat_rank(_save, hero_stat::def_grace) * 8;
             _hit_flash = 8;
             _shake = 8;
             bn::sound_items::sfx_hurt.play_optional(0.8);

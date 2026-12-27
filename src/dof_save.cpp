@@ -95,6 +95,49 @@ int add_hero_xp(save_data& save, int xp)
     return bn::max(0, save.hero_level - before);
 }
 
+int hero_stat_rank(const save_data& save, hero_stat stat)
+{
+    int idx = int(stat);
+    if(idx < 0 || idx >= hero_stat_count) return 0;
+    return bn::clamp(int(save.hero_stats[idx]), 0, max_stat_rank);
+}
+
+int spent_stat_points(const save_data& save)
+{
+    int sum = 0;
+    for(int i = 0; i < hero_stat_count; ++i)
+    {
+        sum += hero_stat_rank(save, hero_stat(i));
+    }
+    return sum;
+}
+
+int unspent_stat_points(const save_data& save)
+{
+    int lv = hero_level_from_xp(save.hero_xp);
+    int total = bn::max(0, (lv - 1) * 2);
+    return bn::max(0, total - spent_stat_points(save));
+}
+
+bool invest_stat_point(save_data& save, hero_stat stat)
+{
+    int idx = int(stat);
+    if(idx < 0 || idx >= hero_stat_count) return false;
+    if(unspent_stat_points(save) <= 0) return false;
+    int cur = hero_stat_rank(save, stat);
+    if(cur >= max_stat_rank) return false;
+    save.hero_stats[idx] = static_cast<unsigned char>(cur + 1);
+    return true;
+}
+
+void reset_stat_points(save_data& save)
+{
+    for(int i = 0; i < hero_stat_count; ++i)
+    {
+        save.hero_stats[i] = 0;
+    }
+}
+
 int camp_xp_for_rank(int rank)
 {
     static constexpr int thresholds[max_camp_rank] = {
@@ -237,6 +280,10 @@ save_data load_save()
     save.hero_level = hero_level_from_xp(save.hero_xp);
     if(save.camp_xp < 0 || save.camp_xp > 999999) save.camp_xp = 0;
     if(save.camp_level < 0 || save.camp_level >= max_camp_rank) save.camp_level = 0;
+    for(int i = 0; i < hero_stat_count; ++i)
+    {
+        if(save.hero_stats[i] > max_stat_rank) save.hero_stats[i] = 0;
+    }
     return save;
 }
 

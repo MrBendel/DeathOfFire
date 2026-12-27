@@ -750,16 +750,173 @@ scene title_scene(save_data& save)
         bn::core::update();
         hud.set_item(bn::regular_bg_items::menu_camp_open_bg);
 
+        menu::hand_cursor cursor(-108, -21, 0);
+        auto open_hero_stats = [&]()
+        {
+            static constexpr const char* tab_names[3] = { "Attack", "Defense", "Speed" };
+            static constexpr int tab_x[3] = { -88, -14, 56 };
+            static constexpr int tab_start[3] = { 0, 4, 7 };
+            static constexpr int tab_count[3] = { 4, 3, 4 };
+
+            lines.clear();
+            help.clear();
+            bn::core::update();
+            hud.set_item(bn::regular_bg_items::menu_hearth_bg);
+
+            bn::vector<bn::sprite_ptr, 72> stat_lines;
+            int tab = 0;
+            int row = 0;
+            bool sdirty = true;
+            while(true)
+            {
+                int sp = unspent_stat_points(save);
+                int count = tab_count[tab];
+                if(row >= count) row = count - 1;
+                hero_stat cur_stat = hero_stat(tab_start[tab] + row);
+
+                if(sdirty)
+                {
+                    sdirty = false;
+                    stat_lines.clear();
+
+                    // Top bar inside panel: 3 Pillar Tabs + Unspent SP
+                    text.set_left_alignment();
+                    for(int t = 0; t < 3; ++t)
+                    {
+                        if(t == tab) menu::color_text(text, fonts.tiers[card_tier_count - 1]);
+                        else menu::color_text(text, fonts.dim);
+                        write(tab_x[t], -46, tab_names[t], stat_lines);
+                    }
+
+                    // Stat rows for active pillar
+                    constexpr int top_y = -26;
+                    constexpr int step_y = 15;
+                    for(int r = 0; r < count; ++r)
+                    {
+                        int idx = tab_start[tab] + r;
+                        int rk = hero_stat_rank(save, hero_stat(idx));
+                        int y = top_y + r * step_y;
+
+                        menu::plain_text(text);
+                        text.set_left_alignment();
+                        write(-94, y, hero_stat_defs[idx].name, stat_lines);
+
+                        for(int p = 0; p < max_stat_rank; ++p)
+                        {
+                            if(! stat_lines.full())
+                            {
+                                if(auto pip = bn::sprite_items::menu_ui_pip.create_sprite_optional(18 + p * 9, y, p < rk ? 1 : 0))
+                                {
+                                    pip->set_bg_priority(0);
+                                    stat_lines.push_back(bn::move(*pip));
+                                }
+                            }
+                        }
+
+                        text.set_right_alignment();
+                        if(rk >= max_stat_rank) menu::color_text(text, fonts.tiers[card_tier_count - 1]);
+                        else if(rk > 0) menu::plain_text(text);
+                        else menu::color_text(text, fonts.dim);
+                        bn::string<8> rstr = bn::to_string<4>(rk);
+                        rstr += "/5";
+                        write(104, y, rstr, stat_lines);
+                    }
+
+                    // Bottom description & SP readout
+                    text.set_left_alignment();
+                    menu::color_text(text, sp > 0 ? fonts.tiers[card_tier_count - 1] : fonts.dim);
+                    bn::string<24> sp_line = "Lv ";
+                    sp_line += bn::to_string<4>(hero_level_from_xp(save.hero_xp));
+                    sp_line += "  SP: ";
+                    sp_line += bn::to_string<4>(sp);
+                    write(-104, 43, sp_line, stat_lines);
+
+                    text.set_right_alignment();
+                    menu::color_text(text, fonts.dim);
+                    write(104, 43, "L/R Tab  SEL Reset", stat_lines);
+
+                    cursor.point_at(-104, top_y + row * step_y + 3);
+                    bool can_buy = (sp > 0 && hero_stat_rank(save, cur_stat) < max_stat_rank);
+                    help.draw(text, hero_stat_defs[int(cur_stat)].desc, can_buy);
+                }
+
+                cursor.update();
+                animate_camp(++frame);
+                bn::core::update();
+                keys.update();
+
+                if(keys.left || bn::keypad::l_pressed())
+                {
+                    tab = (tab + 2) % 3;
+                    row = 0;
+                    sdirty = true;
+                    bn::sound_items::sfx_select.play(0.35);
+                }
+                else if(keys.right || bn::keypad::r_pressed())
+                {
+                    tab = (tab + 1) % 3;
+                    row = 0;
+                    sdirty = true;
+                    bn::sound_items::sfx_select.play(0.35);
+                }
+                else if(keys.up && row > 0)
+                {
+                    --row;
+                    sdirty = true;
+                    bn::sound_items::sfx_select.play(0.3);
+                }
+                else if(keys.down && row + 1 < count)
+                {
+                    ++row;
+                    sdirty = true;
+                    bn::sound_items::sfx_select.play(0.3);
+                }
+                else if(bn::keypad::a_pressed())
+                {
+                    if(invest_stat_point(save, cur_stat))
+                    {
+                        store_save(save);
+                        bn::sound_items::sfx_ember.play(0.75);
+                        sdirty = true;
+                    }
+                    else
+                    {
+                        bn::sound_items::sfx_hurt.play(0.3);
+                    }
+                }
+                else if(bn::keypad::select_pressed())
+                {
+                    if(spent_stat_points(save) > 0)
+                    {
+                        reset_stat_points(save);
+                        store_save(save);
+                        bn::sound_items::sfx_select.play(0.6);
+                        sdirty = true;
+                    }
+                }
+                else if(bn::keypad::b_pressed())
+                {
+                    break;
+                }
+            }
+
+            bn::sound_items::sfx_select.play(0.45);
+            stat_lines.clear();
+            help.clear();
+            bn::core::update();
+            hud.set_item(bn::regular_bg_items::menu_camp_open_bg);
+        };
+
         int sel = 0;
         bool enter_edit = false;
         bool dirty = true;
-        menu::hand_cursor cursor(-108, -14, 0);
         while(true)
         {
             int rank = camp_rank(save);
             int cost = camp_stoke_cost(rank);
             bool at_max = (rank >= max_camp_rank);
             bool can_stoke = (! at_max) && (save.embers >= cost);
+            int sp = unspent_stat_points(save);
             if(dirty)
             {
                 dirty = false;
@@ -769,12 +926,12 @@ scene title_scene(save_data& save)
                 bn::string<24> hdr = "Camp Lv ";
                 hdr += bn::to_string<4>(rank);
                 hdr += "/10";
-                write(-104, -42, hdr, lines);
+                write(-104, -44, hdr, lines);
 
                 if(at_max)
                 {
                     menu::color_text(text, fonts.dim);
-                    write(-96, -20, "Max Flame!", lines);
+                    write(-96, -24, "Max Flame!", lines);
                 }
                 else
                 {
@@ -783,32 +940,51 @@ scene title_scene(save_data& save)
                     bn::string<24> row = "Stoke (";
                     row += bn::to_string<8>(cost);
                     row += " E)";
-                    write(-96, -20, row, lines);
+                    write(-96, -24, row, lines);
                 }
 
+                if(sp > 0) menu::color_text(text, fonts.tiers[card_tier_count - 1]);
+                else menu::plain_text(text);
+                bn::string<24> stat_row = "Hero Stats";
+                if(sp > 0)
+                {
+                    stat_row = "Stats (+";
+                    stat_row += bn::to_string<4>(sp);
+                    stat_row += ")";
+                }
+                write(-96, -10, stat_row, lines);
+
                 menu::plain_text(text);
-                write(-96, -2, "Move Camp", lines);
+                write(-96, 4, "Move Camp", lines);
 
                 int cur_skin = bn::clamp(save.camp_skin, 0, 3);
                 bn::string<24> skin_row = "Skin:";
                 skin_row += camp_skin_names[cur_skin];
-                write(-96, 16, skin_row, lines);
+                write(-96, 18, skin_row, lines);
 
                 // Right panel: Hero Level + Camp passive buffs / unlocks
                 int hero_lv = hero_level_from_xp(save.hero_xp);
                 menu::plain_text(text);
                 bn::string<24> hlv = "Hero Lv ";
                 hlv += bn::to_string<4>(hero_lv);
-                write(32, -42, hlv, lines);
+                write(32, -44, hlv, lines);
 
                 menu::color_text(text, fonts.dim);
                 if(sel == 1)
+                {
+                    bn::string<24> spl = "SP Free: ";
+                    spl += bn::to_string<4>(sp);
+                    write(32, -20, spl, lines);
+                    write(32, -5,  "Train Atk,", lines);
+                    write(32, 10,  "Def & Spd!", lines);
+                }
+                else if(sel == 2)
                 {
                     write(32, -20, "Swap any of", lines);
                     write(32, -5,  "the 4 Camp", lines);
                     write(32, 10,  "buildings!", lines);
                 }
-                else if(sel == 2)
+                else if(sel == 3)
                 {
                     bn::string<24> unl = "Skins ";
                     unl += bn::to_string<4>(tier + 1);
@@ -847,12 +1023,16 @@ scene title_scene(save_data& save)
                     }
                 }
 
-                cursor.point_at(-107, -17 + sel * 18);
+                cursor.point_at(-107, -21 + sel * 14);
                 if(sel == 1)
+                {
+                    help.draw(text, sp > 0 ? "A: Spend Level-Up Stat Points!" : "A: View & train Hero Stats", true);
+                }
+                else if(sel == 2)
                 {
                     help.draw(text, "A: Rearrange Camp buildings", true);
                 }
-                else if(sel == 2)
+                else if(sel == 3)
                 {
                     help.draw(text, tier > 0 ? "A: Cycle unlocked Camp skins" : "Stoke Fire for more skins!", tier > 0);
                 }
@@ -870,21 +1050,28 @@ scene title_scene(save_data& save)
             keys.update();
 
             int next = keys.up ? bn::max(sel - 1, 0) :
-                       keys.down ? bn::min(sel + 1, 2) : sel;
+                       keys.down ? bn::min(sel + 1, 3) : sel;
             if(next != sel)
             {
                 sel = next;
                 dirty = true;
                 bn::sound_items::sfx_select.play(0.3);
             }
-            else if(bn::keypad::a_pressed() || (sel == 2 && (keys.left || keys.right)))
+            else if(bn::keypad::a_pressed() || (sel == 3 && (keys.left || keys.right)))
             {
                 if(sel == 1)
+                {
+                    bn::sound_items::sfx_select.play(0.5);
+                    open_hero_stats();
+                    dirty = true;
+                    continue;
+                }
+                if(sel == 2)
                 {
                     enter_edit = true;
                     break;
                 }
-                if(sel == 2)
+                if(sel == 3)
                 {
                     int max_skins = tier + 1;
                     if(max_skins > 1)
@@ -1375,8 +1562,8 @@ scene title_scene(save_data& save)
                 int chosen = station - 8;
                 save.active_hero = chosen;
                 store_save(save);
-                motor.reset(hero_places[chosen], chosen == 2 || chosen == 3 ? -1 : 1,
-                            chosen == 1 || chosen == 3 ? 1 : -1);
+                motor.reset(hero_places[chosen], chosen == 2 || chosen == 3 || chosen == 5 ? -1 : 1,
+                            chosen == 1 || chosen == 3 || chosen == 5 ? 1 : -1);
                 avatar.set_hero_variant(chosen);
                 avatar.update(motor,2);
                 rebuild_heroes();
