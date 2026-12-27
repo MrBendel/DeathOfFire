@@ -3883,8 +3883,16 @@ namespace
             _swing_tick = -1;
             _avatar.clear_effects();
 
+            // Show the full Ancient Ember Dragon cutscene on the player's first defeat;
+            // subsequent defeats use a snappy fade-to-black + brief text straight to Camp.
+            const bool full_dragon = (_save.runs <= _save.wins);
+
             // Act 1: The hero falls to the ground while the entire dungeon world fades away into darkness.
-            for(int i = 0; i < 90; ++i)
+            const int act1_frames = full_dragon ? 90 : 66;
+            const int fade_start  = full_dragon ? 24 : 18;
+            const int fade_len    = full_dragon ? 40 : 30;
+            const int clear_frame = full_dragon ? 58 : 44;
+            for(int i = 0; i < act1_frames; ++i)
             {
                 int frame = combat_art::death_start + combat_art::pose_at(i, combat_art::death_ticks);
                 _avatar.set_forced_frame(frame);
@@ -3892,13 +3900,13 @@ namespace
                 combat_probe.hp = _hp;
                 combat_probe.parts = 0;
                 _avatar.set_hero_variant(_save.active_hero);
-                _avatar.update(_motor, i >= 58 ? 0 : _tuning.dash_charges);
+                _avatar.update(_motor, i >= clear_frame ? 0 : _tuning.dash_charges);
 
-                if(i >= 24 && i <= 64)
+                if(i >= fade_start && i <= fade_start + fade_len)
                 {
-                    bn::bg_palettes::set_fade(bn::colors::black, bn::fixed(i - 24) / 40);
+                    bn::bg_palettes::set_fade(bn::colors::black, bn::fixed(i - fade_start) / fade_len);
                 }
-                if(i == 58)
+                if(i == clear_frame)
                 {
                     // Dissolve the entire world around the fallen hero, leaving only the hero in the void
                     _enemies.clear();
@@ -3932,12 +3940,47 @@ namespace
                     if(_canopy) _canopy->set_visible(false);
                 }
 
-                // Gently frame the fallen hero in the lower-center void beneath the dragon's gaze
-                bn::fixed_point want = project(_pos, 14) - bn::fixed_point(0, 26);
+                // Gently frame the fallen hero in the lower-center void
+                bn::fixed_point want = project(_pos, 14) - bn::fixed_point(0, full_dragon ? 26 : 10);
                 _cam_pos.set_x(_cam_pos.x() + (want.x() - _cam_pos.x()) / 8);
                 _cam_pos.set_y(_cam_pos.y() + (want.y() - _cam_pos.y()) / 8);
                 _camera.set_position(_cam_pos.x().round_integer(), _cam_pos.y().round_integer());
                 bn::core::update();
+            }
+
+            if(! full_dragon)
+            {
+                // Fast resurrection path: brief atmospheric text in the dark, then fade straight to Camp.
+                bn::bg_palettes::set_transparent_color(bn::colors::black);
+                bn::bg_palettes::set_fade(bn::colors::black, 1);
+                bn::vector<bn::sprite_ptr, 40> lines;
+                menu::fonts fonts;
+                static constexpr const char* quick_lines[4] = {
+                    "The Ember Dragon recalls your soul...",
+                    "A warm flame pulls you back to camp...",
+                    "Your ember refuses to go out...",
+                    "The hearth calls you home...",
+                };
+                _text.set_bg_priority(0);
+                _text.set_center_alignment();
+                menu::color_text(_text, fonts.tiers[4]);
+                (void) _text.generate_optional(0, 44, quick_lines[_save.runs % 4], lines);
+                bn::sound_items::sfx_ember.play_optional(0.55, 0.85, 0);
+
+                for(int t = 0; t < 58; ++t)
+                {
+                    bn::core::update();
+                    if(t > 14 && (bn::keypad::a_pressed() || bn::keypad::start_pressed()))
+                    {
+                        break;
+                    }
+                }
+
+                fade_to_black(14);
+                lines.clear();
+                menu::plain_text(_text);
+                _text.set_bg_priority(1);
+                return;
             }
 
             // Act 2: The Ancient Ember Dragon emerges from the darkness to grant another chance at life.
