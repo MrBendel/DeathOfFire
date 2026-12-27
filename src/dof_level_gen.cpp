@@ -34,9 +34,15 @@ namespace dof
 
             const tilekit* kit = nullptr;
             BN_DATA_EWRAM_BSS plan_t plan;
-            BN_DATA_EWRAM_BSS uint8_t dist[cells];      // walking distance, filled by flood()
+            // Walking distance from the hero. One map is in use while update()
+            // fills the other, a part each frame.
+            BN_DATA_EWRAM_BSS uint8_t dist_maps[2][cells];
+            uint8_t* dist = dist_maps[0];
             BN_DATA_EWRAM_BSS uint16_t queue[cells];
             int dist_from = -1;
+            int wanted_from = -1;       // the hero's cell, when the map needs redoing
+            int filling_from = -1;      // the cell being worked on, or -1
+            int fill_at = 0, fill_count = 0;
 
             struct random_t
             {
@@ -75,7 +81,8 @@ namespace dof
             // number of cells reached; queue holds them nearest first.
             int flood(int from)
             {
-                for(uint8_t& d : dist) d = far;
+                filling_from = wanted_from = -1;    // it shares the queue
+                bn::memory::set_bytes(far, cells, dist);
                 dist[from] = 0;
                 queue[0] = uint16_t(from);
                 int count = 1;
@@ -1179,11 +1186,51 @@ namespace dof
             }
 
             // Distances are kept while the hero stays in the same cell, and
-            // while they're in the air over water.
+            // while they're in the air over water. Otherwise update() works
+            // out new ones; the old map serves for those few frames.
             void track(const bn::fixed_point& hero)
             {
                 int c = cell_index(hero);
-                if(c >= 0 && c != dist_from && is_floor(plan.grid[c])) flood(c);
+                if(c >= 0 && is_floor(plan.grid[c])) wanted_from = c;
+            }
+        }
+
+        void update()
+        {
+            uint8_t* next = dist == dist_maps[0] ? dist_maps[1] : dist_maps[0];
+            if(filling_from < 0)
+            {
+                if(wanted_from < 0 || wanted_from == dist_from) return;
+                filling_from = wanted_from;
+                bn::memory::set_bytes(far, cells, next);
+                next[filling_from] = 0;
+                queue[0] = uint16_t(filling_from);
+                fill_at = 0;
+                fill_count = 1;
+            }
+
+            // All at once this took up to half a frame. Floor never touches
+            // the edge of the map, so the neighbours need no bounds check.
+            constexpr int cells_a_frame = 32;
+            constexpr int beside[4] = { -1, -size, 1, size };
+            int stop = bn::min(fill_at + cells_a_frame, cells);
+            for(; fill_at < fill_count && fill_at < stop; ++fill_at)
+            {
+                int c = queue[fill_at];
+                uint8_t d = uint8_t(next[c] + 1);
+                for(int step : beside)
+                {
+                    int n = c + step;
+                    if(next[n] != far || ! is_floor(plan.grid[n])) continue;
+                    next[n] = d;
+                    queue[fill_count++] = uint16_t(n);
+                }
+            }
+            if(fill_at == fill_count)
+            {
+                dist = next;
+                dist_from = filling_from;
+                filling_from = -1;
             }
         }
 

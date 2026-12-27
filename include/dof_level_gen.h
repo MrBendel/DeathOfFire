@@ -98,6 +98,9 @@ namespace dof
         // Keeps a circle out of trees and, unless over_water, off the water.
         [[nodiscard]] bn::fixed_point push_out(bn::fixed_point p, int radius, bool over_water);
 
+        // Call once a frame: keeps the distances behind steer() up to date.
+        void update();
+
         // Where to walk next to reach the hero: straight at them when nothing
         // is in the way, otherwise round the corner or over the bridge.
         [[nodiscard]] bn::fixed_point steer(const bn::fixed_point& from, const bn::fixed_point& hero);

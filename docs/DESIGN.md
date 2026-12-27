@@ -391,6 +391,9 @@ motion. Two things keep crowded fights moving:
 - **At most 8 foes at once** in an ordinary wave (`crowd_limit`), plus one from
   a Brood Glob. The rest of the wave waits and comes in as those fall, so a room
   holds as many as before.
+- **Slow sums are spread out.** The map foes use to find their way to the hero is
+  redone over about five frames (`level::update`) while the old one serves; done
+  at once it was the most common cause of a dropped frame.
 
 A foe on foot costs about 3.5% of a frame, big or small; the stone thrower a
 little more, for its stones. Test: `node scripts/tests/test_pace_rom.mjs`.

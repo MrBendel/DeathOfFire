@@ -1759,6 +1759,7 @@ namespace dof
 
     void procedural_room::update_weather(const bn::fixed_point& cam_pos, int tick)
     {
+        level::update();
         update_overlay(cam_pos);
         if(_dyn_bridge_anim > 0 && _dyn_bridge_sprites.size() == 2)
         {
