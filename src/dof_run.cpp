@@ -3958,19 +3958,61 @@ namespace
                 }
             }
 
-            bn::vector<bn::sprite_ptr, 40> lines;
+            bn::vector<bn::sprite_ptr, 56> lines;
             menu::fonts fonts;
-            static constexpr const char* blessings[4] = {
-                "Not yet, little spark... rise!",
-                "My flame still burns within you.",
-                "The ash is not your end. Wake!",
-                "Death cannot claim my ember.",
+            struct dragon_script
+            {
+                const char* p1_a;
+                const char* p1_b;
+                const char* p2_a;
+                const char* p2_b;
             };
-            const char* line_text = blessings[_save.runs % 4];
+            static constexpr dragon_script scripts[3] = {
+                {
+                    "I pull your soul from the dark.",
+                    "My ember still binds you to life.",
+                    "Return to camp, little spark.",
+                    "Rise again and face the fire!",
+                },
+                {
+                    "Death shall not keep your soul.",
+                    "I breathe my flame back into you.",
+                    "Go back to the hearth and rest.",
+                    "Gather your strength... try again!",
+                },
+                {
+                    "Your soul is mine to safeguard.",
+                    "Not yet may your light fade out.",
+                    "Wake once more by the campfire.",
+                    "Try again, and kindle the ash!",
+                },
+            };
+            const dragon_script& sc = scripts[_save.runs % 3];
             _text.set_bg_priority(0);
             _text.set_center_alignment();
 
-            for(int t = 0; t < 115; ++t)
+            auto draw_dragon_page = [&](const char* a, const char* b)
+            {
+                lines.clear();
+                menu::color_text(_text, fonts.tiers[4]);
+                (void) _text.generate_optional(0, 40, "THE EMBER DRAGON", lines);
+                menu::plain_text(_text);
+                (void) _text.generate_optional(0, 54, a, lines);
+                (void) _text.generate_optional(0, 67, b, lines);
+            };
+
+            auto tick_sparks = [&](int t)
+            {
+                for(int k = 0; k < sparks.size(); ++k)
+                {
+                    sparks[k].y -= sparks[k].vy;
+                    if(sparks[k].y < -20) sparks[k].y = 42;
+                    sparks[k].spr.set_position(sparks[k].x + ((t / 8 + k) % 2), sparks[k].y);
+                }
+            };
+
+            // Page 1: The Dragon saves your soul from darkness
+            for(int t = 0; t < 110; ++t)
             {
                 if(t <= 32)
                 {
@@ -3979,19 +4021,26 @@ namespace
                 if(t == 22)
                 {
                     bn::sound_items::sfx_ember.play_optional(0.55, 0.75, 0);
-                    menu::color_text(_text, fonts.tiers[4]);
-                    (void) _text.generate_optional(0, 48, "THE EMBER DRAGON", lines);
-                    menu::plain_text(_text);
-                    (void) _text.generate_optional(0, 62, line_text, lines);
+                    draw_dragon_page(sc.p1_a, sc.p1_b);
                 }
-                for(int k = 0; k < sparks.size(); ++k)
-                {
-                    sparks[k].y -= sparks[k].vy;
-                    if(sparks[k].y < -20) sparks[k].y = 42;
-                    sparks[k].spr.set_position(sparks[k].x + ((t / 8 + k) % 2), sparks[k].y);
-                }
+                tick_sparks(t);
                 bn::core::update();
-                if(t > 36 && (bn::keypad::a_pressed() || bn::keypad::start_pressed()))
+                if(t > 38 && (bn::keypad::a_pressed() || bn::keypad::start_pressed()))
+                {
+                    bn::sound_items::sfx_select.play_optional(0.45);
+                    break;
+                }
+            }
+
+            // Page 2: The Dragon sends you back to Camp to try again
+            bn::bg_palettes::set_fade(bn::colors::black, 0);
+            draw_dragon_page(sc.p2_a, sc.p2_b);
+            bn::sound_items::sfx_ember.play_optional(0.45, 0.9, 0);
+            for(int t = 0; t < 95; ++t)
+            {
+                tick_sparks(t + 110);
+                bn::core::update();
+                if(t > 20 && (bn::keypad::a_pressed() || bn::keypad::start_pressed()))
                 {
                     break;
                 }
@@ -5832,7 +5881,6 @@ namespace
             bool blink = _invuln > 0 && ! _motor.dashing() && (_invuln / 3) % 2;
             _avatar.update(_motor, _tuning.dash_charges, _hit_flash > 0, blink, _swing_tick, _attack_x, _attack_y,
                            _throw_tick, _throw_x, _throw_y, _spin_tick, _swing_stage, _book.level(boon_id::wide_arc));
-            combat_probe.body_frame = _avatar.frame_index();
             update_slash();
             update_cyclone();
             combo_probe.stage = _combo_stage;
@@ -6120,22 +6168,31 @@ namespace
 
         void update_slash()
         {
+            // The emulator can sample RAM during a tile allocation. Publish
+            // the tick and its sprite observations together after the work,
+            // rather than exposing a new tick with the previous arc's fields.
+            struct observation
+            {
+                combat_probe_t value;
+                ~observation() { dof::combat_probe=value; }
+            } snapshot{dof::combat_probe};
+            snapshot.value.body_frame=_avatar.frame_index();
             bool sai = sai_hero();
             int slash_level = _book.level(boon_id::wide_arc);
             bn::fixed scale = sai ? 1 + bn::fixed(bn::min(slash_level,2))/5 : bn::fixed(combat_art::slash_scale_x100(slash_level)) / 100;
             bool heavy = _swing_stage == 3 && ! _lunge;
             if(heavy) scale = scale * 6 / 5;       // the third cut reaches further
-            combat_probe.slash_tier = slash_level;
-            combat_probe.scale_x100 = combat_art::slash_scale_x100(slash_level);
-            combat_probe.reach = (combat_art::reach * scale).round_integer();
-            combat_probe.half_width = (combat_art::half_width * scale).round_integer();
-            combat_probe.tick = _swing_tick;
-            combat_probe.slash_frame = -1;
-            combat_probe.active = 0;
-            combat_probe.hp = _hp;
-            combat_probe.face = (_attack_y + 1) * 3 + _attack_x + 1;
-            combat_probe.swing_id = _swing_id;
-            combat_probe.parts = 0;
+            snapshot.value.slash_tier = slash_level;
+            snapshot.value.scale_x100 = combat_art::slash_scale_x100(slash_level);
+            snapshot.value.reach = (combat_art::reach * scale).round_integer();
+            snapshot.value.half_width = (combat_art::half_width * scale).round_integer();
+            snapshot.value.tick = _swing_tick;
+            snapshot.value.slash_frame = -1;
+            snapshot.value.active = 0;
+            snapshot.value.hp = _hp;
+            snapshot.value.face = (_attack_y + 1) * 3 + _attack_x + 1;
+            snapshot.value.swing_id = _swing_id;
+            snapshot.value.parts = 0;
             if(_swing_tick < (sai ? (_swing_stage == 2 ? 0 : 2) : combat_art::slash_start_tick))
             {
                 _slashes.clear();
@@ -6189,19 +6246,19 @@ namespace
             }
             }
             else _slashes.clear();
-            combat_probe.slash_frame = frame;
-            combat_probe.parts = sai ? sai_art::probe.ring_parts : _slashes.size();
-            combat_probe.scale_x100 = (scale * 100).round_integer();
+            snapshot.value.slash_frame = frame;
+            snapshot.value.parts = sai ? sai_art::probe.ring_parts : _slashes.size();
+            snapshot.value.scale_x100 = (scale * 100).round_integer();
             if(_swing_tick < (sai ? sai_art::active_start(_swing_stage) : combat_art::active_start) ||
                _swing_tick >= (sai ? sai_art::active_end(_swing_stage) : combat_art::active_end))
             {
                 return;
             }
-            combat_probe.active = 1;
+            snapshot.value.active = 1;
             int reach = ((sai ? 28 : combat_art::reach) * scale).round_integer();
             int width = ((sai ? 26 : combat_art::half_width) * scale).round_integer();
-            combat_probe.reach = reach;
-            combat_probe.half_width = width;
+            snapshot.value.reach = reach;
+            snapshot.value.half_width = width;
             auto in_sweep = [&](const bn::fixed_point& world, int r)
             {
                 bn::fixed_point delta = project(world, 12) - origin;
@@ -6232,7 +6289,7 @@ namespace
                     // Heavy third cut and the lunge hit half again as hard.
                     int damage = heavy || _lunge ? _damage + (_damage + 1) / 2 : _damage;
                     e.hp -= hero_hit(damage, _gear[gear_stat::damage]);
-                    ++combat_probe.hits;
+                    ++snapshot.value.hits;
                     if(_lunge) ++combo_probe.lunge_hits;
                     strike_feedback(e, _lunge ? impact_beat::lunge : heavy ? impact_beat::heavy : impact_beat::normal, _swing_id);
                     e.flash = 6;
