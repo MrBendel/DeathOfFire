@@ -39,6 +39,7 @@
 #include "bn_sprite_items_camp_hero_sky.h"
 #include "bn_sprite_items_camp_hero_sai.h"
 #include "bn_sprite_items_camp_hero_rose.h"
+#include "bn_sprite_items_camp_hero_wren.h"
 #include "bn_sprite_tiles_ptr.h"
 #include "dof_camp_heroes.h"
 #include "bn_sprite_items_shadow.h"
@@ -51,6 +52,7 @@
 
 #include "dof_font.h"
 #include "dof_cards.h"
+#include "dof_combat_art.h"
 #include "dof_menu.h"
 #include "dof_iso.h"
 #include "dof_motor.h"
@@ -61,6 +63,7 @@ namespace dof
 
 menu_probe_t menu_probe;
 camp_roster_probe_t camp_roster_probe;
+bool camp_wake_up = false;
 
 void dim_bg(bn::fixed amount)
 {
@@ -270,11 +273,13 @@ scene title_scene(save_data& save)
     bn::vector<seated_hero, 3> seated_heroes;
     const bn::fixed_point hero_places[] = {
         camp_screen_to_world(-30,26), camp_screen_to_world(-26,-4),
-        camp_screen_to_world(30,26), camp_screen_to_world(26,-4)
+        camp_screen_to_world(30,26), camp_screen_to_world(26,-4),
+        camp_screen_to_world(-30,-10)
     };
     const bn::sprite_item* hero_seat_items[] = {
         &bn::sprite_items::camp_hero_sky, &bn::sprite_items::camp_hero_sky,
-        &bn::sprite_items::camp_hero_sai, &bn::sprite_items::camp_hero_rose
+        &bn::sprite_items::camp_hero_sai, &bn::sprite_items::camp_hero_rose,
+        &bn::sprite_items::camp_hero_wren
     };
     auto rebuild_heroes = [&]()
     {
@@ -282,12 +287,18 @@ scene title_scene(save_data& save)
         camp_roster_probe.active = save.active_hero;
         camp_roster_probe.seated_mask = 0;
         camp_roster_probe.seated_count = 0;
-        for(int i=0; i<4; ++i)
+        camp_roster_probe.wren_frame=-1;
+        camp_roster_probe.wren_x=hero_places[4].x().data();
+        camp_roster_probe.wren_y=hero_places[4].y().data();
+        for(int i=0; i<5; ++i)
         {
-            camp_roster_probe.frames[i] = -1;
-            camp_roster_probe.seat_x[i] = hero_places[i].x().data();
-            camp_roster_probe.seat_y[i] = hero_places[i].y().data();
-            if(i == 1 || i == save.active_hero) continue;  // 3 unique heroes only: Sky (0), Sai (2), Rose (3)
+            if(i<4)
+            {
+                camp_roster_probe.frames[i] = -1;
+                camp_roster_probe.seat_x[i] = hero_places[i].x().data();
+                camp_roster_probe.seat_y[i] = hero_places[i].y().data();
+            }
+            if(i == 1 || i == save.active_hero) continue; // retired legacy slot
             auto made = hero_seat_items[i]->create_sprite_optional(project(hero_places[i],13),0);
             if(!made) continue;
             made->set_camera(camera);
@@ -554,7 +565,7 @@ scene title_scene(save_data& save)
                 "Stoke the Fire",
             };
             add(bn::sprite_items::card_ui_keys, -105, menu::help_y, menu::key_a, prompt);
-            constexpr const char* hero_labels[] = { "Play as Sky", "Play as Kael", "Play as Sai", "Play as Rose" };
+            constexpr const char* hero_labels[] = { "Play as Sky", "Play as Kael", "Play as Sai", "Play as Rose", "Play as Wren" };
             write(-94, menu::help_y, station >= 8 ? hero_labels[station-8] : names[station], prompt);
         }
         else
@@ -592,10 +603,12 @@ scene title_scene(save_data& save)
             int pose = id == 3 ? (phase < 52 ? 0 : phase < 84 ? 1 : phase < 100 ? 2 : 3) :
                        id == 2 ? (phase < 24 ? 0 : phase < 36 ? 1 : phase < 44 ? 2 : 3) :
                                  (phase < 36 ? 0 : phase < 60 ? 1 : phase < 68 ? 2 : 3);
+            if(id==4) pose=((frame+id*17)/16)%6;
             // Not set_tiles_ref: just after the seats are rebuilt, the old sprite's
             // tiles are still loaded, and loading them twice stops the game.
             if(auto tiles = hero_seat_items[id]->tiles_item().create_tiles_optional(pose)) hero.sprite.set_tiles(*tiles);
-            camp_roster_probe.frames[id] = pose;
+            if(id==4) camp_roster_probe.wren_frame=pose;
+            else camp_roster_probe.frames[id] = pose;
         }
     };
 
@@ -1112,7 +1125,7 @@ scene title_scene(save_data& save)
                 hero_lines.clear();
                 text.set_left_alignment();
                 bn::string<24> hero_line = "Hero: ";
-                hero_line += save.active_hero == 3 ? "Rose" : save.active_hero == 2 ? "Sai" : save.active_hero == 1 ? "Kael" : "Sky";
+                hero_line += save.active_hero == 4 ? "Wren" : save.active_hero == 3 ? "Rose" : save.active_hero == 2 ? "Sai" : save.active_hero == 1 ? "Kael" : "Sky";
                 write(-108, 1, hero_line, hero_lines);
                 write(-108, 13, "At fire: A to play", hero_lines);
             }
@@ -1177,7 +1190,50 @@ scene title_scene(save_data& save)
     camera.set_position(cam_pos);
     avatar.update(motor, 2);
 
-    fade_from_black();
+    if(camp_wake_up)
+    {
+        camp_wake_up = false;
+        // Mirror of the dungeon fade-out: hero lies fallen beside the campfire while the
+        // entire Camp world fades back in from darkness, then stirs and rises to their feet!
+        int fallen_frame = combat_art::death_start + combat_art::pose_at(89, combat_art::death_ticks);
+        avatar.set_forced_frame(fallen_frame);
+        avatar.update(motor, 2);
+
+        for(int f = 0; f < 46; ++f)
+        {
+            animate_camp(f);
+            if(f < 12)
+            {
+                bn::sprite_palettes::set_fade(bn::colors::black, bn::fixed(12 - f) / 12);
+                bn::bg_palettes::set_fade(bn::colors::black, 1);
+            }
+            else
+            {
+                bn::sprite_palettes::set_fade(bn::colors::black, 0);
+                bn::bg_palettes::set_fade(bn::colors::black, bn::fixed(45 - f) / 34);
+            }
+            bn::core::update();
+        }
+        bn::bg_palettes::set_fade(bn::colors::black, 0);
+        bn::sprite_palettes::set_fade(bn::colors::black, 0);
+
+        bn::sound_items::sfx_ember.play(0.55);
+        for(int r = 0; r < 34; ++r)
+        {
+            animate_camp(46 + r);
+            int rev = bn::max(0, 80 - r * 3);
+            int fr = (r < 26) ? (combat_art::death_start + combat_art::pose_at(rev, combat_art::death_ticks)) : 0;
+            avatar.set_forced_frame(fr);
+            avatar.update(motor, 2);
+            bn::core::update();
+        }
+        avatar.set_forced_frame(-1);
+        avatar.update(motor, 2);
+    }
+    else
+    {
+        fade_from_black();
+    }
 
     int hovered_station = -2;
 

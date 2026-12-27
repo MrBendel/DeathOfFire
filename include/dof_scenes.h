@@ -19,6 +19,8 @@ namespace dof
 
     // Where the workshop goes back to (the camp, or the hand screen).
     extern scene workshop_back;
+    // Set after a defeat so Camp opens with the hero waking up beside the campfire.
+    extern bool camp_wake_up;
 
     // Read by the test harness (scripts/tests/test_workshop_rom.mjs).
     struct workshop_probe_t

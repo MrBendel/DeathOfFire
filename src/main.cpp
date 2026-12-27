@@ -52,6 +52,7 @@ int main()
             dof::run_result result = dof::run_scene(save, unsigned(clock.elapsed_ticks()));
             bn::core::update();     // see below
             dof::result_scene(save, result);
+            dof::camp_wake_up = ! result.won;
             next = dof::scene::title;
             break;
         }
