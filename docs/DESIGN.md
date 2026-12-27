@@ -377,6 +377,24 @@ permanent upgrades, unlocks and Keepsakes: see "Rewards and progression" above.
 Today it buys three flat upgrades (health, damage, dash). Those become the
 first ranks of Vitality, Strength and Dash.
 
+## Keeping fights at full speed
+
+The game takes one step per drawn frame, so a frame that costs too much is slow
+motion. Two things keep crowded fights moving:
+
+- **Effects give way** (`include/dof_pace.h`). While frames run close to the
+  limit, the least important things go first, a level at a time, and come back
+  once there is time to spare: half the drifting leaves, snow and embers; then
+  all of them and the dust puffs; then sparks and the water's ripple. Foes, the
+  hero, shots, landing marks and a foe's arrival flames are never given up. A
+  new decorative effect should ask `pace` before it spends time.
+- **At most 8 foes at once** in an ordinary wave (`crowd_limit`), plus one from
+  a Brood Glob. The rest of the wave waits and comes in as those fall, so a room
+  holds as many as before.
+
+A foe on foot costs about 3.5% of a frame, big or small; the stone thrower a
+little more, for its stones. Test: `node scripts/tests/test_pace_rom.mjs`.
+
 ## Atmosphere: environment effects
 
 Each room already has a weather layer: a see-through background that drifts

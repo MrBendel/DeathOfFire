@@ -919,6 +919,26 @@ namespace dof
 
         // ---------------------------------------------------------- the level
 
+        namespace
+        {
+            // Cells with only plain floor on them and all round: nothing in the
+            // level can push a body there, and most of a fight happens on them.
+            BN_DATA_EWRAM_BSS bool open_floor[cells];
+
+            void mark_open()
+            {
+                for(int c = 0; c < cells; ++c)
+                {
+                    bool open = is_floor(plan.grid[c]) && ! is_bridge(plan.grid[c]);
+                    for(int i = 0; i < 9 && open; ++i)
+                    {
+                        open = is_floor(at(c % size + i % 3 - 1, c / size + i / 3 - 1));
+                    }
+                    open_floor[c] = open;
+                }
+            }
+        }
+
         void generate(level_biome biome, level_layout layout, unsigned seed)
         {
             static constexpr const tilekit* kits[int(level_biome::count)] = {
@@ -958,6 +978,7 @@ namespace dof
 
             level_probe.thrift = 0;
             while(! paint(level_probe.thrift) && level_probe.thrift < 2) ++level_probe.thrift;
+            mark_open();
         }
 
         level_layout layout()
@@ -1063,6 +1084,7 @@ namespace dof
             {
                 int cu = (p.x().floor_integer() + 328) >> 5, cv = (p.y().floor_integer() + 328) >> 5;
 
+                if(inside(cu, cv) && open_floor[cv * size + cu]) return p;
                 if(blocked(cu, cv))
                 {
                     // A little way in: back out through the nearest open side.
@@ -1132,10 +1154,17 @@ namespace dof
                 bn::fixed oy = longest > 0 ? -dx / longest * 8 : bn::fixed(0);
                 dx /= steps;
                 dy /= steps;
+                // Plain integers from here: every foe on foot comes through this loop.
+                constexpr int origin = 328 << 12, to_cell = 12 + 5;
+                int lx = (from.x() + ox).data() + origin, ly = (from.y() + oy).data() + origin;
+                int rx = (from.x() - ox).data() + origin, ry = (from.y() - oy).data() + origin;
+                int step_x = dx.data(), step_y = dy.data();
                 for(int i = 1; i < steps; ++i)
                 {
-                    bn::fixed x = from.x() + dx * i, y = from.y() + dy * i;
-                    if(! is_floor(at(bn::fixed_point(x + ox, y + oy))) || ! is_floor(at(bn::fixed_point(x - ox, y - oy))))
+                    lx += step_x; ly += step_y; rx += step_x; ry += step_y;
+                    int lu = lx >> to_cell, lv = ly >> to_cell, ru = rx >> to_cell, rv = ry >> to_cell;
+                    if(! inside(lu, lv) || ! is_floor(plan.grid[lv * size + lu]) ||
+                       ! inside(ru, rv) || ! is_floor(plan.grid[rv * size + ru]))
                     {
                         return false;
                     }

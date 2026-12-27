@@ -10,6 +10,7 @@
 
 #include "bn_fixed_point.h"
 #include "bn_optional.h"
+#include "bn_span.h"
 #include "bn_sprite_ptr.h"
 #include "bn_vector.h"
 
@@ -58,9 +59,16 @@ namespace dof
 
         void _show(particle& p, int frame);
 
+        // The ones shown now: fewer when a fight needs the time (dof_pace.h).
+        bn::span<particle> _flying(bn::vector<particle, max_leaves>& all);
+        bn::span<particle> _floating(bn::vector<particle, max_motes>& all);
+        void _thin_out();
+
         bn::vector<particle, max_leaves> _leaves;
         bn::vector<particle, max_motes> _motes;
         bn::fixed_point _last_cam;
+        int _shown = 0;                 // leaves first, then motes
+        int _shown_wait = 0;
         bool _has_cam = false;
         ambient_kind _kind = ambient_kind::none;
         unsigned _seed = 0x2f6b;

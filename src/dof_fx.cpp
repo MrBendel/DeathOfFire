@@ -1,4 +1,5 @@
 #include "dof_fx.h"
+#include "dof_pace.h"
 #include "dof_sprite_guard.h"
 
 #include "bn_sprite_item.h"
@@ -50,6 +51,11 @@ fx_layer::fx_layer(const bn::camera_ptr& camera) :
 
 void fx_layer::spawn(fx_kind kind, const bn::fixed_point& world, bool flip, int ticks)
 {
+    if(! pace::allows(kind))
+    {
+        return;     // a crowded fight: keep it moving instead
+    }
+
     if(_effects.full())
     {
         _effects.erase(_effects.begin());

@@ -1,4 +1,5 @@
 #include "dof_room_gen.h"
+#include "dof_pace.h"
 
 #include "dof_iso.h"
 #include "dof_room_shapes.h"
@@ -237,7 +238,7 @@ namespace dof
         bn::fixed_point delta = to - from;
         int span = bn::max(bn::abs(delta.x()), bn::abs(delta.y())).ceil_integer();
         int steps = bn::max(1, (span + 2) / 3);
-        bn::fixed_point step(delta.x() / steps, delta.y() / steps);
+        bn::fixed_point step = steps == 1 ? delta : bn::fixed_point(delta.x() / steps, delta.y() / steps);
         bn::fixed_point p = from;
 
         for(int i = 0; i < steps; ++i)
@@ -1778,16 +1779,25 @@ namespace dof
             bn::fixed lx = -bn::fixed(tick) * (is_lava ? bn::fixed(0.16) : bn::fixed(0.24));
             bn::fixed ly =  bn::fixed(tick) * (is_lava ? bn::fixed(0.08) : bn::fixed(0.12));
             _under_bg->set_position(lx, ly);
-            if(_under_hbe)
+            const int ripple_every = pace::ripple_every();
+            if(_under_hbe && ripple_every && tick % ripple_every == 0)
             {
                 // Per-scanline GBA HBlank sine-wave displacement (gentle stream ripple vs heavier molten wave)
                 const bn::fixed amp = is_lava ? bn::fixed(2.25) : bn::fixed(1.6);
                 const int freq = is_lava ? 7 : 9;
-                int base_angle = (tick * (is_lava ? 3 : 4)) % 360;
-                for(int y = 0; y < bn::display::height(); ++y)
+                static BN_DATA_EWRAM_BSS bn::fixed wave[360];   // one turn, worked out once per liquid
+                static bn::fixed wave_amp = 0;
+                if(wave_amp != amp)
                 {
-                    int a = (base_angle + y * freq) % 360;
-                    _under_hbe_deltas[y] = bn::degrees_lut_sin(a) * amp;
+                    wave_amp = amp;
+                    for(int i = 0; i < 360; ++i) wave[i] = bn::degrees_lut_sin(i) * amp;
+                }
+                int a = (tick * (is_lava ? 3 : 4)) % 360;
+                for(bn::fixed& delta : _under_hbe_deltas)
+                {
+                    delta = wave[a];
+                    a += freq;
+                    if(a >= 360) a -= 360;
                 }
                 _under_hbe->reload_deltas_ref();
             }

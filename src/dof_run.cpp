@@ -5,6 +5,7 @@
 // are drawn above them with project().
 
 #include "dof_scenes.h"
+#include "dof_pace.h"
 #include "dof_sai_art.h"
 #include "dof_rose_art.h"
 #include "dof_wren_art.h"
@@ -436,7 +437,21 @@ namespace
         int shown_frame = -1;
         int block_cooldown = 0;
         int block_jolt = 0;
+        bn::fixed_point route {};       // where it's walking to, while the hero is out of a straight line
+        bool route_direct = true;
+        int route_wait = 0;
     };
+
+    // The rest of a wave, waiting for room in the fight.
+    struct reserve_foe
+    {
+        enemy_kind kind;
+        bool elite;
+    };
+
+    // Foes up at once in an ordinary wave. More than this is slow, and hard to
+    // read; the others come in as these fall, so a room holds as many as ever.
+    constexpr int crowd_limit = 8;
 
     struct projectile
     {
@@ -1008,6 +1023,8 @@ namespace
         bool _slash_is_padded = false;
         bn::sprite_text_generator _text;
         bn::vector<enemy, 16> _enemies;
+        bn::vector<reserve_foe, 12> _reserve;
+        int _reserve_wait = 0;
         bn::vector<projectile, 36> _projectiles;
         bn::vector<thrown_stone, 12> _stones;
         bn::vector<thorn_patch, 3> _thorns;
@@ -1732,8 +1749,12 @@ namespace
 
         void show_enemy_frame(enemy& e, const bn::sprite_item& item, int frame)
         {
-            if(e.kind != enemy_kind::sir_scrape) { set_frame(e.sprite,item,frame); return; }
             if(e.shown_frame == frame) return;
+            if(e.kind != enemy_kind::sir_scrape)
+            {
+                if(set_frame(e.sprite,item,frame)) e.shown_frame=frame;
+                return;
+            }
             bn::memory::copy(item.tiles_item().tiles_ref()[frame*64],64,knight_tile_buffers[e.knight_slot][0]);
             bn::sprite_tiles_ptr tiles=e.sprite.tiles();
             tiles.reload_tiles_ref();
@@ -2660,6 +2681,23 @@ namespace
                 _dither_masks.push_back(bn::move(m));
             }
 
+            // The foes a tall prop could hide, worked out once for all the props.
+            struct body
+            {
+                const bn::fixed_point* pos;
+                bn::fixed_point scr;
+                int z;
+            };
+            bn::vector<body, 16> bodies;
+            for(const enemy& e : _enemies)
+            {
+                if(e.spawn != 0 || e.hp <= 0) continue;
+                bn::fixed_point scr = project(e.pos, 10);
+                if(bn::abs(scr.x() - _cam_pos.x()) > 136 || bn::abs(scr.y() - _cam_pos.y()) > 104) continue;
+                bodies.push_back(body{ &e.pos, scr, depth_z(e.pos) });
+            }
+            const int hero_z = depth_z(_pos);
+
             int mask_used = 0;
             auto place_mask = [&](const bn::fixed_point& world_pos, int lift)
             {
@@ -2699,15 +2737,15 @@ namespace
                 bn::fixed half_w = pr.extra_parts >= 3 && ! endless ? bn::fixed(36) : (pr.extra_parts > 0 ? bn::fixed(26) : bn::fixed(26));
                 bn::fixed tall = endless && pr.extra_parts > 2 ? bn::fixed(endless_column_height) : pr.extra_parts > 0 ? bn::fixed(160) : bn::fixed(54);
 
-                auto is_behind = [&](const bn::fixed_point& world_pos, const bn::fixed_point& scr) -> bool
+                auto is_behind = [&](int body_z, const bn::fixed_point& scr) -> bool
                 {
-                    return depth_z(world_pos) > tree_z &&
+                    return body_z > tree_z &&
                            scr.y() > base.y() - tall &&
                            bn::abs(scr.x() - base.x()) < half_w;
                 };
 
                 bool occluded = false;
-                if(is_behind(_pos, hero_scr))
+                if(is_behind(hero_z, hero_scr))
                 {
                     occluded = true;
                     if(! hero_occluded)
@@ -2716,24 +2754,26 @@ namespace
                         place_mask(_pos, hero_lift);
                     }
                 }
-                for(const enemy& e : _enemies)
+                for(const body& b : bodies)
                 {
-                    if(e.spawn == 0 && e.hp > 0 && is_behind(e.pos, project(e.pos, 10)))
+                    if(is_behind(b.z, b.scr))
                     {
                         occluded = true;
-                        place_mask(e.pos, 12);
+                        place_mask(*b.pos, 12);
                     }
                 }
 
                 int z = occluded ? 995 : tree_z;
-                pr.sprite.set_blending_enabled(false);
+                if(pr.sprite.z_order() == z)
+                {
+                    continue;       // its other parts go with it
+                }
                 pr.sprite.set_z_order(z);
                 if(pr.giant_part_offset >= 0)
                 {
                     int off = pr.giant_part_offset;
                     for(int q = 0; q < pr.extra_parts && (off + q) < _giant_tree_parts.size(); ++q)
                     {
-                        _giant_tree_parts[off + q].set_blending_enabled(false);
                         _giant_tree_parts[off + q].set_z_order(z);
                     }
                 }
@@ -2908,6 +2948,8 @@ namespace
             run_probe.room = room;
             ++run_probe.rooms_entered;
             _current_room_num = room;
+            _reserve.clear();
+            pace::reset();
             bool forest_boss = room == first_boss_room;
             bool boss_room = is_boss_room_num(room);
             // Playtest: hold L while setting out to start in Sunlit Glade, the
@@ -3109,6 +3151,7 @@ namespace
                 {
                     // Playtest chord (R+SELECT): clear room immediately to test chest & doors
                     _enemies.clear();
+                    _reserve.clear();
                     wave = waves;
                 }
                 else if(asked == pause_choice::walls || (bn::keypad::b_held() && bn::keypad::select_pressed()))
@@ -3190,7 +3233,9 @@ namespace
                     pressure_probe.pickup_x = near->pos.x().data();
                     pressure_probe.pickup_y = near->pos.y().data();
                 }
-                if(! cleared && wave < waves && (wave == 0 ? _enemies.empty() : pressure_probe.alive <= 2))
+                send_reserve();
+                if(! cleared && wave < waves && _reserve.empty() &&
+                   (wave == 0 ? _enemies.empty() : pressure_probe.alive <= 2))
                 {
                     if(--wave_delay <= 0)
                     {
@@ -3201,7 +3246,7 @@ namespace
                         wave_delay = 40;
                     }
                 }
-                if(! cleared && wave >= waves && _enemies.empty())
+                if(! cleared && wave >= waves && _enemies.empty() && _reserve.empty())
                 {
                     {
                         cleared = true;
@@ -3432,6 +3477,7 @@ namespace
                 }
 
                 bn::core::update();
+                pace::update();
             }
         }
 
@@ -3716,22 +3762,46 @@ namespace
                 if(i == imps - 1 && room >= 3 && wave == 1) kind = enemy_kind::brood_glob;
                 if(i == imps - 2 && big_two) kind = wave == 1 ? enemy_kind::hurler : enemy_kind::mauler;
                 if(i == imps - 1 && knight_wave) kind = enemy_kind::sir_scrape;
-                int before = _enemies.size();
-                add_enemy(kind, random_spawn());
-                if(kind == enemy_kind::sir_scrape && _enemies.size() == before)
-                {
-                    add_enemy(enemy_kind::hurler, random_spawn());  // no room in memory for his drawings
-                }
-                if(room >= 2 && (wave == 1 || (wave == 3 && _depth >= 5)) && i == (imps > 3 ? 2 : 0) && _enemies.size() > before)   // a small one, not the Mauler
-                {
-                    make_elite(_enemies.back());
-                }
+                bool elite = room >= 2 && (wave == 1 || (wave == 3 && _depth >= 5)) && i == (imps > 3 ? 2 : 0);   // a small one, not the Mauler
+                send_foe({ kind, elite });
             }
 
             for(int i = 0; i < wraiths; ++i)
             {
-                add_enemy(enemy_kind::wraith, random_spawn());
+                send_foe({ enemy_kind::wraith, false });
             }
+        }
+
+        // Into the fight, or into the reserve when it's crowded already.
+        void send_foe(const reserve_foe& foe)
+        {
+            if(alive_enemies() >= crowd_limit && ! _reserve.full())
+            {
+                _reserve.push_back(foe);
+                return;
+            }
+
+            int before = _enemies.size();
+            add_enemy(foe.kind, random_spawn());
+            if(foe.kind == enemy_kind::sir_scrape && _enemies.size() == before)
+            {
+                add_enemy(enemy_kind::hurler, random_spawn());  // no room in memory for his drawings
+            }
+            if(foe.elite && _enemies.size() > before)
+            {
+                make_elite(_enemies.back());
+            }
+        }
+
+        void send_reserve()
+        {
+            pace_probe.waiting = _reserve.size();
+            if(_reserve_wait > 0) --_reserve_wait;
+            if(_reserve.empty() || _reserve_wait > 0 || alive_enemies() >= crowd_limit) return;
+            reserve_foe foe = _reserve.front();
+            _reserve.erase(_reserve.begin());
+            _reserve_wait = 20;
+            send_foe(foe);
         }
 
         void update_arena_hazard(bool cleared)
@@ -6702,7 +6772,7 @@ namespace
                     ++active_globs;
                 }
             }
-            int can_spawn = bn::min(want_count, bn::max(0, 4 - active_globs));
+            int can_spawn = bn::min(want_count, bn::max(0, bn::min(4 - active_globs, crowd_limit + 1 - alive_enemies())));
             static constexpr int off_x[4] = { -22, 22, 0, 0 };
             static constexpr int off_y[4] = { 0, 0, -20, 20 };
             int spawned = 0;
@@ -6995,7 +7065,14 @@ namespace
                 }
                 bn::fixed d2 = dist2(e.pos, _pos);
                 // Walkers head round corners and over bridges; floaters go straight.
-                bn::fixed to_hero = angle_between(e.pos, e.kind == enemy_kind::wraith ? _pos : _room.steer(e.pos, _pos));
+                if(e.kind != enemy_kind::wraith && --e.route_wait <= 0)
+                {
+                    // Every few frames is plenty, and foes take turns.
+                    e.route = _room.steer(e.pos, _pos);
+                    e.route_direct = e.route == _pos;
+                    e.route_wait = pace::route_every();
+                }
+                bn::fixed to_hero = angle_between(e.pos, e.route_direct ? _pos : e.route);
                 if(e.attack_tick < 0 && (e.kind != enemy_kind::thornhide || e.state == 0))
                 {
                     e.facing_left = project(_pos).x() < project(e.pos).x();
@@ -8537,6 +8614,7 @@ run_result run_scene(const save_data& save, unsigned moment)
     if(! bn::keypad::l_held()) run.stir(moment);
     run_result result=run.play();
     active_descent.reset();
+    pace::reset();
     return result;
 }
 

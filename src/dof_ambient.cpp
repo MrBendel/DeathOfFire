@@ -2,6 +2,7 @@
 
 #include "bn_math.h"
 
+#include "dof_pace.h"
 #include "dof_sprite_guard.h"
 
 #include "bn_sprite_items_ambient.h"
@@ -262,6 +263,9 @@ void ambient_fx::start(ambient_kind kind)
                                        _rand(0, 2048), _rand(14, 24), 14 });
         }
     }
+
+    _shown = _leaves.size() + _motes.size();
+    _shown_wait = 0;
 }
 
 bn::fixed_point ambient_fx::sway(int tick) const
@@ -306,6 +310,47 @@ void ambient_fx::stop()
     _leaves.clear();
     _motes.clear();
     _has_cam = false;
+    _shown = 0;
+}
+
+bn::span<ambient_fx::particle> ambient_fx::_flying(bn::vector<particle, max_leaves>& all)
+{
+    return bn::span<particle>(all.data(), bn::min(all.size(), _shown));
+}
+
+bn::span<ambient_fx::particle> ambient_fx::_floating(bn::vector<particle, max_motes>& all)
+{
+    return bn::span<particle>(all.data(), bn::clamp(_shown - _leaves.size(), 0, all.size()));
+}
+
+// One particle at a time, so the air thins out instead of blinking empty.
+void ambient_fx::_thin_out()
+{
+    int wanted = pace::particles(_leaves.size() + _motes.size());
+    pace_probe.particles = _shown;
+    if(_shown == wanted)
+    {
+        return;
+    }
+
+    bool more = _shown < wanted;
+    if(--_shown_wait > 0)
+    {
+        return;
+    }
+    _shown_wait = more ? 8 : 2;
+
+    int index = more ? _shown : _shown - 1;
+    particle& p = index < _leaves.size() ? _leaves[index] : _motes[index - _leaves.size()];
+    if(more)
+    {
+        // Back in from the side, not out of nowhere.
+        p.pos = bn::fixed_point(half_w - 1, _rand(-half_h, half_h));
+        p.sprite.set_position(p.pos);
+    }
+    p.sprite.set_visible(more);
+    _shown += more ? 1 : -1;
+    pace_probe.particles = _shown;
 }
 
 void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
@@ -315,6 +360,8 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
         return;
     }
 
+    _thin_out();
+
     bn::fixed_point cam_delta = _has_cam ? cam_pos - _last_cam : bn::fixed_point();
     _last_cam = cam_pos;
     _has_cam = true;
@@ -322,7 +369,7 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
     if(_kind == ambient_kind::forest)
     {
         // Leaves fall slantwise, swaying side to side and spinning.
-        for(particle& leaf : _leaves)
+        for(particle& leaf : _flying(_leaves))
         {
             leaf.phase += 24;
             bn::fixed sway = wave(leaf.phase) * bn::fixed(0.45);
@@ -338,7 +385,7 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
         }
 
         // Pollen motes wander slowly and pulse: bright, dim, faint, gone, back.
-        for(particle& mote : _motes)
+        for(particle& mote : _floating(_motes))
         {
             mote.phase += 5;
             bn::fixed_point drift(wave(mote.phase) * bn::fixed(0.2), wave(mote.phase * 2 + 512) * bn::fixed(0.12) - bn::fixed(0.05));
@@ -367,7 +414,7 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
         // Surging alpine blizzard gust factor
         bn::fixed gust = wave(tick * 6) * bn::fixed(0.55);
 
-        for(particle& flake : _leaves)
+        for(particle& flake : _flying(_leaves))
         {
             flake.phase += 36;
             bn::fixed turb_x = gust + wave(flake.phase) * bn::fixed(0.35);
@@ -391,7 +438,7 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
             flake.sprite.set_position(flake.pos.x().round_integer(), flake.pos.y().round_integer());
         }
 
-        for(particle& puff : _motes)
+        for(particle& puff : _floating(_motes))
         {
             puff.phase += 20;
             bn::fixed turb = wave(puff.phase) * bn::fixed(0.25) + gust * bn::fixed(0.5);
@@ -405,7 +452,7 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
     if(_kind == ambient_kind::marsh)
     {
         // Slow rising translucent bog spores
-        for(particle& spore : _leaves)
+        for(particle& spore : _flying(_leaves))
         {
             spore.phase += 8;
             bn::fixed sway = wave(spore.phase) * bn::fixed(0.18);
@@ -415,7 +462,7 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
         }
 
         // Bioluminescent swamp fireflies wandering & pulsing warmly
-        for(particle& fly : _motes)
+        for(particle& fly : _floating(_motes))
         {
             fly.phase += 7;
             bn::fixed_point drift(wave(fly.phase) * bn::fixed(0.28),
@@ -443,7 +490,7 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
     if(_kind == ambient_kind::cavern)
     {
         // Gentle subterranean crystal dust motes twinkling in the gloom
-        for(particle& mote : _motes)
+        for(particle& mote : _floating(_motes))
         {
             mote.phase += 5;
             bn::fixed_point drift(wave(mote.phase) * bn::fixed(0.16),
@@ -472,7 +519,7 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
     {
         // Surging desert sandstorm gusts
         bn::fixed gust = wave(tick * 5) * bn::fixed(0.45);
-        for(particle& sand : _leaves)
+        for(particle& sand : _flying(_leaves))
         {
             sand.phase += 28;
             bn::fixed turb_x = gust + wave(sand.phase) * bn::fixed(0.30);
@@ -481,7 +528,7 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
             wrap(sand.pos);
             sand.sprite.set_position(sand.pos.x().round_integer(), sand.pos.y().round_integer());
         }
-        for(particle& dust : _motes)
+        for(particle& dust : _floating(_motes))
         {
             dust.phase += 16;
             bn::fixed turb = wave(dust.phase) * bn::fixed(0.22) + gust * bn::fixed(0.45);
@@ -495,7 +542,7 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
     if(_kind == ambient_kind::sanctum)
     {
         // Rising glowing volcanic embers flickering bright & medium as they ascend
-        for(particle& ember : _leaves)
+        for(particle& ember : _flying(_leaves))
         {
             ember.phase += 18;
             bn::fixed sway_x = wave(ember.phase) * bn::fixed(0.32);
@@ -515,7 +562,7 @@ void ambient_fx::update(const bn::fixed_point& cam_pos, int tick)
         }
 
         // Slow-drifting volcanic ash flecks
-        for(particle& ash : _motes)
+        for(particle& ash : _floating(_motes))
         {
             ash.phase += 10;
             bn::fixed sway_x = wave(ash.phase) * bn::fixed(0.20);
