@@ -7,6 +7,10 @@
 #include "dof_scenes.h"
 #include "dof_sai_art.h"
 #include "dof_rose_art.h"
+#include "dof_wren_art.h"
+#include "bn_sprite_items_wren_arrow.h"
+#include "bn_sprite_items_wren_snap_0.h"
+#include "bn_sprite_items_wren_snap_1.h"
 #include "bn_sprite_items_sai_weapon.h"
 #include "bn_sprite_items_rose_weapon.h"
 
@@ -33,6 +37,7 @@
 
 #include "bn_regular_bg_items_canopy.h"
 #include "bn_regular_bg_items_menu_boon_bg.h"
+#include "bn_regular_bg_items_bg_dragon_resurrect.h"
 #include "bn_sprite_items_pip.h"
 #include "bn_sprite_items_level_pips.h"
 #include "bn_sprite_items_shadow.h"
@@ -408,6 +413,8 @@ namespace
         int last_swing = -1;
         int last_throw_out = -1;
         int last_throw_back = -1;
+        int last_wren_volley = -1;
+        unsigned wren_volley_hits = 0;
         int anim = 0;
         int attack_tick = -1;
         int death_tick = -1;
@@ -714,6 +721,7 @@ namespace
         {
             enemy_probe = enemy_probe_t();
             knight_probe = knight_probe_t();
+            wren_art::probe = wren_art::probe_t();
             boss_probe = boss_probe_t();
             flame_probe = flame_probe_t();
             fall_probe = 0;
@@ -1123,6 +1131,17 @@ namespace
         int _throw_id = 0;
         int _throw_aim_facing = 0;   // screen angle the hero faced when R was pressed
         bool _throw_returning = false;
+        struct bow_arrow
+        {
+            bn::sprite_ptr sprite;
+            bn::fixed_point pos,velocity;
+            int volley,life,lift;
+        };
+        bn::vector<bow_arrow,wren_art::arrow_capacity> _bow_arrows;
+        bn::vector<bn::sprite_ptr,2> _bow_flashes;
+        bn::fixed_point _bow_fx_origin;
+        int _bow_volley=0,_bow_fx_age=-1,_bow_fx_dir=4;
+        bool _bow_fx_fan=false;
         int _invuln = 0;
         int _fall_tick = -1;     // frames into a pit fall, -1 when on the ground
         int _hit_flash = 0;
@@ -1135,6 +1154,7 @@ namespace
 
         void load_room_layout(room_shape shape, unsigned seed, bool boss_room = false)
         {
+            clear_bow();
             kill_streak = kill_streak_t();
             _streak_sprites.clear();
             cancel_combo();
@@ -2934,6 +2954,7 @@ namespace
             _knife_chain.clear();
             _throw_tick = -1;
             _throw_cd = 0;
+            clear_bow();
             _fx.clear();
             _impacts.clear();
             _projectiles.clear();
@@ -3831,7 +3852,8 @@ namespace
 
         void burn_out()
         {
-            // A card still showing hands its sprites back for the burn-out screen.
+            clear_bow();
+            // A card still showing hands its sprites back for the death & resurrection sequence.
             _card_face.reset();
             _card_icon.reset();
             _card_text.clear();
@@ -3850,6 +3872,7 @@ namespace
             _swing_tick = -1;
             _avatar.clear_effects();
 
+            // Act 1: The hero falls to the ground while the entire dungeon world fades away into darkness.
             for(int i = 0; i < 90; ++i)
             {
                 int frame = combat_art::death_start + combat_art::pose_at(i, combat_art::death_ticks);
@@ -3858,12 +3881,149 @@ namespace
                 combat_probe.hp = _hp;
                 combat_probe.parts = 0;
                 _avatar.set_hero_variant(_save.active_hero);
-            _avatar.update(_motor, _tuning.dash_charges);
-                update_camera();
+                _avatar.update(_motor, i >= 58 ? 0 : _tuning.dash_charges);
+
+                if(i >= 24 && i <= 64)
+                {
+                    bn::bg_palettes::set_fade(bn::colors::black, bn::fixed(i - 24) / 40);
+                }
+                if(i == 58)
+                {
+                    // Dissolve the entire world around the fallen hero, leaving only the hero in the void
+                    _enemies.clear();
+                    _projectiles.clear();
+                    _thorns.clear();
+                    _pickups.clear();
+                    _props.clear();
+                    _giant_tree_parts.clear();
+                    _destructibles.clear();
+                    _doors.clear();
+                    _enemy_arrows.clear();
+                    _dither_masks.clear();
+                    _bolts.clear();
+                    _knives.clear();
+                    _flames.clear();
+                    _bombs.clear();
+                    _boomerangs.clear();
+                    _birds.clear();
+                    _spore_motes.clear();
+                    _loot.clear();
+                    _chest.reset();
+                    _hazard.reset();
+                    _hearts.clear();
+                    _ember_hud.clear();
+                    _level_hud.clear();
+                    _boss_bar.clear();
+                    _boss_name.clear();
+                    _banner.clear();
+                    _fx.clear();
+                    _impacts.clear();
+                    if(_canopy) _canopy->set_visible(false);
+                }
+
+                // Gently frame the fallen hero in the lower-center void beneath the dragon's gaze
+                bn::fixed_point want = project(_pos, 14) - bn::fixed_point(0, 26);
+                _cam_pos.set_x(_cam_pos.x() + (want.x() - _cam_pos.x()) / 8);
+                _cam_pos.set_y(_cam_pos.y() + (want.y() - _cam_pos.y()) / 8);
+                _camera.set_position(_cam_pos.x().round_integer(), _cam_pos.y().round_integer());
                 bn::core::update();
             }
 
-            fade_to_black(30);
+            // Act 2: The Ancient Ember Dragon emerges from the darkness to grant another chance at life.
+            bn::bg_palettes::set_transparent_color(bn::colors::black);
+            bn::bg_palettes::set_fade(bn::colors::black, 1);
+            bn::optional<bn::regular_bg_ptr> dragon_bg = bn::regular_bg_items::bg_dragon_resurrect.create_bg_optional(8, 48);
+            if(dragon_bg)
+            {
+                dragon_bg->set_priority(3);
+                dragon_bg->set_z_order(-1);  // covers dungeon BG3, sits cleanly behind fallen hero!
+            }
+
+            // Rising golden embers floating around the fallen hero
+            struct res_spark
+            {
+                bn::sprite_ptr spr;
+                bn::fixed x, y, vy;
+            };
+            bn::vector<res_spark, 6> sparks;
+            static constexpr int sx_init[6] = { -28, -16, -5, 7, 18, 29 };
+            for(int k = 0; k < 6; ++k)
+            {
+                bn::fixed sy = bn::fixed(36 - (k * 9) % 28);
+                if(auto sp = bn::sprite_items::ember.create_sprite_optional(sx_init[k], sy))
+                {
+                    sp->set_bg_priority(0);
+                    sp->set_z_order(-1001);
+                    sparks.push_back(res_spark{ bn::move(*sp), bn::fixed(sx_init[k]), sy, bn::fixed(0.45) + bn::fixed(k % 3) * bn::fixed(0.18) });
+                }
+            }
+
+            bn::vector<bn::sprite_ptr, 40> lines;
+            menu::fonts fonts;
+            static constexpr const char* blessings[4] = {
+                "Not yet, little spark... rise!",
+                "My flame still burns within you.",
+                "The ash is not your end. Wake!",
+                "Death cannot claim my ember.",
+            };
+            const char* line_text = blessings[_save.runs % 4];
+            _text.set_bg_priority(0);
+            _text.set_center_alignment();
+
+            for(int t = 0; t < 115; ++t)
+            {
+                if(t <= 32)
+                {
+                    bn::bg_palettes::set_fade(bn::colors::black, bn::fixed(32 - t) / 32);
+                }
+                if(t == 22)
+                {
+                    bn::sound_items::sfx_ember.play_optional(0.55, 0.75, 0);
+                    menu::color_text(_text, fonts.tiers[4]);
+                    (void) _text.generate_optional(0, 48, "THE EMBER DRAGON", lines);
+                    menu::plain_text(_text);
+                    (void) _text.generate_optional(0, 62, line_text, lines);
+                }
+                for(int k = 0; k < sparks.size(); ++k)
+                {
+                    sparks[k].y -= sparks[k].vy;
+                    if(sparks[k].y < -20) sparks[k].y = 42;
+                    sparks[k].spr.set_position(sparks[k].x + ((t / 8 + k) % 2), sparks[k].y);
+                }
+                bn::core::update();
+                if(t > 36 && (bn::keypad::a_pressed() || bn::keypad::start_pressed()))
+                {
+                    break;
+                }
+            }
+
+            // Act 3: Resurrection blaze — hero rises back up in golden fire and returns to Camp!
+            bn::sound_items::sfx_ember.play_optional(0.9, 1.15, 0);
+            for(int r = 0; r < 28; ++r)
+            {
+                // Reverse collapse poses so hero rises back to their feet
+                int rev = bn::max(0, 80 - r * 3);
+                int frame = (r < 20) ? (combat_art::death_start + combat_art::pose_at(rev, combat_art::death_ticks)) : 0;
+                _avatar.set_forced_frame(frame);
+                _avatar.update(_motor, 0);
+
+                for(int k = 0; k < sparks.size(); ++k)
+                {
+                    sparks[k].y -= sparks[k].vy * 3;
+                    sparks[k].spr.set_position(sparks[k].x, sparks[k].y);
+                }
+                bn::fixed flare = bn::fixed(r) / 27;
+                bn::bg_palettes::set_fade(bn::colors::white, flare);
+                bn::sprite_palettes::set_fade(bn::colors::white, flare);
+                bn::core::update();
+            }
+
+            lines.clear();
+            sparks.clear();
+            dragon_bg.reset();
+            menu::plain_text(_text);
+            _text.set_bg_priority(1);
+            fade_to_black(18);
         }
 
         // ---------------------------------------------------------------- boons
@@ -5080,6 +5240,187 @@ namespace
 
         bool sai_hero() const { return _save.active_hero == sai_art::variant; }
         bool rose_hero() const { return _save.active_hero == rose_art::variant; }
+        bool wren_hero() const { return _save.active_hero == wren_art::variant; }
+
+        void clear_bow()
+        {
+            _bow_arrows.clear();_bow_flashes.clear();_bow_fx_age=-1;
+            if(wren_hero()) {_swing_tick=-1;_swing_stage=0;_attack_queued=false;}
+            wren_art::probe.arrows=0;wren_art::probe.fx_parts=0;
+        }
+
+        void launch_bow(bool fan)
+        {
+            const dpad_dir& facing=dpad(_attack_x,_attack_y);
+            bn::fixed_point dir(facing.wx,facing.wy);
+            if(const enemy* target=throw_target(facing.screen_angle))
+                if(angle_gap(screen_angle_of(target->pos-_pos),facing.screen_angle)<=20)
+                    dir=from_angle(angle_between(_pos,target->pos),1);
+            bn::fixed angle=angle_between(bn::fixed_point(),dir);
+            int volley=++_bow_volley;
+            constexpr int spread[]={-24,-12,0,12,24};
+            for(int i=0;i<(fan?5:1);++i)
+            {
+                if(_bow_arrows.full()) break;
+                bn::fixed_point velocity=from_angle(angle+(fan?spread[i]:0),5);
+                int sprite_angle=screen_angle_of(velocity);
+                int frame=((sprite_angle*64+180)/360)%64;
+                if(!fx_fits(bn::sprite_items::wren_arrow,1,decor_reserve_tiles,frame)) break;
+                auto made=bn::sprite_items::wren_arrow.create_sprite_optional(0,0,frame);
+                if(!made) break;
+                made->set_camera(_camera);
+                int lift=fan?24:16;
+                bn::fixed_point origin=_pos+dir*8;
+                made->set_position(project(origin,lift));
+                _bow_arrows.push_back({bn::move(*made),origin,velocity,volley,20,lift});
+                ++wren_art::probe.launched;
+            }
+            if(fan) ++wren_art::probe.fans;else ++wren_art::probe.singles;
+            _bow_flashes.clear();_bow_fx_age=0;_bow_fx_origin=_pos;_bow_fx_fan=fan;
+            constexpr int indices[]={0,1,2,3,4,4,5,6,7};
+            _bow_fx_dir=indices[(_attack_y+1)*3+_attack_x+1];
+            bn::sound_items::sfx_slash.play_optional(fan?0.65:0.4,fan?1.3:1.6,0);
+        }
+
+        void update_bow_projectiles()
+        {
+            for(auto it=_bow_arrows.begin();it!=_bow_arrows.end();)
+            {
+                bool consumed=--it->life<0;
+                // Two swept samples per tick keep fast arrows from crossing
+                // small victims or narrow walls between collision checks.
+                for(int sample=0;sample<2 && !consumed;++sample)
+                {
+                    it->pos+=it->velocity/2;
+                    if(_room.blocks_projectile(it->pos))
+                    {consumed=true;++wren_art::probe.wall_hits;break;}
+                    for(destructible_prop& prop:_destructibles)
+                        if(prop.state==0 && dist2(it->pos,prop.pos)<10*10)
+                        {shatter_destructible(prop);consumed=true;break;}
+                    if(consumed) break;
+                    for(arena_prop& prop:_props)
+                        if(!prop.destroyed && dist2(it->pos,prop.pos)<(prop_radius+2)*(prop_radius+2))
+                        {
+                            if(prop.hp>0 || prop.is_rune_switch) hit_arena_prop(prop);
+                            consumed=true;break;
+                        }
+                    if(consumed) break;
+                    for(enemy& e:_enemies)
+                    {
+                        int r=radius(e.kind)+3;
+                        if(e.spawn>0 || e.hp<=0 || dist2(it->pos,e.pos)>r*r) continue;
+                        consumed=true;
+                        // A rolling history also rejects an old fan arrow
+                        // arriving after a newer single has already hit.
+                        int advance=it->volley-e.last_wren_volley;
+                        if(advance>0)
+                        {
+                            e.wren_volley_hits=advance>=32?0:e.wren_volley_hits<<advance;
+                            e.last_wren_volley=it->volley;
+                        }
+                        int age=e.last_wren_volley-it->volley;
+                        if(age>=32 || (e.wren_volley_hits&(1u<<age))) {++wren_art::probe.duplicate_blocks;break;}
+                        e.wren_volley_hits|=1u<<age;
+                        if(block_knight(e,it->pos,true)) {++wren_art::probe.armor_blocks;break;}
+                        int damage=bn::max(1,(_damage+1)/2);
+                        e.hp-=hero_hit(damage,_gear[gear_stat::damage]+_gear[gear_stat::knife]);
+                        wren_art::probe.last_damage=_last_hit_damage;
+                        ++wren_art::probe.hits;++combat_probe.hits;
+                        strike_feedback(e,impact_beat::ranged,it->volley,4);
+                        e.flash=6;
+                        if(!is_boss(e.kind)) e.knock=it->velocity/3;
+                        on_strike_hit(e);trigger_stormcall(e.pos,nullptr);
+                        bn::sound_items::sfx_hit.play_optional(0.45,1.5,0);
+                        break;
+                    }
+                }
+                if(consumed) it=_bow_arrows.erase(it);
+                else
+                {
+                    it->sprite.set_position(project(it->pos,it->lift));
+                    it->sprite.set_z_order(depth_z(it->pos)-2);++it;
+                }
+            }
+            wren_art::probe.arrows=_bow_arrows.size();
+            wren_art::probe.peak_arrows=bn::max(wren_art::probe.peak_arrows,_bow_arrows.size());
+            if(_bow_fx_age>=0)
+            {
+                int lifetime=_bow_fx_fan?11:7;
+                if(_bow_fx_age>=lifetime) {_bow_flashes.clear();_bow_fx_age=-1;}
+                else
+                {
+                    int pose=_bow_fx_fan?combat_art::pose_at(_bow_fx_age,wren_art::fan_fx_ticks):
+                                              combat_art::pose_at(_bow_fx_age,wren_art::single_fx_ticks);
+                    int frame=(_bow_fx_fan?48:0)+_bow_fx_dir*6+pose;
+                    const bn::sprite_item* items[]={&bn::sprite_items::wren_snap_0,&bn::sprite_items::wren_snap_1};
+                    bool fits=fx_fits(*items[0],2,decor_reserve_tiles,frame);
+                    if(!fits) {_bow_flashes.clear();++wren_art::probe.fx_skipped;}
+                    else
+                    {
+                        while(_bow_flashes.size()<2)
+                        {
+                            auto made=items[_bow_flashes.size()]->create_sprite_optional(0,0,frame);
+                            if(!made) {_bow_flashes.clear();break;}
+                            made->set_camera(_camera);_bow_flashes.push_back(bn::move(*made));
+                        }
+                        constexpr int angles[]={153,90,27,180,0,207,270,333};
+                        int angle=angles[_bow_fx_dir];
+                        int travel=(_bow_fx_fan?-3:9)+_bow_fx_age*(_bow_fx_fan?3:2);
+                        bn::fixed_point center=project(_bow_fx_origin,_bow_fx_fan?24:16)+
+                            bn::fixed_point(bn::degrees_lut_cos(angle)*travel,-bn::degrees_lut_sin(angle)*travel);
+                        for(int i=0;i<_bow_flashes.size();++i)
+                        {
+                            if(auto tiles=items[i]->tiles_item().create_tiles_optional(frame)) _bow_flashes[i].set_tiles(*tiles);
+                            _bow_flashes[i].set_position(center+bn::fixed_point(0,i?16:-16));
+                            _bow_flashes[i].set_z_order(depth_z(_bow_fx_origin)-1);
+                        }
+                    }
+                    ++_bow_fx_age;
+                }
+            }
+            wren_art::probe.fx_parts=_bow_flashes.size();
+        }
+
+        void update_wren_combat()
+        {
+            if(_motor.dash_started())
+            {
+                if(_swing_tick>=0) ++wren_art::probe.cancels;
+                cancel_combo();_swing_tick=-1;_bow_flashes.clear();_bow_fx_age=-1;
+                bn::sound_items::sfx_dash.play_optional(0.45);
+            }
+            if(_combo_window>0 && --_combo_window==0) _combo_stage=0;
+            // R is an alternate bow trigger until a distinct secondary is designed.
+            if((pressed(1)||pressed(4)) && _hp>0 && !_motor.dashing()) _attack_queued=true;
+            if(_attack_queued && _hp>0 && !_motor.dashing() && _swing_tick<0)
+            {
+                _attack_queued=false;
+                _combo_stage=_combo_stage>=1 && _combo_stage<4?_combo_stage+1:1;
+                _swing_stage=_combo_stage;_swing_tick=0;
+                _attack_x=_motor.face_x();_attack_y=_motor.face_y();
+                ++_swing_id;
+                if(_combo_stage==4) ++combo_probe.finishers;else ++combo_probe.normals;
+                _combo_window=wren_art::duration(_swing_stage==4)+combo_grace_ticks;
+            }
+            if(_invuln>0) --_invuln;
+            if(_hit_flash>0) --_hit_flash;
+            if(_swing_tick==wren_art::release(_swing_stage==4)) launch_bow(_swing_stage==4);
+            update_bow_projectiles();
+            bool blink=_invuln>0 && !_motor.dashing() && (_invuln/3)%2;
+            _avatar.update(_motor,_tuning.dash_charges,_hit_flash>0,blink,_swing_tick,_attack_x,_attack_y,
+                           -1,0,-1,-1,_swing_stage);
+            combat_probe.body_frame=_avatar.frame_index();combat_probe.hp=_hp;combat_probe.parts=_bow_flashes.size();
+            combat_probe.active=_swing_tick>=0;combat_probe.tick=_swing_tick;
+            combo_probe.stage=_combo_stage;combo_probe.queued=_attack_queued;
+            wren_art::probe.shot_tick=_swing_tick;wren_art::probe.stage=_swing_stage;
+            wren_art::probe.free_tiles=bn::sprite_tiles::available_tiles_count();
+            wren_art::probe.min_free_tiles=bn::min(wren_art::probe.min_free_tiles,wren_art::probe.free_tiles);
+            if(_swing_tick>=0 && ++_swing_tick>=wren_art::duration(_swing_stage==4))
+            {
+                _swing_tick=-1;
+                if(_swing_stage==4) {_combo_stage=0;_combo_window=0;}
+            }
+        }
         int hero_landing_tick() const { return rose_hero() ? rose_art::landing_tick : sai_hero() ? sai_art::landing_tick : combo_art::landing_tick; }
         int hero_spin_duration() const { return rose_hero() ? rose_art::spin_duration : sai_hero() ? sai_art::spin_duration : combo_art::duration; }
         int hero_spin_travel(int tick) const
@@ -5365,6 +5706,8 @@ namespace
                 return;
             }
 
+            if(wren_hero()) {update_wren_combat();return;}
+
             bool lunge = _motor.dash_started() && _spin_tick < 0 && _combo_window > 0 &&
                          (_combo_stage == 2 || _combo_stage == 3);
             if(lunge)
@@ -5552,6 +5895,7 @@ namespace
 
         void start_fall()
         {
+            clear_bow();
             cancel_combo();
             _fall_tick = 0;
             _invuln = hero_avatar::fall_frames + 1;
