@@ -394,6 +394,11 @@ motion. Two things keep crowded fights moving:
 - **Slow sums are spread out.** The map foes use to find their way to the hero is
   redone over about five frames (`level::update`) while the old one serves; done
   at once it was the most common cause of a dropped frame.
+- **Shots do as little as they can.** Anything that flies checks distances with
+  `within`, sets its draw order with `fly_z` (each change sorts the sprites again)
+  and shows frames with `set_frame`, which does nothing if the frame is up already.
+  Shots add up: with 8 foes, 24 of them and every power-up at its best still slow
+  the game a little, so be careful with patterns of more than about 24.
 
 A foe on foot costs about 3.5% of a frame, big or small; the stone thrower a
 little more, for its stones. Test: `node scripts/tests/test_pace_rom.mjs`.

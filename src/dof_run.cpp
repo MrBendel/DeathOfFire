@@ -687,6 +687,28 @@ namespace
         return dx * dx + dy * dy;
     }
 
+    // Whether two points are less than r apart. Most aren't even close, and
+    // those cost no multiplications: use it for shots against many things.
+    bool within(const bn::fixed_point& a, const bn::fixed_point& b, int r)
+    {
+        int far = r << 12;
+        int dx = a.x().data() - b.x().data();
+        if(dx >= far || dx <= -far) return false;
+        int dy = a.y().data() - b.y().data();
+        if(dy >= far || dy <= -far) return false;
+        dx >>= 6;
+        dy >>= 6;
+        return dx * dx + dy * dy < r * r << 12;
+    }
+
+    // Draw order for small things that fly about. Changing it means sorting
+    // the sprites again, so one or two steps out (a few pixels) will do.
+    void fly_z(bn::sprite_ptr& sprite, int z)
+    {
+        int off = sprite.z_order() - z;
+        if(off > 2 || off < -2) sprite.set_z_order(z);
+    }
+
     bn::fixed angle_between(const bn::fixed_point& from, const bn::fixed_point& to)
     {
         bn::fixed a = bn::degrees_atan2((to.y() - from.y()).round_integer(), (to.x() - from.x()).round_integer());
@@ -4979,7 +5001,7 @@ namespace
                         k.pos = _pos + off;
                         k.sprite.set_position(project(k.pos, 14));
                         set_frame(k.sprite, bn::sprite_items::vfx_knife, 0);
-                        k.sprite.set_z_order(depth_z(k.pos) - 2);
+                        fly_z(k.sprite, depth_z(k.pos) - 2);
                         bn::fixed rot = ang + 90;
                         if(rot >= 360)
                         {
@@ -5028,7 +5050,7 @@ namespace
                         k.pos += k.vel;
                         --k.timer;
                         k.sprite.set_position(project(k.pos, 14));
-                        k.sprite.set_z_order(depth_z(k.pos) - 2);
+                        fly_z(k.sprite, depth_z(k.pos) - 2);
 
                         bool hit = _room.blocks_projectile(k.pos);
                         for(enemy& e : _enemies)
@@ -5037,7 +5059,7 @@ namespace
                             {
                                 continue;
                             }
-                            if(dist2(k.pos, e.pos) < (radius(e.kind) + 8) * (radius(e.kind) + 8))
+                            if(within(k.pos, e.pos, radius(e.kind) + 8))
                             {
                                 if(knight_armored(e)) continue;
                                 e.hp -= 2 + _knife_lvl;
@@ -5072,7 +5094,7 @@ namespace
                         {
                             continue;
                         }
-                        if(dist2(it->pos, e.pos) < 16 * 16)
+                        if(within(it->pos, e.pos, 16))
                         {
                             if(knight_armored(e)) continue;
                             e.hp -= 2;
@@ -5147,7 +5169,7 @@ namespace
                     bn::fixed arc_z = bn::fixed(4 * 26) * t * (bn::fixed(1) - t);
                     it->sprite.set_position(project(it->pos, 8 + arc_z.round_integer()));
                     it->shadow.set_position(project(it->pos, 2));
-                    it->sprite.set_z_order(depth_z(it->pos) - 4);
+                    fly_z(it->sprite, depth_z(it->pos) - 4);
                     set_frame(it->sprite, bn::sprite_items::vfx_gadgets, (it->tick / 6) % 2);
                     ++it;
                 }
@@ -5263,7 +5285,7 @@ namespace
                 }
 
                 it->sprite.set_position(project(it->pos, 14));
-                it->sprite.set_z_order(depth_z(it->pos) - 3);
+                fly_z(it->sprite, depth_z(it->pos) - 3);
                 set_frame(it->sprite, bn::sprite_items::vfx_gadgets, 2 + ((it->tick / 3) % 4));
 
                 for(enemy& e : _enemies)
@@ -5271,7 +5293,7 @@ namespace
                     if(e.spawn > 0 || e.hp <= 0 || e.status.boom_pass == uint16_t(it->pass_id)) continue;
                     if(e.kind == enemy_kind::thornhide && e.state == 8) continue;
                     int r = radius(e.kind) + 10;
-                    if(dist2(it->pos, e.pos) <= r * r)
+                    if(within(it->pos, e.pos, r))
                     {
                         e.status.boom_pass = uint16_t(it->pass_id);
                         if(knight_armored(e)) continue;
@@ -5386,7 +5408,7 @@ namespace
                         int flap = ((_nature_anim + idx * 5) / 8) % 2;
                         int bob = flap ? 2 : 0;
                         b.sprite.set_position(project(b.pos, 22 + bob));
-                        b.sprite.set_z_order(depth_z(b.pos) - 4);
+                        fly_z(b.sprite, depth_z(b.pos) - 4);
                         set_frame(b.sprite, bn::sprite_items::vfx_nature, flap);
                     }
                     else
@@ -5400,7 +5422,7 @@ namespace
                         }
                         int flap = ((_nature_anim + idx * 3) / 4) % 2;
                         b.sprite.set_position(project(b.pos, 18));
-                        b.sprite.set_z_order(depth_z(b.pos) - 4);
+                        fly_z(b.sprite, depth_z(b.pos) - 4);
                         set_frame(b.sprite, bn::sprite_items::vfx_nature, flap);
 
                         bool hit = _room.blocks_projectile(b.pos);
@@ -5409,7 +5431,7 @@ namespace
                             if(e.spawn > 0 || e.hp <= 0) continue;
                             if(e.kind == enemy_kind::thornhide && e.state == 8) continue;
                             int r = radius(e.kind) + 9;
-                            if(dist2(b.pos, e.pos) <= r * r)
+                            if(within(b.pos, e.pos, r))
                             {
                                 if(knight_armored(e)) continue;
                                 e.hp -= 2 + _flock_lvl;
@@ -5440,7 +5462,7 @@ namespace
                     if(ang >= 360) ang -= 360;
                     bn::fixed_point mp = _pos + from_angle(ang, bn::fixed(spore_r));
                     _spore_motes[i].set_position(project(mp, 6 + (((_nature_anim / 10) + i) % 2)));
-                    _spore_motes[i].set_z_order(depth_z(mp) + 1);
+                    fly_z(_spore_motes[i], depth_z(mp) + 1);
                     set_frame(_spore_motes[i], bn::sprite_items::vfx_nature, 2 + (((_nature_anim / 12) + i) % 2));
                 }
 
@@ -5572,7 +5594,7 @@ namespace
                 else
                 {
                     it->sprite.set_position(project(it->pos,it->lift));
-                    it->sprite.set_z_order(depth_z(it->pos)-2);++it;
+                    fly_z(it->sprite,depth_z(it->pos)-2);++it;
                 }
             }
             wren_art::probe.arrows=_bow_arrows.size();
@@ -8586,7 +8608,7 @@ namespace
                 }
                 else --it->launch_delay;
                 it->sprite.set_position(project(it->pos, it->thorn ? 6 : it->debris ? 5 + it->launch_delay / 3 : fireball_lift));
-                it->sprite.set_z_order(depth_z(it->pos) - 1);
+                fly_z(it->sprite, depth_z(it->pos) - 1);
                 if(it->thorn)
                 {
                     it->sprite.set_visible(airborne);
@@ -8602,7 +8624,7 @@ namespace
                 bool hit_prop = false;
                 for(const arena_prop& pr : _props)
                 {
-                    if(dist2(it->pos, pr.pos) < 12 * 12)
+                    if(within(it->pos, pr.pos, 12))
                     {
                         hit_prop = true;
                         break;
@@ -8614,7 +8636,7 @@ namespace
                            it->pos.x() < -run_arena_r - 4 || it->pos.x() > run_arena_r + 4 ||
                            it->pos.y() < -run_arena_r - 4 || it->pos.y() > run_arena_r + 4;
 
-                if(airborne && _hp > 0 && dist2(it->pos, _pos) < 6 * 6)
+                if(airborne && _hp > 0 && within(it->pos, _pos, 6))
                 {
                     int old_hp = _hp;
                     hurt_hero();

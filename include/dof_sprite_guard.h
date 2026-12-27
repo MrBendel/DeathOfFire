@@ -129,6 +129,12 @@ namespace dof
     // of stopping the game.
     inline bool set_frame(bn::sprite_ptr& sprite, const bn::sprite_item& item, int frame)
     {
+        // Mostly it's showing already, and looking its tiles up again is slow.
+        if(bn::optional<bn::span<const bn::tile>> shown = sprite.tiles().tiles_ref())
+        {
+            if(shown->data() == item.tiles_item().graphics_tiles_ref(frame).data()) return true;
+        }
+
         if(bn::optional<bn::sprite_tiles_ptr> tiles = item.tiles_item().create_tiles_optional(frame))
         {
             sprite.set_tiles(bn::move(*tiles));
