@@ -15,6 +15,10 @@
 #include "dof_sai_art.h"
 #include "dof_rose_art.h"
 #include "dof_wren_art.h"
+#include "dof_tor_art.h"
+#include "bn_sprite_items_hero_tor.h"
+#include "bn_memory.h"
+#include "bn_array.h"
 #include "bn_sprite_items_hero_wren.h"
 #include "bn_sprite_items_hero_rose.h"
 #include "bn_sprite_items_rose_ring_back.h"
@@ -42,6 +46,8 @@ fall_anim_probe_t fall_anim_probe;
 gait_probe_t gait_probe;
 sai_art::probe_t sai_art::probe;
 wren_art::probe_t wren_art::probe;
+tor_art::probe_t tor_art::probe;
+BN_DATA_EWRAM_BSS bn::array<bn::tile,64> tor_body_buffer;
 static_assert(hero_avatar::fall_frames == fall_art::total_ticks);
 
 namespace
@@ -87,20 +93,30 @@ void hero_avatar::set_hero_variant(int variant)
     _variant = variant;
     clear_effects();
     _spin_sprite.reset();
+    _tor_shown=-1;
+    if(variant==tor_art::variant)
+    {
+        const auto& item=bn::sprite_items::hero_tor;
+        bn::memory::copy(item.tiles_item().tiles_ref()[0],64,tor_body_buffer[0]);
+        bn::sprite_tiles_item tiles(bn::span<const bn::tile>(tor_body_buffer.data(),64),bn::bpp_mode::BPP_4);
+        bn::sprite_item streamed(item.shape_size(),tiles,item.palette_item());
+        _sprite.set_item(streamed,0);
+        return;
+    }
     if(variant == wren_art::variant)
     {
-        _sprite.set_tiles(bn::sprite_items::hero_wren.tiles_item(),0);
+        _sprite.set_item(bn::sprite_items::hero_wren,0);
         _sprite.set_palette(bn::sprite_items::hero_wren.palette_item());
         return;
     }
     if(variant == sai_art::variant || variant == rose_art::variant)
     {
         const bn::sprite_item& item = variant == rose_art::variant ? bn::sprite_items::hero_rose : bn::sprite_items::hero_sai;
-        _sprite.set_tiles(item.tiles_item(), 0);
+        _sprite.set_item(item, 0);
         _sprite.set_palette(item.palette_item());
         return;
     }
-    _sprite.set_tiles(bn::sprite_items::hero_ash.tiles_item(), 0);
+    _sprite.set_item(bn::sprite_items::hero_ash, 0);
     if(variant == 1)
     {
         _sprite.set_palette(companion_palette);
@@ -449,12 +465,84 @@ void hero_avatar::_update_wren(const hero_motor& motor, int max_charges, bool fl
     palette_probe.free_sprites=bn::sprites::available_items_count();
 }
 
+void hero_avatar::_update_tor(const hero_motor& motor,int max_charges,bool flash,bool blink,
+                              int attack_tick,int fx,int fy,int stage)
+{
+    ++_tick;const auto& body=bn::sprite_items::hero_tor;const auto& pos=motor.pos();
+    bool rear=fy<0;int frame=(rear?2:0)+(_tick/24)%2,state=0,lift=0;
+    if(motor.speed()>bn::fixed(.15))
+    {
+        if(_has_last_pos)
+        {
+            bn::fixed_point delta=pos-_last_pos;
+            if(bn::abs(delta.x())<8 && bn::abs(delta.y())<8)
+                _anim+=bn::fixed(bn::sqrt((delta.x()*delta.x()+delta.y()*delta.y())*256))/16/
+                    direction_scale(fx,fy,tuning().screen_even_pct);
+        }
+        int pose=(_anim/gait::distance_per_pose).integer()%6;
+        frame=(rear?10:fx==0?16:4)+pose;state=1;
+        gait_probe.pose=pose;gait_probe.view=rear?2:fx==0?1:0;
+    }
+    else _anim=0;
+    if(attack_tick>=0)
+    {
+        if(stage==4 || stage==tor_art::late_stage)
+        {
+            int age=attack_tick-(stage==tor_art::late_stage?5:0);
+            frame=age<0?(rear?68:50)+(attack_tick<2?2:3):
+                (rear?88:80)+combat_art::pose_at(age,tor_art::spin_ticks);
+            state=3;
+        }
+        else
+        {
+            int pose=stage==tor_art::launch_stage?combat_art::pose_at(attack_tick,tor_art::release_ticks):
+                stage==3?combat_art::pose_at(attack_tick,tor_art::swipe3_ticks):
+                stage==2?combat_art::pose_at(attack_tick,tor_art::swipe2_ticks):
+                         combat_art::pose_at(attack_tick,tor_art::swipe1_ticks);
+            int base=stage==tor_art::launch_stage?(rear?68:50):stage==3?(rear?74:44):
+                     stage==2?(rear?62:38):(rear?56:32);
+            frame=base+pose;state=2;
+        }
+    }
+    if(motor.dashing()) {frame=rear?11:23;state=7;}
+    if(_forced_frame>=0) {frame=_forced_frame==0?0:26+bn::clamp(_forced_frame-combat_art::death_start,0,3);state=5;}
+    if(_fall_tick>=0) {frame=_fall_tick<8?24:25;lift=-bn::min(36,_fall_tick*_fall_tick/16);state=6;}
+    if(flash && state<2)frame=22;
+    if(frame!=_tor_shown)
+    {
+        bn::memory::copy(body.tiles_item().tiles_ref()[frame*64],64,tor_body_buffer[0]);
+        bn::sprite_tiles_ptr tiles=_sprite.tiles();tiles.reload_tiles_ref();_tor_shown=frame;
+    }
+    _sprite.set_palette(flash?_ghost_palette:body.palette_item().create_palette());
+    _sprite.set_horizontal_flip(fx<0);_sprite.set_position(snap(project(pos,21+lift)));
+    _sprite.set_z_order(depth_z(pos));_sprite.set_visible(!blink && (_fall_tick<0 || _fall_tick<20));
+    _shadow.set_position(snap(project(pos)));_shadow.set_visible(_fall_tick<0);
+    if(motor.dash_started())_fx.spawn(fx_kind::dash_dust,pos,fx<0,2);
+    if(motor.dash_ended())_fx.spawn(fx_kind::step_dust,pos,fx<0,2);
+    _shown_frame=frame;_last_pos=pos;_has_last_pos=true;_spin_sprite.reset();
+    _fx.update();_update_pips(motor.charges(),max_charges);
+    gait_probe.lift=0;gait_probe.frame=frame;gait_probe.sprite_y=_sprite.y().round_integer();
+    gait_probe.ground_y=project(pos).y().round_integer();
+    tor_art::probe.variant=_variant;tor_art::probe.frame=frame;tor_art::probe.state=state;
+    tor_art::probe.body_tile_id=_sprite.tiles().id();
+    palette_probe.used_colors=bn::sprite_palettes::used_colors_count();
+    palette_probe.peak_colors=bn::max(palette_probe.peak_colors,palette_probe.used_colors);
+    palette_probe.free_tiles=bn::sprite_tiles::available_tiles_count();
+    palette_probe.min_free_tiles=bn::min(palette_probe.min_free_tiles,palette_probe.free_tiles);
+    palette_probe.free_sprites=bn::sprites::available_items_count();
+}
+
 void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, bool blink,
                          int attack_tick, int attack_face_x, int attack_face_y,
                          int throw_tick, int throw_face_x, int throw_face_y, int spin_tick,
                          int swing_stage, int slash_level)
 {
     sai_art::probe.variant = _variant;
+    if(_variant==tor_art::variant)
+    {
+        int fx=attack_tick>=0?attack_face_x:motor.face_x();int fy=attack_tick>=0?attack_face_y:motor.face_y();
+        _update_tor(motor,max_charges,flash,blink,attack_tick,fx,fy,swing_stage);return;
+    }
     if(_variant==wren_art::variant)
     {
         int fx=attack_tick>=0?attack_face_x:motor.face_x();

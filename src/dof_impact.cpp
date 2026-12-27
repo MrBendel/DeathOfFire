@@ -19,7 +19,7 @@ namespace dof
         {
             if(kind == 1) return bn::sprite_items::impact_chunks;
             if(kind == 2) return bn::sprite_items::impact_chips;
-            int weapon = impact_art::hero_weapon[bn::clamp(e.hero, 0, 4)];
+            int weapon = impact_art::hero_weapon[bn::clamp(e.hero, 0, 5)];
             if(weapon == 1) return bn::sprite_items::impact_cross;
             if(weapon == 2) return bn::sprite_items::impact_edge;
             return bn::sprite_items::impact_needle;

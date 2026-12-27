@@ -8,12 +8,12 @@ const ints=(name,n)=>readInts(emu,name,n),p=()=>ints('wren_art::probe',21);
 const step=b=>{emu.setButtons(b||0);emu.step();return p();};
 const idle=n=>{for(let i=0;i<n;i++)step();};
 emu.reset();idle(240);
-assert.equal(ints('camp_roster_probe',20)[2],(1<<2)|(1<<3)|(1<<4));
+assert.equal(ints('camp_roster_probe',20)[2],(1<<2)|(1<<3)|(1<<4)|(1<<5));
 const campFrames=new Set();for(let i=0;i<130;i++){step();campFrames.add(ints('camp_roster_probe',20)[17]);}
 assert.equal(campFrames.size,6,'Wren braids cord at the campfire');
 saveScreenshot(emu,`${out}/camp.png`,2);
 selectCampHero(emu,4);
-assert.equal(ints('camp_roster_probe',4)[3],3,'Three inactive warriors remain seated');
+assert.equal(ints('camp_roster_probe',4)[3],4,'Four inactive warriors remain seated');
 const idleFrames=new Set();for(let i=0;i<60;i++){step();idleFrames.add(p()[1]);}
 assert.equal(idleFrames.size,2,'Standing idle breathes');
 const save=emu.sram().slice();new DataView(save.buffer,save.byteOffset).setInt32(28,4,true);

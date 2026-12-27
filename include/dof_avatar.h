@@ -43,7 +43,7 @@ namespace dof
             _sprite.set_blending_enabled(occluded);
         }
 
-        // 0 = Sky, 1 = retired Kael, 2 = Sai, 3 = Rose, 4 = Wren.
+        // 0 = Sky, 1 = retired Kael, 2 = Sai, 3 = Rose, 4 = Wren, 5 = Tor.
         void set_hero_variant(int variant);
 
         void clear_effects();
@@ -84,6 +84,7 @@ namespace dof
         int _tick = 0;
         int _dash_tick = 0;
         int _variant = 0;
+        int _tor_shown = -1;
         bn::vector<bn::sprite_ptr, 4> _sai_rings;
         int _sai_ring_age[2] = { -1000, -1000 };
         bool _sai_ring_spin[2] = { false, false };
@@ -93,6 +94,8 @@ namespace dof
                          int spin_tick, int swing_stage, int slash_level);
         void _update_wren(const hero_motor& motor, int max_charges, bool flash, bool blink,
                           int attack_tick, int face_x, int face_y, int stage);
+        void _update_tor(const hero_motor& motor,int max_charges,bool flash,bool blink,
+                         int attack_tick,int face_x,int face_y,int stage);
 
         void _update_pips(int charges, int max_charges);
     };

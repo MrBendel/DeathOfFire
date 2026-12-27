@@ -1,0 +1,11 @@
+{
+  "kind":"previous_physical_axe_frames",
+  "samples":[
+    {"delay_ticks":1,"opacity":150},
+    {"delay_ticks":2,"opacity":90},
+    {"delay_ticks":3,"opacity":42}
+  ],
+  "max_trail_sprites":3,
+  "clear_at_catch":true,
+  "status":"composited_art_preview_not_runtime"
+}

@@ -11,6 +11,7 @@
 // colossal redwoods, not both), and check this after adding any.
 import assert from 'node:assert/strict';
 import { loadRom, BTN, setOutToGlade } from '../../harness/node.mjs';
+import {selectCampHero} from './camp_hero_helpers.mjs';
 
 // What a room needs left after its props (and, in the first room, the chest
 // and its prompt): two elites changing pose, the spin and a card reveal at
@@ -33,7 +34,12 @@ const run = (n, b = 0) => { for (let i = 0; i < n; i++) { emu.setButtons(b); emu
 const tap = b => { run(2, b); run(2); };
 
 emu.reset();
-for (let i = 0; i < 330; i++) { emu.setButtons(setOutToGlade(i)); emu.step(); }
+const selectedHero=Number(process.env.DOF_TEST_HERO||0);
+if(selectedHero){
+ run(240);selectCampHero(emu,selectedHero);tap(BTN.START);run(60,BTN.L);run(80);
+}else{
+ for (let i = 0; i < 330; i++) { emu.setButtons(setOutToGlade(i)); emu.step(); }
+}
 
 const seen = new Map();
 for (let k = 0; k < NAMES.length; k++) {

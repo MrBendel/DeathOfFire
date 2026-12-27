@@ -15,6 +15,9 @@ namespace dof
         int wren_frame = -1;
         int wren_x = 0;
         int wren_y = 0;
+        int tor_frame = -1;
+        int tor_x = 0;
+        int tor_y = 0;
     };
     extern camp_roster_probe_t camp_roster_probe;
 }

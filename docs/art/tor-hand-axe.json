@@ -1,0 +1,10 @@
+{
+  "weapon_source":"art/source/hero_tor/v004-hand-axe/axe.png",
+  "output_directory":"build/hero-tor-hand-axe-snappier",
+  "body_ticks":[5,4,6,6,6,6,4,7],
+  "weapon_footprint":[20,18],
+  "weapon_self_turns":4,
+  "grip_center_x":67,
+  "loop_ticks":132,
+  "status":"compact_double_bit_axe_snappier_orbit_art_study_not_runtime"
+}

@@ -10,9 +10,9 @@ export function readInts(emu,name,n) {
 export function selectCampHero(emu,id) {
   const step=b=>{emu.setButtons(b);emu.step();};
   const idle=n=>{for(let i=0;i<n;i++)step(0);};
-  let roster=readInts(emu,'camp_roster_probe',20);
+  let roster=readInts(emu,'camp_roster_probe',23);
   if(roster[0]===id)return;
-  const wx=roster[id===4?18:9+id]/4096,wy=roster[id===4?19:13+id]/4096;
+  const wx=roster[id===5?21:id===4?18:9+id]/4096,wy=roster[id===5?22:id===4?19:13+id]/4096;
   const target=[wx-wy,(wx+wy)/2+8];
   function position(){const p=readInts(emu,'motor_probe',2);return [(p[0]-p[1])/4096,(p[0]+p[1])/8192+8];}
   function move(x,y,approach=false) {

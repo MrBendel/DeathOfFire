@@ -29,9 +29,11 @@
     "kael": { "id": 1, "name": "Kael", "weapon": "dagger", "palette": "companion_palette" },
     "sai": { "id": 2, "name": "Sai", "weapon": "sai", "palette": "hero_sai" },
     "rose": { "id": 3, "name": "Rose", "weapon": "sword", "palette": "hero_rose" },
-    "wren": { "id": 4, "name": "Wren", "weapon": "bow", "palette": "hero_wren" }
+    "wren": { "id": 4, "name": "Wren", "weapon": "bow", "palette": "hero_wren" },
+    "tor": { "id": 5, "name": "Tor", "weapon": "axe", "palette": "hero_tor" }
   },
   "weapons": {
+    "axe": { "contact": "contact_edge", "visual": "broad ivory axe edge", "motions": { "normal": "cut", "heavy": "cleave", "spin": "cut", "ranged": "cut" } },
     "bow": {
       "contact": "contact_needle",
       "visual": "narrow ivory arrow impact",

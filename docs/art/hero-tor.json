@@ -1,0 +1,16 @@
+{
+  "name":"hero_tor_concept",
+  "display_name":"Tor / axe warrior concept",
+  "source":"../../art/source/hero_tor/v001-concept/concept.png",
+  "grid":[2,2],
+  "frame_size":[64,64],
+  "source_anchor":[0.44,0.985],
+  "target_anchor":[32,53],
+  "scale":0.0546,
+  "resample":"box",
+  "alpha_threshold":128,
+  "palette":["#f800f8","#302838","#504058","#786880","#405068","#687888","#98a0a8","#d0d0c8","#f8f0d8","#986040","#c08858","#e8b880","#584838","#806048","#b88840","#e0b860"],
+  "clips":[{"name":"concept","cells":[0,1,2,3],"source_anchors":[[0.44,0.985],[0.52,0.985],[0.40,0.985],[0.59,0.985]],"ticks_60hz":[24,24,24,24],"loop":false}],
+  "status":"concept_study_not_runtime",
+  "preview_note":"Body matches current32px warriors;64px canvas includes axe reach and overhead windup. Production body/weapon separation remains to be designed."
+}

@@ -10,15 +10,15 @@ const roster=()=>readInts(emu,'camp_roster_probe',17);
 const saveHero=()=>{const s=emu.sram().slice();return new DataView(s.buffer,s.byteOffset).getInt32(44,true);};
 emu.reset();idle(240);
 assert.equal(roster()[0],0);
-assert.equal(roster()[2],(1<<2)|(1<<3)|(1<<4),'Sai, Rose and Wren rest around the fire from the start');
+assert.equal(roster()[2],(1<<2)|(1<<3)|(1<<4)|(1<<5),'Sai, Rose, Wren and Tor rest around the fire from the start');
 const frames=[new Set(),new Set(),new Set(),new Set()];
 for(let i=0;i<160;i++) {step();const p=roster();for(let j=0;j<4;j++)if(p[5+j]>=0)frames[j].add(p[5+j]);}
 assert.equal(frames[2].size,4,'Whittling animates');assert.equal(frames[3].size,4,'Book reading animates');
 saveScreenshot(emu,`${out}/start.png`,3);
-for(const hero of [2,3,4,0,3,2,0]) {
+for(const hero of [2,3,4,5,0,3,2,0]) {
   const previous=roster()[0];selectCampHero(emu,hero);
   const p=roster();
-  assert.equal(p[3],3);
+  assert.equal(p[3],4);
   assert.ok(p[2]&(1<<previous),'Previous controlled warrior returns to their seat');
   assert.equal(p[2]&(1<<hero),0,'Controlled warrior leaves their seat');
   assert.equal(saveHero(),hero,'Selection saved without changing the save layout');
@@ -30,12 +30,12 @@ assert.equal(saveHero(),active,'Menus no longer cycle heroes');tap(BTN.B);
 selectCampHero(emu,3);const saved=emu.sram().slice();
 emu.reset();emu.setSram(saved);idle(240);
 assert.equal(roster()[0],3,'Rose persists through boot');
-assert.equal(roster()[2],(1<<0)|(1<<2)|(1<<4));
+assert.equal(roster()[2],(1<<0)|(1<<2)|(1<<4)|(1<<5));
 let sky=new Set();for(let i=0;i<130;i++){step();sky.add(roster()[5]);}
 assert.equal(sky.size,4,'Sky warms her hands while inactive');
 // Camp progression keeps four original warriors and excludes the retired swap.
 tap(BTN.R);tap(BTN.R);tap(BTN.R);
 assert.equal(roster()[2]&(1<<1),0,'No palette-swap Kael at campfire');
-assert.equal(roster()[3],3,'Three inactive warriors seated around fire');
+assert.equal(roster()[3],4,'Four inactive warriors seated around fire');
 fs.writeFileSync(`${out}/results.json`,JSON.stringify({switches:roster()[4],active:roster()[0],mask:roster()[2],activityFrames:frames.map(s=>[...s])},null,2));
-console.log('Camp warriors: four unique heroes, activity loops, approach+A swaps, previous hero returns to seat and SRAM persistence passed.');
+console.log('Camp warriors: five unique heroes, activity loops, approach+A swaps, previous hero returns to seat and SRAM persistence passed.');
