@@ -3535,6 +3535,10 @@ namespace
             }
 
             const bn::sprite_item& item = enemy_item(kind);
+            if(! is_boss(kind) && ! fx_fits(item, 1, 0))
+            {
+                return;     // nor when its drawing has no room
+            }
             bn::optional<bn::sprite_ptr> knight_sprite;
             int knight_slot = -1;
             if(kind == enemy_kind::sir_scrape)
@@ -3700,6 +3704,8 @@ namespace
             int imps = bn::min(4 + (_depth - 1) / 7 + wave / 3 + heat() / 2, 8);
             int wraiths = wave == 0 ? 0 : bn::min((_depth + 1) / 5 + heat() / 3, 2);
             bool big_two = _depth >= 5 && wave % 2 == 1;    // a second big foe
+            // Sir Scrape joins at 1-3: twice a room there to introduce him, once a room after.
+            bool knight_wave = room > 2 * rooms_per_level && (wave == 2 || (wave == 0 && room <= 3 * rooms_per_level));
 
             for(int i = 0; i < imps; ++i)
             {
@@ -3709,8 +3715,13 @@ namespace
                 if(i == imps - 1 && room >= 3 && wave % 2 == 0) kind = enemy_kind::hurler;
                 if(i == imps - 1 && room >= 3 && wave == 1) kind = enemy_kind::brood_glob;
                 if(i == imps - 2 && big_two) kind = wave == 1 ? enemy_kind::hurler : enemy_kind::mauler;
+                if(i == imps - 1 && knight_wave) kind = enemy_kind::sir_scrape;
                 int before = _enemies.size();
                 add_enemy(kind, random_spawn());
+                if(kind == enemy_kind::sir_scrape && _enemies.size() == before)
+                {
+                    add_enemy(enemy_kind::hurler, random_spawn());  // no room in memory for his drawings
+                }
                 if(room >= 2 && (wave == 1 || (wave == 3 && _depth >= 5)) && i == (imps > 3 ? 2 : 0) && _enemies.size() > before)   // a small one, not the Mauler
                 {
                     make_elite(_enemies.back());

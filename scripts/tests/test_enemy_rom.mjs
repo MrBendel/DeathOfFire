@@ -30,7 +30,10 @@ for(let i=0;i<1800&&probe().hound_damage_tick<0;i++)step();
 assert.ok(probe().hound_damage_tick>=14&&probe().hound_damage_tick<18,'Paw damage occurs only on its active poses');
 const combat={};
 for(const [key,modifier] of [['hound',32],['glob',16],['wisp',1]]){
-boot();step(256|512|modifier);step();let castAt=-1,castShot=-1,p;
+let castAt=-1,castShot=-1,p;
+// A foe killed early may not have shown every pose: try another start.
+for(let go=0;go<4&&!(p?.[key+'_move']===63&&p[key+'_death']===63);go++){
+boot(go*7);step(256|512|modifier);step();castAt=castShot=-1;
 for(let frame=300;frame<4000;frame++){
  p=probe();
  if(p.casts>0&&castAt<0){castAt=frame;castShot=frame+3}
@@ -49,6 +52,7 @@ for(let frame=300;frame<4000;frame++){
  assert.ok(p.deaths_finished<=p.deaths_started&&p.deaths_started<=p.spawned,'Death/reward bookkeeping stays once per enemy');
  if(frame===castShot)saveScreenshot(emu,'build/enemy-art/rom-check/wisp-cast.png',3);
  if(p[key+'_death']===63&&p.deaths_started===p.deaths_finished)break;
+}
 }
 for(const field of [key+'_move',key+'_death'])assert.equal(p[field],63,field+' contains all six poses');
 if(key==='wisp'){

@@ -1,9 +1,10 @@
 # Sir Scrape — battered greatsword knight
 
-Status: installed as an optional native ROM test encounter, with21 animation
-drawings plus a hit flash. Available from **Start → Debug → Fight Sir Scrape**
+Status: in the ordinary rooms from 1-3 on (twice a room in 1-3, once a room
+after), with21 animation drawings plus a hit flash. Also available from **Start → Debug → Fight Sir Scrape**
 outside boss rooms. The current art uses front and horizontally mirrored
-poses; rear-direction art and normal-wave tuning remain for the next pass.
+poses; rear-direction art (6 drag and7 attack drawings) and balance by hand
+play remain for the next pass.
 
 A crooked little armored knight losing an argument with his own enormous
 sword. He drags the blade, staggers when struck, then abruptly heaves it up
@@ -91,8 +92,9 @@ than another transient sprite allocation.
 
 The existing encounter chord **R+L+B+Down** spawns one knight. Add **Left**
 for two knights plus a Kiln Hound memory/crowd test. The pause-menu action
-replaces the current non-boss encounter with a single knight. Automatic
-campaign-wave placement is deferred until directional art and balance review.
+replaces the current non-boss encounter with a single knight. In ordinary
+rooms `spawn_wave` puts him in the wave's big-foe slot; a Cairn Hurler comes
+instead if sprite memory has no room. `test_knight_rooms_rom.mjs` checks it.
 
 `npm run test:knight` uses real button input and legitimate saved upgrades,
 without runtime RAM writes. It checks all three warriors, blocked HP,
@@ -195,5 +197,5 @@ blocked hits as a separate optional effect; omit damage hitstop on blocks so
 armor-bashing cannot freeze or cancel his wind-up. Preserve telegraphs and
 damage even when decorative allocations are skipped.
 
-The isolated encounter and two-knight/hound test are implemented. Complete
-directional art and campaign tuning before adding him to the normal room roster.
+The isolated encounter, two-knight/hound test and normal-room placement are
+implemented. Rear-direction art and tuning from play are still to come.

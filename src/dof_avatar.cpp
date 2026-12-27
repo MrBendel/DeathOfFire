@@ -266,7 +266,7 @@ void hero_avatar::_update_sai(const hero_motor& motor, int max_charges, bool fla
     if(state == 4 || state == 5 || state == 6)
         _sai_ring_age[0] = _sai_ring_age[1] = -1000;
 
-    _sprite.set_tiles(body.tiles_item(), frame);
+    show_frame(_sprite, body, frame);
     if(flash) _sprite.set_palette(_ghost_palette);
     else _sprite.set_palette(body.palette_item());
     _sprite.set_horizontal_flip(fx < 0);
@@ -511,7 +511,7 @@ void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, b
     const bn::sprite_item& body = _fall_tick >= 0 ? bn::sprite_items::hero_fall :
                                  throwing ? bn::sprite_items::hero_throw :
                                  run_view ? bn::sprite_items::hero_run_vertical : bn::sprite_items::hero_ash;
-    _sprite.set_tiles(body.tiles_item(), body_frame);
+    show_frame(_sprite, body, body_frame);
     _sprite.set_horizontal_flip(fx < 0);
     _sprite.set_position(snap(project(pos, hero_lift + gait_lift)));
     gait_probe.pose = run_pose;

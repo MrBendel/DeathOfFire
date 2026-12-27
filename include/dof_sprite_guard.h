@@ -91,6 +91,20 @@ namespace dof
         return fits;
     }
 
+    // Shows a frame, or keeps the last one a moment longer when sprite memory
+    // has no room for it: set_tiles() with an item stops the game instead.
+    inline void show_frame(bn::sprite_ptr& sprite, const bn::sprite_item& item, int frame)
+    {
+        if(bn::optional<bn::sprite_tiles_ptr> tiles = item.tiles_item().create_tiles_optional(frame))
+        {
+            sprite.set_tiles(*tiles);
+        }
+        else
+        {
+            ++palette_probe.frames_held;
+        }
+    }
+
     [[nodiscard]] inline bn::optional<bn::sprite_ptr> create_decor(
             const bn::sprite_item& item, const bn::fixed_point& position, int frame = 0)
     {
