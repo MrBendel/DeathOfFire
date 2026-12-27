@@ -7,7 +7,7 @@ namespace dof::impact_art
     constexpr int sprite_capacity = 6;
     constexpr int tile_capacity = 36;
     constexpr int large_capacity = 1;
-    constexpr int hero_weapon[] = {0,0,1,2};
+    constexpr int hero_weapon[] = {0,0,1,2,0};
     // Contact / stone death / stone hit.
     constexpr int ticks[3][6] = {
         {1,1,2,2,2,2},

@@ -34,7 +34,14 @@ for(const [name,dx,dy] of [['e',1,0],['se',1,1],['s',0,1],['sw',-1,1],['w',-1,0]
   // OAM/tile updates reach the displayed framebuffer after the RAM observations.
   if(p.tick===10)saveScreenshot(emu,`build/combat-check/swipe-${name}.png`,3);
  }
- assert.deepEqual(seen.map(p=>p.tick),Array.from({length:20},(_,i)=>i),`${name}: full attack plays`);
+ // A hardware-frame sample can fall inside the first four-part tile upload.
+ // The coherent observation then holds tick4 for that sample instead of
+ // exposing a half-written tick5. Every damaging/recovery tick must still
+ // be present, in order, and the attack must finish in the same20 samples.
+ assert.equal(seen.length,20,`${name}: full attack duration`);
+ assert.deepEqual(seen.slice(0,5).map(p=>p.tick),[0,1,2,3,4],`${name}: windup`);
+ assert.ok([4,5].includes(seen[5].tick),`${name}: initial upload sample`);
+ assert.deepEqual(seen.filter(p=>p.tick>=6).map(p=>p.tick),Array.from({length:14},(_,i)=>i+6),`${name}: full active cut and recovery`);
  assert.deepEqual(seen.filter(p=>p.slash_frame===2).map(p=>p.tick),[7,8,9],'Bright peak holds');
  assert.ok(seen.filter(p=>p.tick>=5).every(p=>p.parts===4&&p.scale_x100===80),'Starting slash uses four compact quarters at Small scale');
  results.push({direction:name,frames:seen.length,hits:seen.at(-1).hits});

@@ -126,7 +126,7 @@ save_data load_save()
         bn::sram::write(save);
     }
 
-    save.active_hero = bn::clamp(save.active_hero, 0, 3);
+    save.active_hero = bn::clamp(save.active_hero, 0, 4);
     if(save.active_hero == 1) save.active_hero = 0;  // retired palette-swap slot -> Sky
     return save;
 }

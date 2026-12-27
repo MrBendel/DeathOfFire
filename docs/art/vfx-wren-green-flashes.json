@@ -1,0 +1,17 @@
+{
+  "name":"wren_green_flashes",
+  "source":"../../art/source/hero_wren/v006-green-flashes/flashes.png",
+  "grid":[3,2],
+  "source_y_window":[0.25,0.75],
+  "alpha_threshold":128,
+  "palette":["#f800f8","#103028","#184830","#206040","#288048","#30a050","#48c060","#78e080","#b0f0a0","#e8f8d0","#f8f8e8","#88b848","#c8e898","#385048","#689870","#a8c8a0"],
+  "tail_clear_progress":[0,0,0,0.35,0.60,0.78],
+  "origin":[74,90],
+  "arrow_tip_offset":7,
+  "speed_pixels_per_tick":6,
+  "variants":[
+    {"name":"single","frame_size":[32,16],"tip_anchor":[28,8],"gap":9,"ticks_60hz":[1,1,3,3,2,2]},
+    {"name":"fan","frame_size":[64,32],"tip_anchor":[56,16],"gap":18,"ticks_60hz":[1,2,3,4,3,3]}
+  ],
+  "status":"symmetric_linear_green_flash_art_study_not_runtime"
+}

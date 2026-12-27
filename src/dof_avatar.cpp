@@ -14,6 +14,8 @@
 #include "bn_sprite_double_size_mode.h"
 #include "dof_sai_art.h"
 #include "dof_rose_art.h"
+#include "dof_wren_art.h"
+#include "bn_sprite_items_hero_wren.h"
 #include "bn_sprite_items_hero_rose.h"
 #include "bn_sprite_items_rose_ring_back.h"
 #include "bn_sprite_items_rose_ring_front.h"
@@ -39,6 +41,7 @@ palette_probe_t palette_probe;
 fall_anim_probe_t fall_anim_probe;
 gait_probe_t gait_probe;
 sai_art::probe_t sai_art::probe;
+wren_art::probe_t wren_art::probe;
 static_assert(hero_avatar::fall_frames == fall_art::total_ticks);
 
 namespace
@@ -84,6 +87,12 @@ void hero_avatar::set_hero_variant(int variant)
     _variant = variant;
     clear_effects();
     _spin_sprite.reset();
+    if(variant == wren_art::variant)
+    {
+        _sprite.set_tiles(bn::sprite_items::hero_wren.tiles_item(),0);
+        _sprite.set_palette(bn::sprite_items::hero_wren.palette_item());
+        return;
+    }
     if(variant == sai_art::variant || variant == rose_art::variant)
     {
         const bn::sprite_item& item = variant == rose_art::variant ? bn::sprite_items::hero_rose : bn::sprite_items::hero_sai;
@@ -383,12 +392,76 @@ void hero_avatar::_update_sai(const hero_motor& motor, int max_charges, bool fla
     palette_probe.free_sprites = bn::sprites::available_items_count();
 }
 
+void hero_avatar::_update_wren(const hero_motor& motor, int max_charges, bool flash, bool blink,
+                               int attack_tick, int fx, int fy, int stage)
+{
+    ++_tick;
+    const auto& body=bn::sprite_items::hero_wren;
+    const bn::fixed_point& pos=motor.pos();
+    bool rear=fy<0;
+    int frame=(rear?14:0)+(_tick/24)%2,state=0,lift=0;
+    if(motor.speed()>bn::fixed(0.15))
+    {
+        if(_has_last_pos)
+        {
+            bn::fixed_point delta=pos-_last_pos;
+            if(bn::abs(delta.x())<8 && bn::abs(delta.y())<8)
+                _anim+=bn::fixed(bn::sqrt((delta.x()*delta.x()+delta.y()*delta.y())*256))/16 /
+                    direction_scale(fx,fy,tuning().screen_even_pct);
+        }
+        int pose=(_anim/gait::distance_per_pose).integer()%6;
+        frame=(rear?8:fx==0?16:2)+pose;
+        state=1;
+        gait_probe.pose=pose;
+        gait_probe.view=rear?2:fx==0?1:0;
+    }
+    else _anim=0;
+    if(attack_tick>=0)
+    {
+        bool fan=stage==4;
+        int pose=fan?combat_art::pose_at(attack_tick,wren_art::fan_ticks):combat_art::pose_at(attack_tick,wren_art::single_ticks);
+        frame=(fan?42:30)+(rear?6:0)+pose;
+        lift=fan?wren_art::jump[bn::min(attack_tick,15)]:0;
+        state=fan?3:2;
+    }
+    if(motor.dashing()) { frame=rear?9:29; lift=0; state=7; }
+    if(_forced_frame>=0) { frame=_forced_frame==0?0:24+bn::clamp(_forced_frame-combat_art::death_start,0,3);lift=0;state=5; }
+    if(_fall_tick>=0) {frame=_fall_tick<8?22:23;lift=-bn::min(36,_fall_tick*_fall_tick/16);state=6;}
+    if(flash && state<2) frame=28;
+    _sprite.set_tiles(body.tiles_item(),frame);
+    _sprite.set_palette(flash?_ghost_palette:body.palette_item().create_palette());
+    _sprite.set_horizontal_flip(fx<0);
+    _sprite.set_position(snap(project(pos,hero_lift+lift)));
+    _sprite.set_z_order(depth_z(pos));
+    _sprite.set_visible(!blink && (_fall_tick<0 || _fall_tick<20));
+    _shadow.set_position(snap(project(pos)));
+    _shadow.set_visible(_fall_tick<0);
+    _shown_frame=frame;_last_pos=pos;_has_last_pos=true;
+    _spin_sprite.reset();
+    _fx.update();_update_pips(motor.charges(),max_charges);
+    gait_probe.lift=0;gait_probe.frame=frame;gait_probe.sprite_y=_sprite.y().round_integer();
+    gait_probe.ground_y=project(pos).y().round_integer();
+    wren_art::probe.variant=_variant;wren_art::probe.frame=frame;wren_art::probe.state=state;wren_art::probe.lift=lift;
+    palette_probe.used_colors=bn::sprite_palettes::used_colors_count();
+    palette_probe.peak_colors=bn::max(palette_probe.peak_colors,palette_probe.used_colors);
+    palette_probe.free_tiles=bn::sprite_tiles::available_tiles_count();
+    palette_probe.min_free_tiles=bn::min(palette_probe.min_free_tiles,palette_probe.free_tiles);
+    palette_probe.free_sprites=bn::sprites::available_items_count();
+}
+
 void hero_avatar::update(const hero_motor& motor, int max_charges, bool flash, bool blink,
                          int attack_tick, int attack_face_x, int attack_face_y,
                          int throw_tick, int throw_face_x, int throw_face_y, int spin_tick,
                          int swing_stage, int slash_level)
 {
     sai_art::probe.variant = _variant;
+    if(_variant==wren_art::variant)
+    {
+        int fx=attack_tick>=0?attack_face_x:motor.face_x();
+        int fy=attack_tick>=0?attack_face_y:motor.face_y();
+        _update_wren(motor,max_charges,flash,blink,attack_tick,fx,fy,swing_stage);
+        return;
+    }
     if(_variant == sai_art::variant || _variant == rose_art::variant)
     {
         int fx = throw_tick >= 0 ? throw_face_x : attack_tick >= 0 || spin_tick >= 0 ? attack_face_x : motor.face_x();

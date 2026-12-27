@@ -43,7 +43,7 @@ namespace dof
             _sprite.set_blending_enabled(occluded);
         }
 
-        // 0 = Sky, 1 = Kael, 2 = Sai, 3 = Rose.
+        // 0 = Sky, 1 = retired Kael, 2 = Sai, 3 = Rose, 4 = Wren.
         void set_hero_variant(int variant);
 
         void clear_effects();
@@ -91,6 +91,8 @@ namespace dof
         void _update_sai(const hero_motor& motor, int max_charges, bool flash, bool blink,
                          int attack_tick, int face_x, int face_y, int throw_tick,
                          int spin_tick, int swing_stage, int slash_level);
+        void _update_wren(const hero_motor& motor, int max_charges, bool flash, bool blink,
+                          int attack_tick, int face_x, int face_y, int stage);
 
         void _update_pips(int charges, int max_charges);
     };

@@ -28,9 +28,15 @@
     "sky": { "id": 0, "name": "Sky", "weapon": "dagger", "palette": "hero_ash" },
     "kael": { "id": 1, "name": "Kael", "weapon": "dagger", "palette": "companion_palette" },
     "sai": { "id": 2, "name": "Sai", "weapon": "sai", "palette": "hero_sai" },
-    "rose": { "id": 3, "name": "Rose", "weapon": "sword", "palette": "hero_rose" }
+    "rose": { "id": 3, "name": "Rose", "weapon": "sword", "palette": "hero_rose" },
+    "wren": { "id": 4, "name": "Wren", "weapon": "bow", "palette": "hero_wren" }
   },
   "weapons": {
+    "bow": {
+      "contact": "contact_needle",
+      "visual": "narrow ivory arrow impact",
+      "motions": { "normal": "pierce", "ranged": "pierce" }
+    },
     "dagger": {
       "contact": "contact_needle",
       "visual": "narrow ivory nick and a short tapered glint",

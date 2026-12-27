@@ -1,0 +1,16 @@
+{
+  "name":"wren_sai_arc_study",
+  "back_source":"../../graphics/sai_ring_back.bmp",
+  "front_source":"../../graphics/sai_ring_front.bmp",
+  "original_master":"../../art/source/vfx_tiger_claws/v004-ring-swipes/ring-swipes.png",
+  "source_frame_size":[64,32],
+  "combined_frame_size":[64,64],
+  "side_frames":9,
+  "side_ticks_60hz":[2,2,4,1,1,1,1,1,1],
+  "body_root_in_study":[60,106],
+  "fixed_arc_center":[72,94],
+  "single_sides":["left","right","left"],
+  "fan_events":[{"side":"left","delay_ticks":0},{"side":"right","delay_ticks":2}],
+  "status":"approved_existing_sai_frames_reused_in_archer_art_study",
+  "transform":"Unchanged native frame geometry and palette; fixed center, depth split and release timing only."
+}

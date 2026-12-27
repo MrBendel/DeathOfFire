@@ -12,6 +12,9 @@ namespace dof
         int frames[4] = { -1,-1,-1,-1 };
         int seat_x[4] = {};
         int seat_y[4] = {};
+        int wren_frame = -1;
+        int wren_x = 0;
+        int wren_y = 0;
     };
     extern camp_roster_probe_t camp_roster_probe;
 }

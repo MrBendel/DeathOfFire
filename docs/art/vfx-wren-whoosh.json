@@ -1,0 +1,15 @@
+{
+  "name":"wren_bow_wind",
+  "variant":"bold",
+  "output_dir":"build/hero-wren-whoosh-bold",
+  "palette_from":"hero-wren.json",
+  "source_grid":[3,2],
+  "alpha_threshold":128,
+  "palette_roles":[5,9,10,11,12,15],
+  "tail_clear_progress":[0,0,0,0.18,0.40,0.65],
+  "effects":[
+    {"name":"single","source":"../../art/source/hero_wren/v004-bold-whoosh/single.png","source_y_window":[0.25,0.75],"frame_size":[64,32],"anchor":[8,16],"ticks_60hz":[1,2,3,3,3,2]},
+    {"name":"fan","source":"../../art/source/hero_wren/v004-bold-whoosh/fan.png","frame_size":[64,64],"anchor":[8,32],"ticks_60hz":[1,2,4,4,4,3]}
+  ],
+  "status":"original_effect_study_not_runtime"
+}
