@@ -753,59 +753,55 @@ scene title_scene(save_data& save)
         menu::hand_cursor cursor(-108, -21, 0);
         auto open_hero_stats = [&]()
         {
-            static constexpr const char* tab_names[3] = { "Attack", "Defense", "Speed" };
-            static constexpr int tab_x[3] = { -88, -14, 56 };
-            static constexpr int tab_start[3] = { 0, 4, 7 };
-            static constexpr int tab_count[3] = { 4, 3, 4 };
-
             lines.clear();
             help.clear();
             bn::core::update();
             hud.set_item(bn::regular_bg_items::menu_hearth_bg);
 
-            bn::vector<bn::sprite_ptr, 72> stat_lines;
-            int tab = 0;
+            bn::vector<bn::sprite_ptr, 84> stat_lines;
             int row = 0;
             bool sdirty = true;
+            bn::string<32> roll_msg;
             while(true)
             {
                 int sp = unspent_stat_points(save);
-                int count = tab_count[tab];
-                if(row >= count) row = count - 1;
-                hero_stat cur_stat = hero_stat(tab_start[tab] + row);
+                hero_stat cur_stat = hero_stat(row);
 
                 if(sdirty)
                 {
                     sdirty = false;
                     stat_lines.clear();
 
-                    // Top bar inside panel: 3 Pillar Tabs + Unspent SP
+                    // Top bar inside panel: Title + Hero Level & SP
                     text.set_left_alignment();
-                    for(int t = 0; t < 3; ++t)
-                    {
-                        if(t == tab) menu::color_text(text, fonts.tiers[card_tier_count - 1]);
-                        else menu::color_text(text, fonts.dim);
-                        write(tab_x[t], -46, tab_names[t], stat_lines);
-                    }
+                    menu::plain_text(text);
+                    write(-104, -46, "Hero Stats", stat_lines);
 
-                    // Stat rows for active pillar
+                    text.set_right_alignment();
+                    menu::color_text(text, sp > 0 ? fonts.tiers[card_tier_count - 1] : fonts.dim);
+                    bn::string<24> sp_hdr = "Lv ";
+                    sp_hdr += bn::to_string<4>(hero_level_from_xp(save.hero_xp));
+                    sp_hdr += "  SP: ";
+                    sp_hdr += bn::to_string<4>(sp);
+                    write(104, -46, sp_hdr, stat_lines);
+
+                    // 4 clean core stat rows (Attack, Defense, Agility, Vitality)
                     constexpr int top_y = -26;
                     constexpr int step_y = 15;
-                    for(int r = 0; r < count; ++r)
+                    for(int r = 0; r < hero_stat_count; ++r)
                     {
-                        int idx = tab_start[tab] + r;
-                        int rk = hero_stat_rank(save, hero_stat(idx));
+                        int rk = hero_stat_rank(save, hero_stat(r));
                         int y = top_y + r * step_y;
 
                         menu::plain_text(text);
                         text.set_left_alignment();
-                        write(-94, y, hero_stat_defs[idx].name, stat_lines);
+                        write(-94, y, hero_stat_defs[r].name, stat_lines);
 
                         for(int p = 0; p < max_stat_rank; ++p)
                         {
                             if(! stat_lines.full())
                             {
-                                if(auto pip = bn::sprite_items::menu_ui_pip.create_sprite_optional(18 + p * 9, y, p < rk ? 1 : 0))
+                                if(auto pip = bn::sprite_items::menu_ui_pip.create_sprite_optional(-14 + p * 8, y, p < rk ? 1 : 0))
                                 {
                                     pip->set_bg_priority(0);
                                     stat_lines.push_back(bn::move(*pip));
@@ -818,26 +814,30 @@ scene title_scene(save_data& save)
                         else if(rk > 0) menu::plain_text(text);
                         else menu::color_text(text, fonts.dim);
                         bn::string<8> rstr = bn::to_string<4>(rk);
-                        rstr += "/5";
+                        rstr += "/10";
                         write(104, y, rstr, stat_lines);
                     }
 
-                    // Bottom description & SP readout
+                    // Middle strip: last RNG roll result OR Reset hint
                     text.set_left_alignment();
-                    menu::color_text(text, sp > 0 ? fonts.tiers[card_tier_count - 1] : fonts.dim);
-                    bn::string<24> sp_line = "Lv ";
-                    sp_line += bn::to_string<4>(hero_level_from_xp(save.hero_xp));
-                    sp_line += "  SP: ";
-                    sp_line += bn::to_string<4>(sp);
-                    write(-104, 43, sp_line, stat_lines);
+                    if(! roll_msg.empty())
+                    {
+                        menu::color_text(text, fonts.tiers[card_tier_count - 1]);
+                        write(-104, 43, roll_msg, stat_lines);
+                    }
+                    else
+                    {
+                        menu::color_text(text, fonts.dim);
+                        write(-104, 43, "RNG boosts sub-stats!", stat_lines);
+                    }
 
                     text.set_right_alignment();
                     menu::color_text(text, fonts.dim);
-                    write(104, 43, "L/R Tab  SEL Reset", stat_lines);
+                    write(104, 43, "SEL Reset", stat_lines);
 
                     cursor.point_at(-104, top_y + row * step_y + 3);
                     bool can_buy = (sp > 0 && hero_stat_rank(save, cur_stat) < max_stat_rank);
-                    help.draw(text, hero_stat_defs[int(cur_stat)].desc, can_buy);
+                    help.draw(text, hero_stat_defs[row].desc, can_buy);
                 }
 
                 cursor.update();
@@ -845,27 +845,13 @@ scene title_scene(save_data& save)
                 bn::core::update();
                 keys.update();
 
-                if(keys.left || bn::keypad::l_pressed())
-                {
-                    tab = (tab + 2) % 3;
-                    row = 0;
-                    sdirty = true;
-                    bn::sound_items::sfx_select.play(0.35);
-                }
-                else if(keys.right || bn::keypad::r_pressed())
-                {
-                    tab = (tab + 1) % 3;
-                    row = 0;
-                    sdirty = true;
-                    bn::sound_items::sfx_select.play(0.35);
-                }
-                else if(keys.up && row > 0)
+                if(keys.up && row > 0)
                 {
                     --row;
                     sdirty = true;
                     bn::sound_items::sfx_select.play(0.3);
                 }
-                else if(keys.down && row + 1 < count)
+                else if(keys.down && row + 1 < hero_stat_count)
                 {
                     ++row;
                     sdirty = true;
@@ -873,9 +859,16 @@ scene title_scene(save_data& save)
                 }
                 else if(bn::keypad::a_pressed())
                 {
-                    if(invest_stat_point(save, cur_stat))
+                    hero_sub_stat ra = hero_sub_stat::atk_power;
+                    hero_sub_stat rb = hero_sub_stat::atk_power;
+                    unsigned seed = unsigned(frame * 17 + save.hero_xp + spent_stat_points(save) * 31 + row * 7 + 13);
+                    if(invest_stat_point(save, cur_stat, seed, &ra, &rb))
                     {
                         store_save(save);
+                        roll_msg = "Rolled ";
+                        roll_msg += hero_sub_stat_short[int(ra)];
+                        roll_msg += " ";
+                        roll_msg += hero_sub_stat_short[int(rb)];
                         bn::sound_items::sfx_ember.play(0.75);
                         sdirty = true;
                     }
@@ -890,6 +883,7 @@ scene title_scene(save_data& save)
                     {
                         reset_stat_points(save);
                         store_save(save);
+                        roll_msg = "Stats reset!";
                         bn::sound_items::sfx_select.play(0.6);
                         sdirty = true;
                     }

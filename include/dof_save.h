@@ -8,50 +8,60 @@ namespace dof
     constexpr int max_heat = 9;
     constexpr int max_hero_level = 30;
     constexpr int max_camp_rank = 10;
-    constexpr int max_stat_rank = 5;
+    constexpr int max_stat_rank = 10;
+    constexpr int hero_stat_storage = 11;  // fixed SRAM byte count for backward compatibility
 
-    // Core physical Hero Stats improvable via Level-Up Stat Points (2 SP per level).
+    // Four simple core Hero Stats improvable via Level-Up Stat Points (2 SP per level).
+    // Each upgrade rolls random bonuses into that stat's underlying sub-stats!
     // Exotic/magical attributes come from equipped Cards.
     enum class hero_stat
     {
-        // Attack (0..3)
-        atk_power = 0,     // +1 base attack damage
-        atk_speed,         // faster swing duration
-        atk_link,          // shorter recovery between combo hits
-        combo_rest,        // shorter cooldown after a combo finisher
-        // Defense (4..6)
-        def_armor,         // +2 flat damage reduction
-        def_vitality,      // +12 Max HP
-        def_grace,         // +8 hit i-frames & extra dash i-frames
-        // Speed (7..10)
-        spd_move,          // +8 run speed
-        spd_dash,          // +3 dash distance & exit momentum
-        spd_recover,       // -3 frames dash recharge
-        spd_pivot,         // faster turn grip & acceleration
+        attack = 0,     // Rolls: Power, Swing Speed, Combo Link, Combo Rest
+        defense,        // Rolls: Raw Defense, Grace i-frames, Guard %
+        agility,        // Rolls: Move Speed, Dash Speed, Dash Recov, Pivot
+        vitality,       // Rolls: Max HP, Heal Power %
+        count
+    };
+
+    enum class hero_sub_stat
+    {
+        atk_power = 0,  // +1 base attack damage
+        atk_speed,      // -1 frame attack swing & bow duration
+        atk_link,       // -1 frame recovery between combo hits
+        atk_rest,       // -2 frames cooldown after combo finisher
+        def_armor,      // -2 flat incoming damage
+        def_grace,      // +6 hit i-frames & extra dash i-frames
+        def_guard,      // +3% chance to shrug off a hit
+        agi_move,       // +6 raw run speed
+        agi_dash,       // +3 dash distance & +2% exit momentum
+        agi_recover,    // -3 frames dash charge recharge
+        agi_pivot,      // +4 pivot turn grip & snappier accel/stop
+        vit_hp,         // +10 Max HP
+        vit_heal,       // +8% stronger healing from potions/fountains
         count
     };
 
     constexpr int hero_stat_count = int(hero_stat::count);
+    constexpr int hero_sub_stat_count = int(hero_sub_stat::count);
 
     struct hero_stat_info
     {
         const char* name;
         const char* desc;
-        int category;      // 0 = Attack, 1 = Defense, 2 = Speed
     };
 
     constexpr hero_stat_info hero_stat_defs[hero_stat_count] = {
-        { "Atk Power",   "+1 attack damage",         0 },
-        { "Atk Speed",   "Faster swing speed",       0 },
-        { "Combo Link",  "Faster combo linking",     0 },
-        { "Combo Rest",  "Shorter post-combo rest",  0 },
-        { "Raw Defense", "-2 incoming damage",       1 },
-        { "Vitality",    "+12 Max HP per rank",      1 },
-        { "Grace",       "Longer hit & dash grace",  1 },
-        { "Move Speed",  "Faster run speed",         2 },
-        { "Dash Speed",  "Longer, faster dashes",    2 },
-        { "Dash Recov",  "Faster dash recovery",     2 },
-        { "Pivot Speed", "Sharper pivot & grip",     2 },
+        { "Attack",   "Rolls Power, Speed & Combo" },
+        { "Defense",  "Rolls Armor, Grace & Guard" },
+        { "Agility",  "Rolls Move, Dash & Pivot"   },
+        { "Vitality", "Rolls Max HP & Heal Power"  },
+    };
+
+    constexpr const char* hero_sub_stat_short[hero_sub_stat_count] = {
+        "+Power", "+AtkSpd", "+Link", "+Rest",
+        "+Armor", "+Grace", "+Guard",
+        "+Move", "+Dash", "+DashCd", "+Pivot",
+        "+10 HP", "+Heal%",
     };
 
     // Rescuable Camp residents (bitmask stored in save_data::rescued_mask)
@@ -80,7 +90,8 @@ namespace dof
         int hero_xp;       // persistent Hero XP earned across runs (kept on death)
         int hero_level;    // 1..30 derived from hero_xp
         int camp_xp;       // persistent Camp XP earned from runs, rescues, bosses, and stoking
-        unsigned char hero_stats[hero_stat_count];  // 0..5 invested SP per core physical stat
+        unsigned char hero_stats[hero_stat_storage];  // 0..10 invested SP per core stat (0..3)
+        unsigned char hero_sub[hero_sub_stat_count];  // RNG-rolled sub-stat ranks from upgrades
     };
 
     struct hearth_upgrade
@@ -110,9 +121,11 @@ namespace dof
     int hero_def_bonus(int level);
     int add_hero_xp(save_data& save, int xp);
     int hero_stat_rank(const save_data& save, hero_stat stat);
+    int hero_sub_rank(const save_data& save, hero_sub_stat sub);
     int spent_stat_points(const save_data& save);
     int unspent_stat_points(const save_data& save);
-    bool invest_stat_point(save_data& save, hero_stat stat);
+    bool invest_stat_point(save_data& save, hero_stat stat, unsigned seed,
+                           hero_sub_stat* rolled_a = nullptr, hero_sub_stat* rolled_b = nullptr);
     void reset_stat_points(save_data& save);
 
     // Persistent Camp Leveling (Lv 1..10, mapped to 4 visual expansion tiers 0..3)

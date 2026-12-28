@@ -789,22 +789,25 @@ namespace
             int c_tier = camp_tier(save);
             _hero_xp_live = bn::max(0, save.hero_xp);
             _hero_lv_live = hero_level_from_xp(_hero_xp_live);
+            int sub_hp    = hero_sub_rank(save, hero_sub_stat::vit_hp);
+            int sub_pow   = hero_sub_rank(save, hero_sub_stat::atk_power);
+            int sub_move  = hero_sub_rank(save, hero_sub_stat::agi_move);
+            int sub_dash  = hero_sub_rank(save, hero_sub_stat::agi_dash);
+            int sub_recov = hero_sub_rank(save, hero_sub_stat::agi_recover);
+            int sub_pivot = hero_sub_rank(save, hero_sub_stat::agi_pivot);
+            int sub_grace = hero_sub_rank(save, hero_sub_stat::def_grace);
             _max_hp = 60 + save.up_hp * 15 + hero_max_hp_bonus(_hero_lv_live) + camp_hp_bonus(save)
-                    + hero_stat_rank(save, hero_stat::def_vitality) * 12;
-            _damage = 2 + save.up_damage + hero_atk_bonus(_hero_lv_live)
-                    + hero_stat_rank(save, hero_stat::atk_power);
+                    + sub_hp * 10;
+            _damage = 2 + save.up_damage + hero_atk_bonus(_hero_lv_live) + sub_pow;
             _tuning = tuning();  // whatever the Movement Lab is set to
-            _tuning.run_speed_x100 += hero_stat_rank(save, hero_stat::spd_move) * 8;
-            int dash_spd = hero_stat_rank(save, hero_stat::spd_dash);
-            _tuning.dash_distance += dash_spd * 3;
-            _tuning.exit_speed_pct = bn::min(115, _tuning.exit_speed_pct + dash_spd * 3);
-            _tuning.recharge_frames = bn::max(
-                _tuning.recharge_frames - save.up_dash * 5 - hero_stat_rank(save, hero_stat::spd_recover) * 3, 6);
-            int pivot = hero_stat_rank(save, hero_stat::spd_pivot);
-            _tuning.turn_boost_x10 += pivot * 4;
-            _tuning.accel_frames = bn::max(1, _tuning.accel_frames - pivot / 2);
-            _tuning.stop_frames = bn::max(1, _tuning.stop_frames - pivot / 2);
-            _tuning.iframes_after += hero_stat_rank(save, hero_stat::def_grace) / 2;
+            _tuning.run_speed_x100 += sub_move * 6;
+            _tuning.dash_distance += sub_dash * 3;
+            _tuning.exit_speed_pct = bn::min(115, _tuning.exit_speed_pct + sub_dash * 2);
+            _tuning.recharge_frames = bn::max(_tuning.recharge_frames - save.up_dash * 5 - sub_recov * 3, 6);
+            _tuning.turn_boost_x10 += sub_pivot * 4;
+            _tuning.accel_frames = bn::max(1, _tuning.accel_frames - sub_pivot / 2);
+            _tuning.stop_frames = bn::max(1, _tuning.stop_frames - sub_pivot / 2);
+            _tuning.iframes_after += sub_grace / 2;
 
             // Camp Lv 2+ Hero Signatures: Sky gets brisker dash recovery; Kael gets heavier brawn
             if(c_tier >= 1)
@@ -2119,7 +2122,8 @@ namespace
                     {
                         if(_hp < _max_hp)
                         {
-                            int heal = bn::max(20, _max_hp * 35 / 100);
+                            int heal_pct = 35 + hero_sub_rank(_save, hero_sub_stat::vit_heal) * 8;
+                            int heal = bn::max(20, _max_hp * heal_pct / 100);
                             _hp = bn::min(_hp + heal, _max_hp);
                             _hp_display = bn::max(_hp_display, _hp);
                             bn::string<24> msg("Potion +");
@@ -5672,7 +5676,7 @@ namespace
             wren_art::probe.free_tiles=bn::sprite_tiles::available_tiles_count();
             wren_art::probe.min_free_tiles=bn::min(wren_art::probe.min_free_tiles,wren_art::probe.free_tiles);
             int bow_dur = bn::max(wren_art::release(_swing_stage==4) + 2,
-                wren_art::duration(_swing_stage==4) - hero_stat_rank(_save, hero_stat::atk_speed));
+                wren_art::duration(_swing_stage==4) - hero_sub_rank(_save, hero_sub_stat::atk_speed));
             if(_swing_tick>=0 && ++_swing_tick>=bow_dur)
             {
                 _swing_tick=-1;
@@ -5690,21 +5694,21 @@ namespace
         int hero_normal_duration() const
         {
             int base = rose_hero() ? rose_art::attack_duration(_swing_stage) : sai_hero() ? sai_art::attack_duration(_swing_stage) : combat_art::attack_duration;
-            int spd = hero_stat_rank(_save, hero_stat::atk_speed);
+            int spd = hero_sub_rank(_save, hero_sub_stat::atk_speed);
             return spd > 0 ? bn::max(combat_art::active_end + 1, base - spd) : base;
         }
         int hero_link_tick() const
         {
             int base = rose_hero() ? rose_art::link_tick(_swing_stage) : sai_hero() ? sai_art::link_tick(_swing_stage) : combo_art::normal_link_tick;
-            int lnk = hero_stat_rank(_save, hero_stat::atk_link);
+            int lnk = hero_sub_rank(_save, hero_sub_stat::atk_link);
             return lnk > 0 ? bn::max(combat_art::active_start + 3, base - lnk) : base;
         }
 
         int hero_rest() const
         {
             int base = sai_hero() ? combo_rest_ticks_sai : combo_rest_ticks;
-            int rec = hero_stat_rank(_save, hero_stat::combo_rest);
-            return rec > 0 ? bn::max(4, base - rec * 3) : base;
+            int rec = hero_sub_rank(_save, hero_sub_stat::atk_rest) * 2;
+            return rec > 0 ? bn::max(4, base - rec) : base;
         }
 
         // An empty pip over the hero while the blade rests; it fills when ready.
@@ -6709,7 +6713,7 @@ namespace
                 return;
             }
 
-            int block = _gear[gear_stat::defence];
+            int block = _gear[gear_stat::defence] + hero_sub_rank(_save, hero_sub_stat::def_guard) * 3;
             if(! fall && block > 0 && _gear_rng.get_int(100) < block)
             {
                 // Shrugged off: a short grace instead of damage.
@@ -6719,11 +6723,13 @@ namespace
                 return;
             }
 
-            int def = fall ? 0 : (hero_def_bonus(_hero_lv_live) + hero_stat_rank(_save, hero_stat::def_armor) * 2);
+            int sub_arm = hero_sub_rank(_save, hero_sub_stat::def_armor);
+            int sub_grc = hero_sub_rank(_save, hero_sub_stat::def_grace);
+            int def = fall ? 0 : (hero_def_bonus(_hero_lv_live) + sub_arm * 2);
             int dmg = bn::max(3, raw_dmg - def);
             _hp = bn::max(0, _hp - dmg);
             _hp_drain_hold = 14;
-            _invuln = 60 + hero_stat_rank(_save, hero_stat::def_grace) * 8;
+            _invuln = 60 + sub_grc * 6;
             _hit_flash = 8;
             _shake = 8;
             bn::sound_items::sfx_hurt.play_optional(0.8);

@@ -102,6 +102,13 @@ int hero_stat_rank(const save_data& save, hero_stat stat)
     return bn::clamp(int(save.hero_stats[idx]), 0, max_stat_rank);
 }
 
+int hero_sub_rank(const save_data& save, hero_sub_stat sub)
+{
+    int idx = int(sub);
+    if(idx < 0 || idx >= hero_sub_stat_count) return 0;
+    return bn::clamp(int(save.hero_sub[idx]), 0, 20);
+}
+
 int spent_stat_points(const save_data& save)
 {
     int sum = 0;
@@ -119,7 +126,8 @@ int unspent_stat_points(const save_data& save)
     return bn::max(0, total - spent_stat_points(save));
 }
 
-bool invest_stat_point(save_data& save, hero_stat stat)
+bool invest_stat_point(save_data& save, hero_stat stat, unsigned seed,
+                       hero_sub_stat* rolled_a, hero_sub_stat* rolled_b)
 {
     int idx = int(stat);
     if(idx < 0 || idx >= hero_stat_count) return false;
@@ -127,14 +135,36 @@ bool invest_stat_point(save_data& save, hero_stat stat)
     int cur = hero_stat_rank(save, stat);
     if(cur >= max_stat_rank) return false;
     save.hero_stats[idx] = static_cast<unsigned char>(cur + 1);
+
+    // Roll 2 random sub-stat upgrades from the chosen core stat's pool!
+    int pool_start = 0;
+    int pool_len = 4;
+    if(stat == hero_stat::attack)       { pool_start = int(hero_sub_stat::atk_power); pool_len = 4; }
+    else if(stat == hero_stat::defense) { pool_start = int(hero_sub_stat::def_armor); pool_len = 3; }
+    else if(stat == hero_stat::agility) { pool_start = int(hero_sub_stat::agi_move);  pool_len = 4; }
+    else                                { pool_start = int(hero_sub_stat::vit_hp);    pool_len = 2; }
+
+    unsigned r1 = seed * 1664525u + 1013904223u;
+    unsigned r2 = r1 * 1664525u + 1013904223u;
+    int sub_a = pool_start + int((r1 >> 16) % unsigned(pool_len));
+    int sub_b = pool_start + int((r2 >> 16) % unsigned(pool_len));
+    // For Vitality, guarantee at least one +10 HP roll or varied roll cleanly
+    if(save.hero_sub[sub_a] < 20) ++save.hero_sub[sub_a];
+    if(save.hero_sub[sub_b] < 20) ++save.hero_sub[sub_b];
+    if(rolled_a) *rolled_a = hero_sub_stat(sub_a);
+    if(rolled_b) *rolled_b = hero_sub_stat(sub_b);
     return true;
 }
 
 void reset_stat_points(save_data& save)
 {
-    for(int i = 0; i < hero_stat_count; ++i)
+    for(int i = 0; i < hero_stat_storage; ++i)
     {
         save.hero_stats[i] = 0;
+    }
+    for(int i = 0; i < hero_sub_stat_count; ++i)
+    {
+        save.hero_sub[i] = 0;
     }
 }
 
@@ -280,9 +310,13 @@ save_data load_save()
     save.hero_level = hero_level_from_xp(save.hero_xp);
     if(save.camp_xp < 0 || save.camp_xp > 999999) save.camp_xp = 0;
     if(save.camp_level < 0 || save.camp_level >= max_camp_rank) save.camp_level = 0;
-    for(int i = 0; i < hero_stat_count; ++i)
+    for(int i = 0; i < hero_stat_storage; ++i)
     {
-        if(save.hero_stats[i] > max_stat_rank) save.hero_stats[i] = 0;
+        if(i >= hero_stat_count || save.hero_stats[i] > max_stat_rank) save.hero_stats[i] = 0;
+    }
+    for(int i = 0; i < hero_sub_stat_count; ++i)
+    {
+        if(save.hero_sub[i] > 20) save.hero_sub[i] = 0;
     }
     return save;
 }
