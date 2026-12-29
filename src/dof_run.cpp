@@ -179,6 +179,7 @@ card_reveal_probe_t card_reveal_probe;
 combat_probe_t combat_probe;
 run_probe_t run_probe;
 throw_probe_t throw_probe;
+extra_probe_t extra_probe;
 enemy_probe_t enemy_probe;
 boss_probe_t boss_probe;
 
@@ -423,6 +424,8 @@ namespace
         int last_swing = -1;
         int last_throw_out = -1;
         int last_throw_back = -1;
+        int extra_attack = -1;       // last attack whose extra projectiles hit it
+        uint8_t extra_hits = 0;      // which of them have
         int last_wren_volley = -1;
         unsigned wren_volley_hits = 0;
         int anim = 0;
@@ -595,6 +598,7 @@ namespace
         int tick = 0;
         int flight = 30;
         int fuse = 16;
+        bool half = false;           // an extra projectile
     };
 
     struct volt_boomerang_obj
@@ -605,6 +609,7 @@ namespace
         int tick = 0;
         bool returning = false;
         int pass_id = 0;
+        bool half = false;           // an extra projectile
     };
 
     struct flock_bird_obj
@@ -769,6 +774,7 @@ namespace
             knight_probe = knight_probe_t();
             wren_art::probe = wren_art::probe_t();
             tor_art::probe = tor_art::probe_t();
+            extra_probe = extra_probe_t();
             boss_probe = boss_probe_t();
             flame_probe = flame_probe_t();
             fall_probe = 0;
@@ -788,7 +794,8 @@ namespace
 
             int c_tier = camp_tier(save);
             _hero_xp_live = bn::max(0, save.hero_xp);
-            _hero_lv_live = hero_level_from_xp(_hero_xp_live);
+            _hero_lv_live = hero_level_capped(save);
+            int asc       = bn::clamp(int(save.hero_ascension), 0, max_hero_ascension);
             int sub_hp    = hero_sub_rank(save, hero_sub_stat::vit_hp);
             int sub_pow   = hero_sub_rank(save, hero_sub_stat::atk_power);
             int sub_move  = hero_sub_rank(save, hero_sub_stat::agi_move);
@@ -797,8 +804,8 @@ namespace
             int sub_pivot = hero_sub_rank(save, hero_sub_stat::agi_pivot);
             int sub_grace = hero_sub_rank(save, hero_sub_stat::def_grace);
             _max_hp = 60 + save.up_hp * 15 + hero_max_hp_bonus(_hero_lv_live) + camp_hp_bonus(save)
-                    + sub_hp * 10;
-            _damage = 2 + save.up_damage + hero_atk_bonus(_hero_lv_live) + sub_pow;
+                    + asc * 20 + sub_hp * 10;
+            _damage = 2 + save.up_damage + hero_atk_bonus(_hero_lv_live) + asc + sub_pow;
             _tuning = tuning();  // whatever the Movement Lab is set to
             _tuning.run_speed_x100 += sub_move * 6;
             _tuning.dash_distance += sub_dash * 3;
@@ -1096,10 +1103,10 @@ namespace
         bn::vector<bn::sprite_ptr, 3> _enemy_arrows;
         bn::vector<bn::sprite_ptr, 4> _dither_masks;
         bn::vector<lightning_bolt, 6> _bolts;
-        bn::vector<phantom_knife, 4> _knives;
+        bn::vector<phantom_knife, 4 + max_extra_projectiles> _knives;
         bn::vector<ember_pool, 10> _flames;
-        bn::vector<cinder_bomb_obj, 3> _bombs;
-        bn::vector<volt_boomerang_obj, 3> _boomerangs;
+        bn::vector<cinder_bomb_obj, 3 + max_extra_projectiles> _bombs;
+        bn::vector<volt_boomerang_obj, 3 + max_extra_projectiles> _boomerangs;
         bn::vector<flock_bird_obj, 5> _birds;
         bn::vector<bn::sprite_ptr, 6> _spore_motes;
         bn::vector<loot_drop, 12> _loot;
@@ -1201,6 +1208,16 @@ namespace
         int _attack_y = 1;
         int _swing_id = 0;
         bn::optional<bn::sprite_ptr> _return_knife;
+        struct extra_throw
+        {
+            bn::sprite_ptr sprite;
+            bn::fixed_point pos;
+            bn::fixed_point velocity;
+            int age = 0;
+            int slot = 0;
+            bool returning = false;
+        };
+        bn::vector<extra_throw, max_extra_projectiles> _extra_throws;
         bn::vector<bn::sprite_ptr, 16> _knife_chain;
         bn::fixed_point _throw_pos;
         bn::fixed_point _throw_origin;
@@ -1218,6 +1235,7 @@ namespace
             bn::sprite_ptr sprite;
             bn::fixed_point pos,velocity;
             int volley,life,lift;
+            bool half;
         };
         bn::vector<bow_arrow,wren_art::arrow_capacity> _bow_arrows;
         bn::vector<bn::sprite_ptr,2> _bow_flashes;
@@ -1225,6 +1243,7 @@ namespace
         int _bow_volley=0,_bow_fx_age=-1,_bow_fx_dir=4;
         bool _bow_fx_fan=false;
         bn::optional<bn::sprite_ptr> _tor_axe;
+        bn::vector<bn::sprite_ptr,max_extra_projectiles> _tor_extras;
         bn::array<bn::optional<bn::sprite_ptr>,3> _tor_trails;
         bn::vector<bn::sprite_ptr,2> _tor_fx;
         bn::fixed_point _tor_origin;
@@ -1731,14 +1750,15 @@ namespace
 
         // Hero damage with gear: +% damage rounds up by chance (so +10% on 1
         // damage is a 10% chance of 2), then a critical hit doubles it.
-        int hero_hit(int base, int bonus_pct)
+        // An extra projectile does half damage, at least 1.
+        int hero_hit(int base, int bonus_pct, bool half = false)
         {
             _last_hit_critical = false;
             int damage = base;
 
-            if(bonus_pct > 0)
+            if(bonus_pct > 0 || half)
             {
-                int total = base * (100 + bonus_pct);
+                int total = bn::max(base * (100 + bonus_pct) / (half ? 2 : 1), 100);
                 damage = total / 100;
                 if(_gear_rng.get_int(100) < total % 100)
                 {
@@ -1757,6 +1777,29 @@ namespace
 
             _last_hit_damage = damage;
             return damage;
+        }
+
+        // Damage from a projectile power-up (knives, bombs, boomerangs,
+        // birds): the projectile bonus, rounded up by chance, no criticals.
+        int shot_hit(int base, bool half = false)
+        {
+            int bonus_pct = _gear[gear_stat::knife];
+            if(bonus_pct <= 0 && ! half) return base;
+            int total = bn::max(base * (100 + bonus_pct) / (half ? 2 : 1), 100);
+            return total / 100 + (_gear_rng.get_int(100) < total % 100 ? 1 : 0);
+        }
+
+        // Whether extra projectile n of this attack hits e for the first time.
+        static bool first_extra_hit(enemy& e, int attack, int n)
+        {
+            if(e.extra_attack != attack)
+            {
+                e.extra_attack = attack;
+                e.extra_hits = 0;
+            }
+            if(e.extra_hits >> n & 1) return false;
+            e.extra_hits |= 1 << n;
+            return true;
         }
 
         static impact_material material_of(enemy_kind kind)
@@ -3074,6 +3117,7 @@ namespace
             combat_probe = combat_probe_t();
             throw_probe = throw_probe_t();
             _return_knife.reset();
+            _extra_throws.clear();
             _knife_chain.clear();
             _throw_tick = -1;
             _throw_cd = 0;
@@ -4029,6 +4073,7 @@ namespace
             cancel_combo();
             clear_stones();
             _return_knife.reset();
+            _extra_throws.clear();
             _knife_chain.clear();
             _throw_tick = -1;
             throw_probe.stage = 0;
@@ -4853,9 +4898,15 @@ namespace
             }
         }
 
+        // Orbiting knives before the extra ones.
+        [[nodiscard]] int base_knives() const
+        {
+            return _knife_lvl > 0 ? bn::min(1 + _knife_lvl, 4) : 0;
+        }
+
         void sync_knives()
         {
-            int want = _knife_lvl > 0 ? bn::min(1 + _knife_lvl, 4) : 0;
+            int want = _knife_lvl > 0 ? base_knives() + _cards.projectiles : 0;
             while(_knives.size() < want && fx_room(bn::sprite_items::vfx_knife))
             {
                 bn::sprite_ptr spr = bn::sprite_items::vfx_knife.create_sprite(project(_pos, 14), 0);
@@ -5066,7 +5117,7 @@ namespace
                             if(within(k.pos, e.pos, radius(e.kind) + 8))
                             {
                                 if(knight_armored(e)) continue;
-                                e.hp -= 2 + _knife_lvl;
+                                e.hp -= shot_hit(2 + _knife_lvl, i >= base_knives());
                                 e.flash = 6;
                                 bn::sound_items::sfx_hit.play_optional(0.45, 1.4, 0);
                                 hit = true;
@@ -5080,6 +5131,12 @@ namespace
                     }
                 }
             }
+
+            extra_probe.knives = n_knives;
+            extra_probe.bonus = _cards.projectiles;
+            extra_probe.damage_pct = _gear[gear_stat::knife];
+            extra_probe.peak_bombs = bn::max(extra_probe.peak_bombs, _bombs.size());
+            extra_probe.peak_boomerangs = bn::max(extra_probe.peak_boomerangs, _boomerangs.size());
 
             // 4) Update Ember Wake ground flame pools
             for(auto it = _flames.begin(); it != _flames.end();)
@@ -5139,8 +5196,10 @@ namespace
                 if(best)
                 {
                     int toss_count = (_bomb_lvl >= 3) ? 2 : 1;
-                    for(int n = 0; n < toss_count && ! _bombs.full(); ++n)
+                    for(int n = 0; n < toss_count + _cards.projectiles && ! _bombs.full(); ++n)
                     {
+                        // Extras give way when sprites run low.
+                        if(n >= toss_count && ! fx_room(bn::sprite_items::vfx_gadgets, 2)) break;
                         bn::fixed_point tgt = best->pos;
                         if(n > 0)
                         {
@@ -5155,7 +5214,7 @@ namespace
                                 sh->set_camera(_camera);
                                 sh->set_z_order(998);
                                 sh->set_blending_enabled(true);
-                                _bombs.push_back(cinder_bomb_obj{ bn::move(*spr), bn::move(*sh), _pos, tgt, _pos, 0, 30, 16 });
+                                _bombs.push_back(cinder_bomb_obj{ bn::move(*spr), bn::move(*sh), _pos, tgt, _pos, 0, 30, 16, n >= toss_count });
                             }
                         }
                     }
@@ -5199,7 +5258,7 @@ namespace
                         if(dist2(it->pos, e.pos) <= blast_r * blast_r)
                         {
                             if(knight_armored(e)) continue;
-                            e.hp -= blast_dmg;
+                            e.hp -= shot_hit(blast_dmg, it->half);
                             e.flash = 8;
                             add_burn(e, 2 + _bomb_lvl);
                             if(! is_boss(e.kind))
@@ -5244,14 +5303,20 @@ namespace
                 {
                     bn::fixed base_ang = angle_between(_pos, best->pos);
                     int count = bn::min(_boom_lvl, 3);
-                    static constexpr int spreads[3][3] = {
-                        { 0, 0, 0 },
-                        { -16, 16, 0 },
-                        { -24, 0, 24 },
+                    // The last ones listed are the extras, so they fly widest.
+                    static constexpr int spreads[5][5] = {
+                        { 0, 0, 0, 0, 0 },
+                        { -16, 16, 0, 0, 0 },
+                        { 0, -24, 24, 0, 0 },
+                        { -12, 12, -36, 36, 0 },
+                        { 0, -24, 24, -48, 48 },
                     };
-                    for(int n = 0; n < count && ! _boomerangs.full(); ++n)
+                    int total = count + _cards.projectiles;
+                    for(int n = 0; n < total && ! _boomerangs.full(); ++n)
                     {
-                        bn::fixed ang = base_ang + spreads[count - 1][n];
+                        // Extras give way when sprites run low.
+                        if(n >= count && ! fx_room(bn::sprite_items::vfx_gadgets, 1)) break;
+                        bn::fixed ang = base_ang + spreads[total - 1][n];
                         if(ang < 0) ang += 360;
                         if(ang >= 360) ang -= 360;
                         if(auto spr = bn::sprite_items::vfx_gadgets.create_sprite_optional(project(_pos, 14), 2))
@@ -5259,7 +5324,7 @@ namespace
                             spr->set_camera(_camera);
                             spr->set_z_order(depth_z(_pos) - 3);
                             _boomerangs.push_back(volt_boomerang_obj{
-                                bn::move(*spr), _pos, from_angle(ang, bn::fixed(4.5)), 0, false, ++_boom_pass_serial });
+                                bn::move(*spr), _pos, from_angle(ang, bn::fixed(4.5)), 0, false, ++_boom_pass_serial, n >= count });
                         }
                     }
                     _boom_cd = bn::max(125 - (_boom_lvl - 1) * 24, 76);
@@ -5294,14 +5359,24 @@ namespace
 
                 for(enemy& e : _enemies)
                 {
-                    if(e.spawn > 0 || e.hp <= 0 || e.status.boom_pass == uint16_t(it->pass_id)) continue;
+                    if(e.spawn > 0 || e.hp <= 0) continue;
                     if(e.kind == enemy_kind::thornhide && e.state == 8) continue;
                     int r = radius(e.kind) + 10;
                     if(within(it->pos, e.pos, r))
                     {
-                        e.status.boom_pass = uint16_t(it->pass_id);
+                        // Several can overlap one foe, so remember the last 32
+                        // passes, not just the newest.
+                        int advance = it->pass_id - e.status.boom_pass;
+                        if(advance > 0)
+                        {
+                            e.status.boom_hits = advance >= 32 ? 0 : e.status.boom_hits << advance;
+                            e.status.boom_pass = it->pass_id;
+                        }
+                        int old = e.status.boom_pass - it->pass_id;
+                        if(old >= 32 || (e.status.boom_hits >> old & 1)) continue;
+                        e.status.boom_hits |= 1u << old;
                         if(knight_armored(e)) continue;
-                        e.hp -= 2 + _boom_lvl;
+                        e.hp -= shot_hit(2 + _boom_lvl, it->half);
                         e.flash = 8;
                         add_charge(e, 1);
                         if(! is_boss(e.kind))
@@ -5438,7 +5513,7 @@ namespace
                             if(within(b.pos, e.pos, r))
                             {
                                 if(knight_armored(e)) continue;
-                                e.hp -= 2 + _flock_lvl;
+                                e.hp -= shot_hit(2 + _flock_lvl);
                                 e.flash = 6;
                                 if(_flock_lvl >= 3) add_burn(e, 2);
                                 bn::sound_items::sfx_hit.play_optional(0.4, 1.6, 0);
@@ -5519,10 +5594,18 @@ namespace
             bn::fixed angle=angle_between(bn::fixed_point(),dir);
             int volley=++_bow_volley;
             constexpr int spread[]={-24,-12,0,12,24};
-            for(int i=0;i<(fan?5:1);++i)
+            // Extra arrows fly between the others, each its own volley so it can
+            // hit a foe the main ones hit too.
+            int main_count=fan?5:1;
+            for(int i=0;i<main_count+_cards.projectiles;++i)
             {
                 if(_bow_arrows.full()) break;
-                bn::fixed_point velocity=from_angle(angle+(fan?spread[i]:0),5);
+                int extra=i-main_count;
+                bn::fixed turn=extra>=0?(extra?-7:7):fan?spread[i]:0;
+                bn::fixed way=angle+turn;
+                if(way<0) way+=360;
+                if(way>=360) way-=360;
+                bn::fixed_point velocity=from_angle(way,5);
                 int sprite_angle=screen_angle_of(velocity);
                 int frame=((sprite_angle*64+180)/360)%64;
                 if(!fx_fits(bn::sprite_items::wren_arrow,1,decor_reserve_tiles,frame)) break;
@@ -5532,8 +5615,9 @@ namespace
                 int lift=fan?24:16;
                 bn::fixed_point origin=_pos+dir*8;
                 made->set_position(project(origin,lift));
-                _bow_arrows.push_back({bn::move(*made),origin,velocity,volley,20,lift});
+                _bow_arrows.push_back({bn::move(*made),origin,velocity,extra>=0?++_bow_volley:volley,20,lift,extra>=0});
                 ++wren_art::probe.launched;
+                if(extra>=0) ++extra_probe.arrows;
             }
             if(fan) ++wren_art::probe.fans;else ++wren_art::probe.singles;
             _bow_flashes.clear();_bow_fx_age=0;_bow_fx_origin=_pos;_bow_fx_fan=fan;
@@ -5583,8 +5667,9 @@ namespace
                         e.wren_volley_hits|=1u<<age;
                         if(block_knight(e,it->pos,true)) {++wren_art::probe.armor_blocks;break;}
                         int damage=bn::max(1,(_damage+1)/2);
-                        e.hp-=hero_hit(damage,_gear[gear_stat::damage]+_gear[gear_stat::knife]);
+                        e.hp-=hero_hit(damage,_gear[gear_stat::damage]+_gear[gear_stat::knife],it->half);
                         wren_art::probe.last_damage=_last_hit_damage;
+                        if(it->half) {++extra_probe.hits;extra_probe.last_damage=_last_hit_damage;}
                         ++wren_art::probe.hits;++combat_probe.hits;
                         strike_feedback(e,impact_beat::ranged,it->volley,4);
                         e.flash=6;
@@ -6077,6 +6162,7 @@ namespace
                     _swing_tick = -1;
                     _slashes.clear();
                     _return_knife.reset();
+                    _extra_throws.clear();
                     _knife_chain.clear();
                     ++combo_probe.finishers;
                     bn::sound_items::sfx_slash.play_optional(0.8, 0.8, 0);
@@ -6182,6 +6268,7 @@ namespace
             _throw_tick = -1;
             _avatar.set_fall(0);
             _return_knife.reset();
+            _extra_throws.clear();
             _knife_chain.clear();
             throw_probe.stage = 0;
             throw_probe.chain_segments = 0;
@@ -6252,6 +6339,7 @@ namespace
                 _throw_returning = false;
                 _return_knife = (rose_hero() ? bn::sprite_items::rose_weapon : sai_hero() ? bn::sprite_items::sai_weapon : bn::sprite_items::thief_knife).create_sprite(project(_throw_pos, 14), 1);
                 _return_knife->set_camera(_camera);
+                launch_extra_throws(dir);
                 ++throw_probe.launches;
                 bn::sound_items::sfx_slash.play_optional(0.5, 1.7, 0);
             }
@@ -6335,6 +6423,7 @@ namespace
                     throw_probe.y = _throw_pos.y().data();
                 }
             }
+            update_extra_throws();
             throw_probe.tick = _throw_tick;
             throw_probe.body_pose = _throw_tick >= 0 ? combat_art::pose_at(_throw_tick, throw_art::ticks) : -1;
             throw_probe.stage = _return_knife ? (_throw_returning ? 3 : 2) :
@@ -6342,6 +6431,87 @@ namespace
             throw_probe.face_x = _throw_x;
             throw_probe.face_y = _throw_y;
             update_knife_chain();
+        }
+
+        // Sure Throw's extra weapons: a little to each side, half damage, no
+        // chain. They turn back like the main one and vanish at the hero.
+        void launch_extra_throws(const bn::fixed_point& dir)
+        {
+            _extra_throws.clear();
+            bn::fixed base = angle_between(bn::fixed_point(), dir * 16);
+            const bn::sprite_item& item = rose_hero() ? bn::sprite_items::rose_weapon :
+                    sai_hero() ? bn::sprite_items::sai_weapon : bn::sprite_items::thief_knife;
+            for(int n = 0; n < _cards.projectiles; ++n)
+            {
+                bn::fixed angle = base + (n ? -12 : 12);
+                if(angle < 0) angle += 360;
+                if(angle >= 360) angle -= 360;
+                if(! fx_fits(item, 1, decor_reserve_tiles, 1)) return;
+                bn::fixed_point at = _pos + from_angle(angle, 8);
+                bn::optional<bn::sprite_ptr> made = item.create_sprite_optional(project(at, 14), 1);
+                if(! made) return;
+                made->set_camera(_camera);
+                _extra_throws.push_back(extra_throw{ bn::move(*made), at, from_angle(angle, 4), 0, n });
+                ++extra_probe.throws;
+            }
+        }
+
+        void update_extra_throws()
+        {
+            for(int n = 0; n < _extra_throws.size();)
+            {
+                extra_throw& t = _extra_throws[n];
+                ++t.age;
+                if(t.returning)
+                {
+                    if(within(t.pos, _pos, 9) || t.age > 150)
+                    {
+                        _extra_throws.erase(_extra_throws.begin() + n);
+                        continue;
+                    }
+                    t.pos += from_angle(angle_between(t.pos, _pos), 6);
+                }
+                else
+                {
+                    bn::fixed_point next = t.pos + t.velocity;
+                    if(t.age >= 28 || _room.blocks_projectile(next)) t.returning = true;
+                    else t.pos = next;
+                }
+                int bit = t.slot * 2 + (t.returning ? 1 : 0);
+                for(enemy& e : _enemies)
+                {
+                    if(e.spawn != 0 || e.hp <= 0 || ! within(t.pos, e.pos, radius(e.kind) + 5)) continue;
+                    if(! first_extra_hit(e, _throw_id, bit)) continue;
+                    if(block_knight(e, t.pos, true)) continue;
+                    e.hp -= hero_hit(_damage, _gear[gear_stat::damage] + _gear[gear_stat::knife], true);
+                    extra_probe.last_damage = _last_hit_damage;
+                    ++extra_probe.hits;
+                    strike_feedback(e, impact_beat::ranged, _throw_id, 6 + bit, false);
+                    e.flash = 6;
+                    bn::sound_items::sfx_hit.play_optional(0.4, 1.6, 0);
+                }
+                for(destructible_prop& prop : _destructibles)
+                {
+                    if(prop.state == 0 && within(t.pos, prop.pos, 14))
+                    {
+                        shatter_destructible(prop);
+                        t.returning = true;
+                    }
+                }
+                for(arena_prop& pr : _props)
+                {
+                    if(! pr.destroyed && (pr.hp > 0 || pr.is_rune_switch) && within(t.pos, pr.pos, 18))
+                    {
+                        // On the way back it only passes by.
+                        if(! t.returning) hit_arena_prop(pr);
+                        t.returning = true;
+                    }
+                }
+                t.sprite.set_position(project(t.pos, 14));
+                fly_z(t.sprite, depth_z(t.pos) - 2);
+                t.sprite.set_rotation_angle((t.age * 30) % 360);
+                ++n;
+            }
         }
 
         void update_knife_chain()
@@ -6576,7 +6746,8 @@ namespace
             _run_xp += gained;
             int prev_lv = _hero_lv_live;
             _hero_xp_live = bn::min(999999, _hero_xp_live + gained);
-            int next_lv = hero_level_from_xp(_hero_xp_live);
+            int cap = hero_level_cap(_save);
+            int next_lv = bn::min(hero_level_from_xp(_hero_xp_live), cap);
             if(next_lv > prev_lv)
             {
                 int lv_up = next_lv - prev_lv;
@@ -6589,11 +6760,19 @@ namespace
                 int atk_delta = hero_atk_bonus(next_lv) - hero_atk_bonus(prev_lv);
                 if(atk_delta > 0) _damage += atk_delta;
                 bn::sound_items::sfx_ember.play_optional(0.95, 1.35, 0);
-                bn::string<36> msg("LEVEL UP! Lv ");
-                msg += bn::to_string<4>(next_lv);
-                msg += "  +";
-                msg += bn::to_string<4>(lv_up * 2);
-                msg += " SP";
+                bn::string<36> msg;
+                if(next_lv >= cap && int(_save.hero_ascension) < max_hero_ascension)
+                {
+                    msg = "LEVEL CAP! Ascend at Camp!";
+                }
+                else
+                {
+                    msg = "LEVEL UP! Lv ";
+                    msg += bn::to_string<4>(next_lv);
+                    msg += "  +";
+                    msg += bn::to_string<4>(lv_up * 2);
+                    msg += " SP";
+                }
                 show_banner(msg);
                 _toast_timer = 115;
                 refresh_hud();

@@ -25,6 +25,8 @@
 #include "bn_regular_bg_items_menu_camp_bg.h"
 #include "bn_regular_bg_items_menu_camp_open_bg.h"
 #include "bn_regular_bg_items_menu_hearth_bg.h"
+#include "bn_regular_bg_items_menu_hero_stats_bg.h"
+#include "bn_regular_bg_items_menu_stat_popup_bg.h"
 #include "bn_sprite_items_card_ui_pills.h"
 #include "bn_sprite_items_card_ui_stats.h"
 #include "bn_sprite_items_menu_ui_pip.h"
@@ -756,38 +758,126 @@ scene title_scene(save_data& save)
             lines.clear();
             help.clear();
             bn::core::update();
-            hud.set_item(bn::regular_bg_items::menu_hearth_bg);
+            hud.set_item(bn::regular_bg_items::menu_hero_stats_bg);
 
+            auto hero_name_for = [](int h) -> const char*
+            {
+                if(h == 2) return "Sai";
+                if(h == 3) return "Rose";
+                if(h == 4) return "Wren";
+                if(h == 5) return "Tor";
+                return "Sky";
+            };
+            auto make_hero_avatar = [](int h) -> bn::optional<bn::sprite_ptr>
+            {
+                const bn::sprite_item& item =
+                    h == 2 ? bn::sprite_items::camp_hero_sai :
+                    h == 3 ? bn::sprite_items::camp_hero_rose :
+                    h == 4 ? bn::sprite_items::camp_hero_wren :
+                    h == 5 ? bn::sprite_items::camp_hero_tor :
+                             bn::sprite_items::camp_hero_sky;
+                auto spr = item.create_sprite_optional(-80, -26, 0);
+                if(spr)
+                {
+                    spr->set_bg_priority(0);
+                    spr->set_z_order(-10);
+                }
+                return spr;
+            };
+
+            bn::optional<bn::sprite_ptr> hero_portrait = make_hero_avatar(save.active_hero);
             bn::vector<bn::sprite_ptr, 84> stat_lines;
+
+            auto show_stat_popup = [&](const char* title, const char* line1, const char* line2, bool gold_l1)
+            {
+                // Push Hero Stats UI + sprites to BG priority 1 so the BG priority 0 pop-up cleanly covers them!
+                hud.set_priority(1);
+                if(hero_portrait) hero_portrait->set_bg_priority(1);
+                for(bn::sprite_ptr& s : stat_lines) s.set_bg_priority(1);
+                cursor.point_at(-44, 31);
+                cursor.update();
+
+                bn::optional<bn::regular_bg_ptr> pop_bg = bn::regular_bg_items::menu_stat_popup_bg.create_bg_optional(8, 48);
+                if(pop_bg)
+                {
+                    pop_bg->set_priority(0);
+                    pop_bg->set_z_order(-40);
+                }
+                bn::vector<bn::sprite_ptr, 48> pop_txt;
+                text.set_center_alignment();
+                text.set_bg_priority(0);
+                text.set_z_order(-100);
+                menu::color_text(text, fonts.tiers[card_tier_count - 1]);
+                (void) text.generate_optional(0, -33, title, pop_txt);
+
+                if(gold_l1) menu::color_text(text, fonts.tiers[card_tier_count - 1]);
+                else menu::plain_text(text);
+                (void) text.generate_optional(0, -10, line1, pop_txt);
+
+                menu::plain_text(text);
+                (void) text.generate_optional(0, 6, line2, pop_txt);
+
+                menu::color_text(text, fonts.dim);
+                (void) text.generate_optional(0, 29, "A: Continue", pop_txt);
+
+                text.set_z_order(0);
+                for(int wait = 0; wait < 12 || (! bn::keypad::a_pressed() && ! bn::keypad::b_pressed()); ++wait)
+                {
+                    cursor.update();
+                    animate_camp(++frame);
+                    bn::core::update();
+                }
+                bn::sound_items::sfx_select.play(0.35);
+                pop_txt.clear();
+                pop_bg.reset();
+                hud.set_priority(0);
+                if(hero_portrait) hero_portrait->set_bg_priority(0);
+                for(bn::sprite_ptr& s : stat_lines) s.set_bg_priority(0);
+                bn::core::update();
+            };
             int row = 0;
             bool sdirty = true;
-            bn::string<32> roll_msg;
             while(true)
             {
+                int cap = hero_level_cap(save);
+                int lv = hero_level_capped(save);
                 int sp = unspent_stat_points(save);
-                hero_stat cur_stat = hero_stat(row);
+                bool asc_open = can_ascend_hero(save);
+                int max_row = asc_open ? hero_stat_count : (hero_stat_count - 1);
+                if(row > max_row) row = max_row;
 
                 if(sdirty)
                 {
                     sdirty = false;
                     stat_lines.clear();
 
-                    // Top bar inside panel: Title + Hero Level & SP
-                    text.set_left_alignment();
+                    // Left Hero Profile Column (centered at x = -80)
+                    text.set_center_alignment();
                     menu::plain_text(text);
-                    write(-104, -46, "Hero Stats", stat_lines);
+                    write(-80, 6, hero_name_for(save.active_hero), stat_lines);
 
-                    text.set_right_alignment();
+                    menu::color_text(text, lv >= cap ? fonts.tiers[card_tier_count - 1] : fonts.dim);
+                    bn::string<16> lv_str = "Lv ";
+                    lv_str += bn::to_string<4>(lv);
+                    lv_str += "/";
+                    lv_str += bn::to_string<4>(cap);
+                    write(-80, 19, lv_str, stat_lines);
+
+                    menu::color_text(text, save.hero_ascension > 0 ? fonts.tiers[card_tier_count - 1] : fonts.dim);
+                    bn::string<16> asc_str = "Asc ";
+                    asc_str += bn::to_string<4>(int(save.hero_ascension));
+                    asc_str += "/";
+                    asc_str += bn::to_string<4>(max_hero_ascension);
+                    write(-80, 32, asc_str, stat_lines);
+
                     menu::color_text(text, sp > 0 ? fonts.tiers[card_tier_count - 1] : fonts.dim);
-                    bn::string<24> sp_hdr = "Lv ";
-                    sp_hdr += bn::to_string<4>(hero_level_from_xp(save.hero_xp));
-                    sp_hdr += "  SP: ";
-                    sp_hdr += bn::to_string<4>(sp);
-                    write(104, -46, sp_hdr, stat_lines);
+                    bn::string<16> sp_str = "SP: ";
+                    sp_str += bn::to_string<4>(sp);
+                    write(-80, 44, sp_str, stat_lines);
 
-                    // 4 clean core stat rows (Attack, Defense, Agility, Vitality)
-                    constexpr int top_y = -26;
-                    constexpr int step_y = 15;
+                    // Right Panel: 4 core stats capped at current Level Cap
+                    constexpr int top_y = -40;
+                    constexpr int step_y = 19;
                     for(int r = 0; r < hero_stat_count; ++r)
                     {
                         int rk = hero_stat_rank(save, hero_stat(r));
@@ -795,13 +885,14 @@ scene title_scene(save_data& save)
 
                         menu::plain_text(text);
                         text.set_left_alignment();
-                        write(-94, y, hero_stat_defs[r].name, stat_lines);
+                        write(-24, y, hero_stat_defs[r].name, stat_lines);
 
-                        for(int p = 0; p < max_stat_rank; ++p)
+                        int filled = (rk <= 0) ? 0 : bn::clamp((rk * 5 + cap - 1) / cap, 1, 5);
+                        for(int p = 0; p < 5; ++p)
                         {
                             if(! stat_lines.full())
                             {
-                                if(auto pip = bn::sprite_items::menu_ui_pip.create_sprite_optional(-14 + p * 8, y, p < rk ? 1 : 0))
+                                if(auto pip = bn::sprite_items::menu_ui_pip.create_sprite_optional(32 + p * 8, y, p < filled ? 1 : 0))
                                 {
                                     pip->set_bg_priority(0);
                                     stat_lines.push_back(bn::move(*pip));
@@ -810,34 +901,66 @@ scene title_scene(save_data& save)
                         }
 
                         text.set_right_alignment();
-                        if(rk >= max_stat_rank) menu::color_text(text, fonts.tiers[card_tier_count - 1]);
+                        if(rk >= cap) menu::color_text(text, fonts.tiers[card_tier_count - 1]);
                         else if(rk > 0) menu::plain_text(text);
                         else menu::color_text(text, fonts.dim);
-                        bn::string<8> rstr = bn::to_string<4>(rk);
-                        rstr += "/10";
-                        write(104, y, rstr, stat_lines);
+                        bn::string<12> rstr = bn::to_string<4>(rk);
+                        rstr += "/";
+                        rstr += bn::to_string<4>(cap);
+                        write(109, y, rstr, stat_lines);
                     }
 
-                    // Middle strip: last RNG roll result OR Reset hint
-                    text.set_left_alignment();
-                    if(! roll_msg.empty())
+                    // 5th row inside Right Panel: Ascend! when at cap, or Reset / next Ascend milestone
+                    if(asc_open)
                     {
-                        menu::color_text(text, fonts.tiers[card_tier_count - 1]);
-                        write(-104, 43, roll_msg, stat_lines);
+                        int ac = ascension_cost(save);
+                        bool can_pay = (save.embers >= ac);
+                        text.set_left_alignment();
+                        menu::color_text(text, can_pay ? fonts.tiers[card_tier_count - 1] : fonts.dim);
+                        bn::string<24> arow = "Ascend! (";
+                        arow += bn::to_string<6>(ac);
+                        arow += " E)";
+                        write(-24, 38, arow, stat_lines);
+
+                        text.set_right_alignment();
+                        menu::color_text(text, fonts.dim);
+                        write(109, 38, "Cap +10", stat_lines);
                     }
                     else
                     {
+                        text.set_left_alignment();
                         menu::color_text(text, fonts.dim);
-                        write(-104, 43, "RNG boosts sub-stats!", stat_lines);
+                        write(-24, 38, "SEL: Reset SP", stat_lines);
+
+                        text.set_right_alignment();
+                        if(int(save.hero_ascension) < max_hero_ascension)
+                        {
+                            bn::string<16> nxt = "Asc@Lv";
+                            nxt += bn::to_string<4>(cap);
+                            write(109, 38, nxt, stat_lines);
+                        }
+                        else
+                        {
+                            menu::color_text(text, fonts.tiers[card_tier_count - 1]);
+                            write(109, 38, "Max Asc!", stat_lines);
+                        }
                     }
 
-                    text.set_right_alignment();
-                    menu::color_text(text, fonts.dim);
-                    write(104, 43, "SEL Reset", stat_lines);
+                    int cy = (row < hero_stat_count) ? (top_y + row * step_y + 3) : 41;
+                    cursor.point_at(-33, cy);
 
-                    cursor.point_at(-104, top_y + row * step_y + 3);
-                    bool can_buy = (sp > 0 && hero_stat_rank(save, cur_stat) < max_stat_rank);
-                    help.draw(text, hero_stat_defs[row].desc, can_buy);
+                    if(row == hero_stat_count)
+                    {
+                        int ac = ascension_cost(save);
+                        bool can_pay = (save.embers >= ac);
+                        help.draw(text, can_pay ? "A: Ascend! (Cap +10, +2 SP)" : "Need more Embers to Ascend!", can_pay);
+                    }
+                    else
+                    {
+                        bool can_buy = (sp > 0 && hero_stat_rank(save, hero_stat(row)) < cap);
+                        help.draw(text, hero_stat_defs[row].desc, can_buy);
+                    }
+                    draw_header();
                 }
 
                 cursor.update();
@@ -851,7 +974,7 @@ scene title_scene(save_data& save)
                     sdirty = true;
                     bn::sound_items::sfx_select.play(0.3);
                 }
-                else if(keys.down && row + 1 < hero_stat_count)
+                else if(keys.down && row < max_row)
                 {
                     ++row;
                     sdirty = true;
@@ -859,22 +982,74 @@ scene title_scene(save_data& save)
                 }
                 else if(bn::keypad::a_pressed())
                 {
-                    hero_sub_stat ra = hero_sub_stat::atk_power;
-                    hero_sub_stat rb = hero_sub_stat::atk_power;
-                    unsigned seed = unsigned(frame * 17 + save.hero_xp + spent_stat_points(save) * 31 + row * 7 + 13);
-                    if(invest_stat_point(save, cur_stat, seed, &ra, &rb))
+                    if(row == hero_stat_count && asc_open)
                     {
-                        store_save(save);
-                        roll_msg = "Rolled ";
-                        roll_msg += hero_sub_stat_short[int(ra)];
-                        roll_msg += " ";
-                        roll_msg += hero_sub_stat_short[int(rb)];
-                        bn::sound_items::sfx_ember.play(0.75);
-                        sdirty = true;
+                        if(ascend_hero(save))
+                        {
+                            store_save(save);
+                            bn::sound_items::sfx_ember.play(0.95);
+                            bn::string<24> t("ASCENSION ");
+                            t += bn::to_string<4>(int(save.hero_ascension));
+                            t += "!";
+                            bn::string<28> l1("Level Cap -> ");
+                            l1 += bn::to_string<4>(hero_level_cap(save));
+                            l1 += "!";
+                            show_stat_popup(t.c_str(), l1.c_str(), "+20 HP  +1 Atk  +2 SP", true);
+                            sdirty = true;
+                        }
+                        else
+                        {
+                            bn::sound_items::sfx_hurt.play(0.3);
+                        }
                     }
                     else
                     {
-                        bn::sound_items::sfx_hurt.play(0.3);
+                        hero_stat cur_stat = hero_stat(row);
+                        hero_sub_stat ra = hero_sub_stat::atk_power;
+                        hero_sub_stat rb = hero_sub_stat::atk_power;
+                        unsigned seed = unsigned(frame * 17 + save.hero_xp + spent_stat_points(save) * 31 + row * 7 + 13);
+                        if(invest_stat_point(save, cur_stat, seed, &ra, &rb))
+                        {
+                            store_save(save);
+                            bn::sound_items::sfx_ember.play(0.8);
+                            bn::string<28> t(hero_stat_defs[row].name);
+                            t += " UP! (";
+                            t += bn::to_string<4>(hero_stat_rank(save, cur_stat));
+                            t += "/";
+                            t += bn::to_string<4>(cap);
+                            t += ")";
+                            bn::string<32> l1;
+                            bn::string<32> l2;
+                            bool crit = (ra == rb);
+                            if(crit)
+                            {
+                                l1 = "CRITICAL ROLL!";
+                                l2 = "+2 ";
+                                l2 += hero_sub_stat_full[int(ra)];
+                                l2 += " (";
+                                l2 += bn::to_string<4>(hero_sub_rank(save, ra));
+                                l2 += ")";
+                            }
+                            else
+                            {
+                                l1 = "+1 ";
+                                l1 += hero_sub_stat_full[int(ra)];
+                                l1 += " (";
+                                l1 += bn::to_string<4>(hero_sub_rank(save, ra));
+                                l1 += ")";
+                                l2 = "+1 ";
+                                l2 += hero_sub_stat_full[int(rb)];
+                                l2 += " (";
+                                l2 += bn::to_string<4>(hero_sub_rank(save, rb));
+                                l2 += ")";
+                            }
+                            show_stat_popup(t.c_str(), l1.c_str(), l2.c_str(), crit);
+                            sdirty = true;
+                        }
+                        else
+                        {
+                            bn::sound_items::sfx_hurt.play(0.3);
+                        }
                     }
                 }
                 else if(bn::keypad::select_pressed())
@@ -883,7 +1058,6 @@ scene title_scene(save_data& save)
                     {
                         reset_stat_points(save);
                         store_save(save);
-                        roll_msg = "Stats reset!";
                         bn::sound_items::sfx_select.play(0.6);
                         sdirty = true;
                     }
@@ -895,6 +1069,7 @@ scene title_scene(save_data& save)
             }
 
             bn::sound_items::sfx_select.play(0.45);
+            hero_portrait.reset();
             stat_lines.clear();
             help.clear();
             bn::core::update();

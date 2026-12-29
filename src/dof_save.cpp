@@ -68,6 +68,42 @@ int hero_level_from_xp(int xp)
     return lv;
 }
 
+int hero_level_cap(const save_data& save)
+{
+    int asc = bn::clamp(int(save.hero_ascension), 0, max_hero_ascension);
+    return 10 + asc * 10;
+}
+
+int hero_level_capped(const save_data& save)
+{
+    return bn::min(hero_level_from_xp(save.hero_xp), hero_level_cap(save));
+}
+
+bool can_ascend_hero(const save_data& save)
+{
+    return int(save.hero_ascension) < max_hero_ascension &&
+           hero_level_capped(save) >= hero_level_cap(save);
+}
+
+int ascension_cost(const save_data& save)
+{
+    static constexpr int costs[max_hero_ascension] = { 30, 60, 100, 150 };
+    int asc = int(save.hero_ascension);
+    if(asc < 0 || asc >= max_hero_ascension) return 0;
+    return costs[asc];
+}
+
+bool ascend_hero(save_data& save)
+{
+    if(! can_ascend_hero(save)) return false;
+    int cost = ascension_cost(save);
+    if(save.embers < cost) return false;
+    save.embers -= cost;
+    save.hero_ascension = static_cast<unsigned char>(save.hero_ascension + 1);
+    save.hero_level = hero_level_capped(save);
+    return true;
+}
+
 int hero_max_hp_bonus(int level)
 {
     int lv = bn::clamp(level, 1, max_hero_level);
@@ -89,9 +125,9 @@ int hero_def_bonus(int level)
 int add_hero_xp(save_data& save, int xp)
 {
     if(xp <= 0) return 0;
-    int before = hero_level_from_xp(save.hero_xp);
+    int before = hero_level_capped(save);
     save.hero_xp = bn::min(999999, bn::max(0, save.hero_xp) + xp);
-    save.hero_level = hero_level_from_xp(save.hero_xp);
+    save.hero_level = hero_level_capped(save);
     return bn::max(0, save.hero_level - before);
 }
 
@@ -99,14 +135,14 @@ int hero_stat_rank(const save_data& save, hero_stat stat)
 {
     int idx = int(stat);
     if(idx < 0 || idx >= hero_stat_count) return 0;
-    return bn::clamp(int(save.hero_stats[idx]), 0, max_stat_rank);
+    return bn::clamp(int(save.hero_stats[idx]), 0, hero_level_cap(save));
 }
 
 int hero_sub_rank(const save_data& save, hero_sub_stat sub)
 {
     int idx = int(sub);
     if(idx < 0 || idx >= hero_sub_stat_count) return 0;
-    return bn::clamp(int(save.hero_sub[idx]), 0, 20);
+    return bn::clamp(int(save.hero_sub[idx]), 0, 60);
 }
 
 int spent_stat_points(const save_data& save)
@@ -121,8 +157,9 @@ int spent_stat_points(const save_data& save)
 
 int unspent_stat_points(const save_data& save)
 {
-    int lv = hero_level_from_xp(save.hero_xp);
-    int total = bn::max(0, (lv - 1) * 2);
+    int lv = hero_level_capped(save);
+    int asc_bonus = bn::clamp(int(save.hero_ascension), 0, max_hero_ascension) * 2;
+    int total = bn::max(0, (lv - 1) * 2 + asc_bonus);
     return bn::max(0, total - spent_stat_points(save));
 }
 
@@ -132,8 +169,9 @@ bool invest_stat_point(save_data& save, hero_stat stat, unsigned seed,
     int idx = int(stat);
     if(idx < 0 || idx >= hero_stat_count) return false;
     if(unspent_stat_points(save) <= 0) return false;
+    int cap = hero_level_cap(save);
     int cur = hero_stat_rank(save, stat);
-    if(cur >= max_stat_rank) return false;
+    if(cur >= cap) return false;
     save.hero_stats[idx] = static_cast<unsigned char>(cur + 1);
 
     // Roll 2 random sub-stat upgrades from the chosen core stat's pool!
@@ -148,9 +186,8 @@ bool invest_stat_point(save_data& save, hero_stat stat, unsigned seed,
     unsigned r2 = r1 * 1664525u + 1013904223u;
     int sub_a = pool_start + int((r1 >> 16) % unsigned(pool_len));
     int sub_b = pool_start + int((r2 >> 16) % unsigned(pool_len));
-    // For Vitality, guarantee at least one +10 HP roll or varied roll cleanly
-    if(save.hero_sub[sub_a] < 20) ++save.hero_sub[sub_a];
-    if(save.hero_sub[sub_b] < 20) ++save.hero_sub[sub_b];
+    if(save.hero_sub[sub_a] < 60) ++save.hero_sub[sub_a];
+    if(save.hero_sub[sub_b] < 60) ++save.hero_sub[sub_b];
     if(rolled_a) *rolled_a = hero_sub_stat(sub_a);
     if(rolled_b) *rolled_b = hero_sub_stat(sub_b);
     return true;
@@ -307,16 +344,18 @@ save_data load_save()
     save.active_hero = bn::clamp(save.active_hero, 0, 5);
     if(save.active_hero == 1) save.active_hero = 0;  // retired palette-swap slot -> Sky
     if(save.hero_xp < 0 || save.hero_xp > 999999) save.hero_xp = 0;
-    save.hero_level = hero_level_from_xp(save.hero_xp);
+    if(save.hero_ascension > max_hero_ascension) save.hero_ascension = 0;
+    save.hero_level = hero_level_capped(save);
     if(save.camp_xp < 0 || save.camp_xp > 999999) save.camp_xp = 0;
     if(save.camp_level < 0 || save.camp_level >= max_camp_rank) save.camp_level = 0;
+    int cap = hero_level_cap(save);
     for(int i = 0; i < hero_stat_storage; ++i)
     {
-        if(i >= hero_stat_count || save.hero_stats[i] > max_stat_rank) save.hero_stats[i] = 0;
+        if(i >= hero_stat_count || save.hero_stats[i] > cap) save.hero_stats[i] = 0;
     }
     for(int i = 0; i < hero_sub_stat_count; ++i)
     {
-        if(save.hero_sub[i] > 20) save.hero_sub[i] = 0;
+        if(save.hero_sub[i] > 60) save.hero_sub[i] = 0;
     }
     return save;
 }

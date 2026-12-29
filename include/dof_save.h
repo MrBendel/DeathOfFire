@@ -6,9 +6,10 @@
 namespace dof
 {
     constexpr int max_heat = 9;
-    constexpr int max_hero_level = 30;
+    constexpr int max_hero_level = 50;
+    constexpr int max_hero_ascension = 4;  // Level Cap: 10 -> 20 -> 30 -> 40 -> 50
     constexpr int max_camp_rank = 10;
-    constexpr int max_stat_rank = 10;
+    constexpr int max_stat_rank = 50;      // hard ceiling; live cap is hero_level_cap(save)
     constexpr int hero_stat_storage = 11;  // fixed SRAM byte count for backward compatibility
 
     // Four simple core Hero Stats improvable via Level-Up Stat Points (2 SP per level).
@@ -64,6 +65,13 @@ namespace dof
         "+10 HP", "+Heal%",
     };
 
+    constexpr const char* hero_sub_stat_full[hero_sub_stat_count] = {
+        "Attack Power", "Attack Speed", "Combo Link", "Combo Rest",
+        "Raw Defense", "Hit Grace", "Guard Block",
+        "Move Speed", "Dash Speed", "Dash Recov", "Pivot Speed",
+        "Max Health", "Heal Power",
+    };
+
     // Rescuable Camp residents (bitmask stored in save_data::rescued_mask)
     constexpr int rescue_sage  = 1 << 0;   // Vesper, the Ember Sage (Skill Tree / Hearth)
     constexpr int rescue_smith = 1 << 1;   // Bram, the Card Smith (Card Workshop)
@@ -90,8 +98,9 @@ namespace dof
         int hero_xp;       // persistent Hero XP earned across runs (kept on death)
         int hero_level;    // 1..30 derived from hero_xp
         int camp_xp;       // persistent Camp XP earned from runs, rescues, bosses, and stoking
-        unsigned char hero_stats[hero_stat_storage];  // 0..10 invested SP per core stat (0..3)
+        unsigned char hero_stats[hero_stat_storage];  // invested SP per core stat (0..3), capped at hero_level_cap
         unsigned char hero_sub[hero_sub_stat_count];  // RNG-rolled sub-stat ranks from upgrades
+        unsigned char hero_ascension;                 // 0..4 Ascension tier (raises Level Cap by +10 each)
     };
 
     struct hearth_upgrade
@@ -113,9 +122,14 @@ namespace dof
     int& upgrade_level(save_data& save, int index);
     int upgrade_cost(const save_data& save, int index);
 
-    // Persistent Hero Leveling (Lv 1..30)
+    // Persistent Hero Leveling & Ascension (Cap 10 -> 20 -> 30 -> 40 -> 50)
     int hero_xp_for_level(int level);
     int hero_level_from_xp(int xp);
+    int hero_level_cap(const save_data& save);
+    int hero_level_capped(const save_data& save);
+    bool can_ascend_hero(const save_data& save);
+    int ascension_cost(const save_data& save);
+    bool ascend_hero(save_data& save);
     int hero_max_hp_bonus(int level);
     int hero_atk_bonus(int level);
     int hero_def_bonus(int level);
