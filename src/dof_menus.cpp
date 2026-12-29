@@ -1023,7 +1023,7 @@ scene title_scene(save_data& save)
                             bool crit = (ra == rb);
                             if(crit)
                             {
-                                l1 = "CRITICAL ROLL!";
+                                l1 = "BONUS BOOST!";
                                 l2 = "+2 ";
                                 l2 += hero_sub_stat_full[int(ra)];
                                 l2 += " (";

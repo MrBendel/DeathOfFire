@@ -52,10 +52,10 @@ namespace dof
     };
 
     constexpr hero_stat_info hero_stat_defs[hero_stat_count] = {
-        { "Attack",   "Rolls Power, Speed & Combo" },
-        { "Defense",  "Rolls Armor, Grace & Guard" },
-        { "Agility",  "Rolls Move, Dash & Pivot"   },
-        { "Vitality", "Rolls Max HP & Heal Power"  },
+        { "Attack",   "Power, swing & combo speed" },
+        { "Defense",  "Armor, grace & guard block" },
+        { "Agility",  "Move, dash & pivot speed"   },
+        { "Vitality", "Max health & heal strength" },
     };
 
     constexpr const char* hero_sub_stat_short[hero_sub_stat_count] = {
