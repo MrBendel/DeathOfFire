@@ -9,7 +9,7 @@
         }
         void clear_tor()
         {
-            _tor_axe.reset();for(auto& sprite:_tor_trails)sprite.reset();_tor_fx.clear();
+            _tor_axe.reset();_tor_extras.clear();for(auto& sprite:_tor_trails)sprite.reset();_tor_fx.clear();
             _tor_late=false;_tor_extension=0;_tor_rest=0;_tor_paused=false;
             if(tor_hero()) {_swing_tick=-1;_swing_stage=0;_combo_stage=0;_attack_queued=false;}
             tor_art::probe.axe=0;tor_art::probe.trails=0;tor_art::probe.fx=0;
@@ -35,24 +35,27 @@
         {
             _swing_stage=4;_combo_stage=4;_swing_tick=0;_attack_queued=false;
             _tor_late=late;_tor_direction=tor_direction();_tor_paused=false;
-            _tor_axe.reset();for(auto& sprite:_tor_trails)sprite.reset();
+            _tor_axe.reset();_tor_extras.clear();for(auto& sprite:_tor_trails)sprite.reset();
             ++_swing_id;++combo_probe.finishers;++tor_art::probe.finishers;
             if(late)++tor_art::probe.late_links;else ++tor_art::probe.early_links;
         }
-        bool tor_contact(enemy& e,bool spinning,const bn::fixed_point& from)
+        // extra: which of Sure Throw's extra axes hit, or -1 for the real one.
+        bool tor_contact(enemy& e,bool spinning,const bn::fixed_point& from,int extra=-1)
         {
-            if(e.last_swing==_swing_id) {if(spinning)++tor_art::probe.duplicates;return false;}
-            e.last_swing=_swing_id;
+            if(extra>=0) {if(!first_extra_hit(e,_swing_id,extra))return false;}
+            else if(e.last_swing==_swing_id) {if(spinning)++tor_art::probe.duplicates;return false;}
+            else e.last_swing=_swing_id;
             if(block_knight(e,from,spinning)) {++tor_art::probe.armor_blocks;return false;}
             bool heavy=_swing_stage==3;
             int damage=spinning?_damage*2:heavy?_damage+(_damage+1)/2:_damage;
-            e.hp-=hero_hit(damage,_gear[gear_stat::damage]);e.flash=6;
+            e.hp-=hero_hit(damage,_gear[gear_stat::damage]+(spinning?_gear[gear_stat::knife]:0),extra>=0);e.flash=6;
+            if(extra>=0) {++extra_probe.hits;extra_probe.last_damage=_last_hit_damage;}
             tor_art::probe.last_damage=_last_hit_damage;
             if(spinning) {++tor_art::probe.spin_hits;++combo_probe.hits;}
             else ++tor_art::probe.normal_hits;
             ++combat_probe.hits;
             strike_feedback(e,spinning?impact_beat::spin:heavy?impact_beat::heavy:impact_beat::normal,
-                            _swing_id,spinning?5:0,!spinning || !_tor_paused);
+                            _swing_id,extra>=0?6+extra:spinning?5:0,!spinning || !_tor_paused);
             if(spinning)_tor_paused=true;
             if(!is_boss(e.kind))e.knock=from_angle(angle_between(_pos,e.pos),spinning?4:heavy?5:3);
             on_strike_hit(e);trigger_stormcall(e.pos,nullptr);
@@ -79,11 +82,21 @@
             for(auto& prop:_props)if(!prop.destroyed && (prop.hp>0 || prop.is_rune_switch) && contains(prop.pos,prop_radius))hit_arena_prop(prop);
             if(_chest && _chest->state==1 && contains(_chest->pos,14))open_chest();
         }
-        void tor_orbit_hits(int age)
+        // Extra axe n's place: the real one's, turned about the circle's middle,
+        // half way round for one extra or a third each for two.
+        bn::fixed_point tor_extra_floor(int n,const bn::fixed_point& at) const
+        {
+            bn::fixed_point d=at-_tor_origin;
+            if(_tor_extras.size()<2)return _tor_origin-d;
+            bn::fixed s=n?bn::fixed(-0.866):bn::fixed(0.866);
+            return _tor_origin+bn::fixed_point(-d.x()/2-d.y()*s,d.x()*s-d.y()/2);
+        }
+        void tor_orbit_hits(int age,int extra=-1)
         {
             if(age<0 || age>=28 || !_tor_axe)return;
             bn::fixed_point at=tor_axe_floor(age);
             bn::fixed_point before=age?tor_axe_floor(age-1):at;
+            if(extra>=0){at=tor_extra_floor(extra,at);before=tor_extra_floor(extra,before);}
             for(int sample=1;sample<=3;++sample)
             {
                 bn::fixed_point p=before+(at-before)*sample/3;
@@ -96,7 +109,7 @@
                     if(e.hp<=0 || e.spawn>0)continue;
                     int r=radius(e.kind)+6;bn::fixed_point delta=e.pos-p;
                     if(bn::abs(delta.x())>r || bn::abs(delta.y())>r)continue;
-                    if(delta.x()*delta.x()+delta.y()*delta.y()<=r*r)tor_contact(e,true,p);
+                    if(delta.x()*delta.x()+delta.y()*delta.y()<=r*r)tor_contact(e,true,p,extra);
                 }
                 for(auto& prop:_destructibles)if(prop.state==0 && dist2(p,prop.pos)<12*12)shatter_destructible(prop);
                 for(auto& prop:_props)if(!prop.destroyed && (prop.hp>0 || prop.is_rune_switch) && dist2(p,prop.pos)<10*10)hit_arena_prop(prop);
@@ -117,6 +130,15 @@
                 bn::sprite_item streamed(item.shape_size(),tiles,item.palette_item());
                 _tor_axe=streamed.create_sprite_optional(0,0);
                 if(_tor_axe){_tor_axe->set_camera(_camera);++tor_art::probe.releases;}
+                // The extras show the same picture, so they take no tiles.
+                _tor_extras.clear();
+                for(int i=0;_tor_axe && i<_cards.projectiles;++i)
+                {
+                    if(bn::sprites::available_items_count()<=decor_reserve_sprites)break;
+                    auto made=bn::sprite_ptr::create_optional(0,0,item.shape_size(),_tor_axe->tiles(),_tor_axe->palette());
+                    if(!made)break;
+                    made->set_camera(_camera);_tor_extras.push_back(bn::move(*made));++extra_probe.axes;
+                }
             }
             if(!_tor_axe)return;
             bn::memory::copy(item.tiles_item().tiles_ref()[frame*16],16,tor_weapon_buffer[0]);
@@ -125,6 +147,12 @@
             _tor_axe->set_z_order(depth_z(at)-2);
             tor_art::probe.behind=tor_art::motion[_tor_direction][bn::min(age,38)][3];
             tor_art::probe.x=at.x().data();tor_art::probe.y=at.y().data();
+            if(age>=28)_tor_extras.clear();
+            for(int i=0;i<_tor_extras.size();++i)
+            {
+                bn::fixed_point p=tor_extra_floor(i,at);_tor_extras[i].set_position(project(p,16));
+                _tor_extras[i].set_z_order(depth_z(p)-2);
+            }
             if(age==28){++tor_art::probe.catches;_fx.spawn(fx_kind::step_dust,_pos,false,1);}
             const bn::sprite_item* trail_items[]={&bn::sprite_items::tor_trail_0,&bn::sprite_items::tor_trail_1,&bn::sprite_items::tor_trail_2};
             int shown=0;
@@ -153,6 +181,7 @@
             tor_art::probe.axe=1;tor_art::probe.trails=shown;
             tor_art::probe.peak_trails=bn::max(tor_art::probe.peak_trails,shown);
             tor_orbit_hits(age);
+            for(int i=0;i<_tor_extras.size();++i)tor_orbit_hits(age,i);
         }
         void update_tor_swipe_fx()
         {
@@ -242,7 +271,7 @@
                     if(_swing_stage==4)
                     {
                         _combo_stage=0;_combo_window=0;_tor_rest=6;
-                        _tor_axe.reset();for(auto& sprite:_tor_trails)sprite.reset();_tor_fx.clear();
+                        _tor_axe.reset();_tor_extras.clear();for(auto& sprite:_tor_trails)sprite.reset();_tor_fx.clear();
                         tor_art::probe.axe=0;tor_art::probe.trails=0;tor_art::probe.fx=0;
                     }
                 }

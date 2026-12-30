@@ -55,7 +55,7 @@ namespace
           { { cs::block, 3 }, { cs::block, 3 } }, false },
         { "Sure Throw",   cs::knife,         common, epic, 250, 50,
           { { cs::damage, 3 }, { cs::knife, 10 }, { cs::crit, 3 } },
-          { { cs::knife, 10 }, { cs::crit, 3 } }, false },
+          { { cs::projectile, 1 }, { cs::projectile, 1 } }, false },
         { "Ember Sense",  cs::embers,        common, epic, 50, 20,
           { { cs::move, 3 }, { cs::embers, 5 }, { cs::max_hp, 1 } },
           { { cs::embers, 5 }, { cs::block, 3 } }, false },
@@ -432,6 +432,7 @@ card_totals hand_totals(const card_hand& hand)
             case card_stat::max_hp: totals.gear.values[int(gear_stat::max_hp)] += value; break;
             case card_stat::block: totals.gear.values[int(gear_stat::defence)] += value; break;
             case card_stat::knife: totals.gear.values[int(gear_stat::knife)] += value; break;
+            case card_stat::projectile: totals.projectiles = bn::min(totals.projectiles + value, max_extra_projectiles); break;
             case card_stat::embers: totals.gear.values[int(gear_stat::embers)] += value; break;
             default: break;
             }
@@ -616,7 +617,8 @@ bn::string<24> card_trait_text(card_trait trait)
     case card_stat::crit: line += "% critical"; break;
     case card_stat::max_hp: line += trait.value == 1 ? " heart" : " hearts"; break;
     case card_stat::block: line += "% dodge"; break;
-    case card_stat::knife: line += "% knife"; break;
+    case card_stat::knife: line += "% shot damage"; break;
+    case card_stat::projectile: line += trait.value == 1 ? " projectile" : " projectiles"; break;
     case card_stat::embers: line += "% Embers"; break;
     default: break;
     }

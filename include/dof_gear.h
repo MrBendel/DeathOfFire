@@ -36,7 +36,7 @@ namespace dof
         defence,        // % chance to shrug off a hit
         move,           // +% run speed
         dash_recharge,  // % faster dash recharge
-        knife,          // +% knife damage
+        knife,          // +% projectile damage
         embers,         // +% Embers picked up
         heal_kills,     // heal 1 every N kills (lower is better)
         count

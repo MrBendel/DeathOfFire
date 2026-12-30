@@ -35,7 +35,7 @@ namespace dof::menu
     // Frames of the shared sheets.
     enum key : int { key_a, key_b, key_l, key_r };
     enum badge : int { enhance_badge, awaken_badge, in_hand_badge };
-    constexpr int dim_stats = 10;       // card_ui_stats: a stat's icon, dimmed
+    constexpr int dim_stats = int(card_stat::count);       // card_ui_stats: a stat's icon, dimmed
 
     // The game font in other colours: dimmed for what can't be used, and one
     // per rarity to match the card faces.

@@ -20,6 +20,7 @@
     "art:enemies": "python scripts/build_enemy_preview.py",
     "art:throw": "python scripts/build_throw_art.py",
     "test:throw": "node scripts/tests/test_throw_rom.mjs",
+    "test:extra-shots": "node scripts/tests/test_extra_shots_rom.mjs",
     "test:combat": "node scripts/tests/test_combat_rom.mjs",
     "test:slash-tiers": "node scripts/tests/test_slash_tiers_rom.mjs",
     "test:enemies": "node scripts/tests/test_enemy_rom.mjs",

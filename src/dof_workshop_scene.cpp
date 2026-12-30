@@ -83,14 +83,14 @@ namespace
 
     // What the main stat is called, in card_stat order.
     constexpr const char* stat_names[] = { "Run speed", "Dash speed", "Dash length", "Recharge", "Damage",
-                                           "Critical", "Hearts", "Dodge", "Knife", "Embers" };
+                                           "Critical", "Hearts", "Dodge", "Shot damage", "Embers", "Projectiles" };
 
     // Symbols sheet frames.
     constexpr int gem_symbol = 0;
     constexpr int spark_symbol = 1;
     constexpr int arrow_symbol = 2;
 
-    constexpr int small_lock = 20;      // card_ui_stats: after the icons and their dimmed copies
+    constexpr int small_lock = dim_stats * 2;      // card_ui_stats: after the icons and their dimmed copies
 
     // Meter sheet frames: caps, then 0..8 px of mint, then 0..8 of lavender.
     constexpr int meter_segments = 12;
@@ -137,7 +137,7 @@ namespace
     {
         bn::string<8> text = "+";
         text += bn::to_string<4>(value);
-        if(stat != card_stat::max_hp)
+        if(stat != card_stat::max_hp && stat != card_stat::projectile)
         {
             text += "%";
         }

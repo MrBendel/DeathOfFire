@@ -70,6 +70,22 @@ Enhance taking **only copies of the same card** (same kind and rarity).
 - **Not yet:** Ascend, the other fusion recipes and families, the
   collection book, level caps by rarity.
 
+## Sure Throw, the projectile card
+
+- **Every level:** projectile damage, +25% at level 1 and +5% a level. It
+  covers the thrown weapon, Wren's arrows, Tor's flying axe, and four
+  power-ups: Phantom Knives, Cinder Bomb, Volt Boomerang and Ember Flock.
+- **Levels 5 and 9, once awakened:** +1 projectile each, whatever the rarity.
+  Two extra is the most (`max_extra_projectiles`).
+- **What an extra one is:** another thrown weapon, 12 degrees to the side and
+  without a chain; another arrow in each of Wren's volleys; another axe on
+  Tor's circle; one more orbiting knife, bomb and boomerang each. Ember Flock
+  gets the damage but no extra bird.
+- **Extras do half damage** (never below 1), so the first one isn't simply
+  double damage. Each can hit a foe the main one also hits.
+- Extra throws, bombs and boomerangs are skipped when sprites run low.
+- **Test:** `npm run test:extra-shots`.
+
 ## Decisions
 
 - **Rarity is fixed.** A card is born Common, Uncommon, Rare, Epic or
@@ -114,7 +130,7 @@ of today's ten basic cards, that card is named.
 | Bleed | lose health slowly; missing health adds attack | missing health also adds crit | bleeding stops at 1 HP | under 25% health, hits steal life |
 | Swiftness (Swift Feet) | +run speed | +dash distance | dashing leaves a fire trail | speed boost after each kill |
 | Dash (Quick Breath) | +dash charge | longer dash invulnerability | dashing through enemies hurts them | a double dash makes a shockwave |
-| Knife (Sure Throw) | +knife damage | knife pierces | knife bounces to a second enemy | knife returns twice |
+| Projectile (Sure Throw) | +projectile damage | +1 projectile (built: awakened at level 5) | +1 projectile (built: awakened at level 9) | knife returns twice |
 | Spin | +spin damage | spin pulls enemies in | spin leaves a ring of fire | spin charges the L special faster |
 | Fortune (Ember Sense) | +Embers | gem find | pickups fly to you | elites drop a card |
 

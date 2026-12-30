@@ -50,5 +50,21 @@ namespace dof
         int aim_target_error = 0;   // last aimed launch: screen degrees off the enemy
     };
     extern throw_probe_t throw_probe;
+
+    // Sure Throw's extra projectiles (scripts/tests/test_extra_shots_rom.mjs).
+    struct extra_probe_t
+    {
+        int throws = 0;
+        int arrows = 0;
+        int axes = 0;
+        int hits = 0;
+        int last_damage = 0;
+        int knives = 0;         // orbiting now, extras included
+        int peak_bombs = 0;
+        int peak_boomerangs = 0;
+        int bonus = 0;          // extra projectiles from the hand
+        int damage_pct = 0;     // projectile damage from the hand
+    };
+    extern extra_probe_t extra_probe;
 }
 #endif

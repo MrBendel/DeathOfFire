@@ -22,6 +22,7 @@ namespace dof
     constexpr int start_hand_slots = 3;
     constexpr int card_max_level = 12;
     constexpr int card_milestone_levels[2] = { 5, 9 };
+    constexpr int max_extra_projectiles = 2;
 
     enum class card_stat : uint8_t
     {
@@ -33,8 +34,9 @@ namespace dof
         crit,           // % critical chance
         max_hp,         // + max health (hearts, until the health bar)
         block,          // % chance to shrug off a hit
-        knife,          // +% knife damage
+        knife,          // +% projectile damage: thrown weapons, arrows, projectile power-ups
         embers,         // +% Embers
+        projectile,     // + projectiles, which do half damage
         count
     };
 
@@ -148,6 +150,7 @@ namespace dof
         gear_stats gear;     // the stats the run code already reads
         int dash_speed = 0;
         int dash_length = 0;
+        int projectiles = 0;     // extra ones, at most max_extra_projectiles
     };
 
     [[nodiscard]] card_totals hand_totals(const card_hand& hand);

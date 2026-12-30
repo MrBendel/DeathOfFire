@@ -116,7 +116,8 @@ namespace dof
         uint8_t dash_mark = 0;      // last dash that charged it
         uint8_t stun_timer = 0;     // frames enemy is shocked/stunned in place
         uint8_t slow_timer = 0;     // frames enemy is slowed by Spore Ring
-        uint16_t boom_pass = 0;     // last Volt Boomerang pass that hit this enemy
+        int boom_pass = 0;          // newest Volt Boomerang pass that hit this enemy
+        unsigned boom_hits = 0;     // bit n: pass boom_pass - n has hit it
         bool dead = false;          // death already handled
     };
 

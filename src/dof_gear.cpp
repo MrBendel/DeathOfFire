@@ -31,7 +31,7 @@ namespace
         { "block", 4, 8, true, armour },
         { "move speed", 3, 8, true, armour | ring },
         { "dash recharge", 5, 15, true, ring },
-        { "knife damage", 10, 30, true, charm },
+        { "shot damage", 10, 30, true, charm },
         { "Embers found", 5, 15, true, charm | ring },
         { "kills", 15, 25, false, weapon | armour | ring },   // "Heal 1 per 20 kills"
     };

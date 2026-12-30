@@ -82,7 +82,7 @@ These follow `docs/ART_SPEC.md`:
 | 5 | Keen Eye | critical chance | eye | eye, crosshair |
 | 6 | Thick Hide | more max health | heart | heart, hide |
 | 7 | Iron Skin | chance to shrug off a hit | shield | shield, iron plate |
-| 8 | Sure Throw | knife damage | knife | throwing knife |
+| 8 | Sure Throw | projectile damage | knife | throwing knife |
 | 9 | Ember Sense | more Embers | flame | ember, glowing eye |
 
 More kinds are coming: power-up cards that unlock moves, and the Ultra-rare

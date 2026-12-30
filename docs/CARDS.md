@@ -209,7 +209,7 @@ Numbers are per tier: Common / Uncommon / Rare / Epic.
 | **Keen Eye** | +3 / 6 / 10 / 15% critical chance | **Executioner** | crits always land on enemies under a third of their health |
 | **Thick Hide** | +10 / 20 / 30 / 40% max health | **Heartwood** | heal a little when you clear a room |
 | **Iron Skin** | 4 / 8 / 12 / 16% chance to shrug off a hit | **Bulwark** | the first hit in each room is always blocked |
-| **Sure Throw** | +1 / 1 / 2 / 2 knife damage | **Twin Knives** | the knife throws a second blade |
+| **Sure Throw** | projectile damage (built, see CARD_PROGRESSION.md) | **Twin Knives** | extra projectiles, now at levels 5 and 9 |
 | **Ember Sense** | +5 / 10 / 15 / 25% Embers | **Ember Magnet** | Embers fly to you from across the room |
 
 ### Power-up cards (Rare to Epic)

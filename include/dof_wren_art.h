@@ -8,7 +8,7 @@ namespace dof::wren_art
     constexpr int jump[]={0,0,1,3,5,7,8,8,8,7,5,3,1,0,0,0};
     constexpr int single_fx_ticks[]={1,1,2,1,1,1};
     constexpr int fan_fx_ticks[]={1,2,3,2,2,1};
-    constexpr int arrow_capacity=12;
+    constexpr int arrow_capacity=16;
     constexpr int duration(bool fan) { return fan ? 16 : 12; }
     constexpr int release(bool fan) { return fan ? 8 : 7; }
     struct probe_t

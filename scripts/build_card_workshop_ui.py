@@ -16,7 +16,8 @@ stretching a panel's rounded rim:
   card_bladesong   16x16  Bladesong's icon: Codex's blade-and-eye composite
   card_ui_stats    16x16  placeholder stat icons in card_stat order (run
                           speed, dash speed, dash length, recharge, damage,
-                          critical, hearts, dodge, knife, Embers), the same
+                          critical, hearts, dodge, projectile damage, Embers,
+                          extra projectile), the same
                           dimmed for locked attributes, then a small lock.
                           Placeholders until Codex draws the real ones.
   card_ui_bubble   64x32  the pop-up: left end, middle (repeats), right end
@@ -284,8 +285,15 @@ def stat_icons():
         d.polygon([(8, 1), (13, 8), (12, 13), (8, 15), (4, 13), (3, 8), (6, 6)], fill=15)
         d.polygon([(8, 7), (10, 11), (8, 14), (6, 11)], fill=8)
 
+    def projectile(d):       # two shots side by side, and a plus
+        for x, y in ((0, 0), (5, 4)):
+            d.polygon([(4 + x, 7 + y), (9 + x, 2 + y), (10 + x, 3 + y), (5 + x, 8 + y)], fill=8)
+            d.line((2 + x, 9 + y, 4 + x, 7 + y), fill=15, width=2)
+        d.line((13, 0, 13, 4), fill=14)
+        d.line((11, 2, 15, 2), fill=14)
+
     icons = [icon(f) for f in (run_speed, dash_speed, dash_length, recharge, damage,
-                               critical, hearts, dodge, knife, embers)]
+                               critical, hearts, dodge, knife, embers, projectile)]
     # Dimmed copies for locked attributes: every colour steps down to grey-blue.
     dim = {8: 6, 7: 5, 6: 4, 15: 6, 14: 5, 13: 5, 12: 4, 11: 5, 10: 4, 9: 3}
     dimmed = []
