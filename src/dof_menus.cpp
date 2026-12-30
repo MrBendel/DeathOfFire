@@ -395,13 +395,16 @@ scene title_scene(save_data& save)
         braziers.clear();
         residents.clear();
 
-        // Populate rescued Camp residents (or preview full growth via R-key camp tiers!)
-        has_vesper = ((save.rescued_mask & rescue_sage) != 0) || (t >= 1);
-        has_bram   = ((save.rescued_mask & rescue_smith) != 0) || (t >= 1);
-        has_pip    = ((save.rescued_mask & rescue_shop) != 0) || (t >= 2);
-        has_kael   = ((save.rescued_mask & rescue_ash) != 0) || (t >= 3);
+        // Granular visual level (1..10) — every Camp Level visibly expands the clearing!
+        int lv = bn::max(camp_rank(save), t == 0 ? 1 : t == 1 ? 2 : t == 2 ? 5 : 10);
 
-        // 0. Bram's Card Forge (Anvil -> Bespoke Forge Hall + Coal Furnace -> Brazier & Barrel)
+        // Populate rescued Camp residents (or unlock progressively as Camp levels up!)
+        has_vesper = ((save.rescued_mask & rescue_sage) != 0)  || (lv >= 2);
+        has_bram   = ((save.rescued_mask & rescue_smith) != 0) || (lv >= 3);
+        has_pip    = ((save.rescued_mask & rescue_shop) != 0)  || (lv >= 5);
+        has_kael   = ((save.rescued_mask & rescue_ash) != 0)   || (lv >= 7);
+
+        // 0. Bram's Card Forge (Lv3 Anvil -> Lv4 Forge Hall + Furnace -> Lv8 Barrel -> Lv9 Brazier)
         {
             const plot_geom& pg = camp_plots[quarter_plot(save, 0)];
             bram_w    = camp_screen_to_world(pg.npc_x, pg.npc_y);
@@ -412,20 +415,23 @@ scene title_scene(save_data& save)
             {
                 add_resident(bram_w, 0, false);
                 add_station_prop(anvil_w, 0);
-                if(t >= 2)
+                if(lv >= 4)
                 {
                     add_building(tent_w, 0);
                     add_station_prop(furnace_w, 1);
                 }
-                if(t >= 3)
+                if(lv >= 8)
                 {
                     add_barrel(camp_screen_to_world(pg.brl_x, pg.brl_y));
+                }
+                if(lv >= 9)
+                {
                     add_brazier(camp_screen_to_world(pg.brz_x, pg.brz_y));
                 }
             }
         }
 
-        // 1. Pip's Gem Bazaar (Gem Stall -> Bespoke Bazaar Booth -> Brazier & Barrel)
+        // 1. Pip's Gem Bazaar (Lv5 Stall + Bazaar Booth -> Lv8 Barrel -> Lv9 Brazier)
         {
             const plot_geom& pg = camp_plots[quarter_plot(save, 1)];
             pip_w   = camp_screen_to_world(pg.npc_x, pg.npc_y);
@@ -434,19 +440,22 @@ scene title_scene(save_data& save)
             {
                 add_resident(pip_w, 2, false);
                 add_station_prop(stall_w, 2);
-                if(t >= 2)
+                if(lv >= 5)
                 {
                     add_building(camp_screen_to_world(pg.bld_x, pg.bld_y), 1);
                 }
-                if(t >= 3)
+                if(lv >= 8)
                 {
                     add_barrel(camp_screen_to_world(pg.brl_x, pg.brl_y));
+                }
+                if(lv >= 9)
+                {
                     add_brazier(camp_screen_to_world(pg.brz_x, pg.brz_y));
                 }
             }
         }
 
-        // 2. Vesper's Ember Sanctum (Runestone -> Bespoke Arcane Sanctum -> Sacred Brazier)
+        // 2. Vesper's Ember Sanctum (Lv2 Runestone -> Lv6 Arcane Sanctum -> Lv9 Sacred Brazier)
         {
             const plot_geom& pg = camp_plots[quarter_plot(save, 2)];
             vesper_w = camp_screen_to_world(pg.npc_x, pg.npc_y);
@@ -455,33 +464,31 @@ scene title_scene(save_data& save)
             {
                 add_resident(vesper_w, 4, false);
                 add_station_prop(rune_w, 3);
-                if(t >= 2)
+                if(lv >= 6)
                 {
                     add_building(camp_screen_to_world(pg.bld_x, pg.bld_y), 2);
                 }
-                if(t >= 3)
+                if(lv >= 9)
                 {
                     add_brazier(camp_screen_to_world(pg.brz_x, pg.brz_y));
                 }
             }
         }
 
-        // 3. Warrior's Sparring Lodge (Weapon Rack -> Bespoke Warrior Lodge + Dummy -> Watch Brazier)
-        // Meanwhile, the inactive playable warrior lounges on a seat right around the Campfire!
+        // 3. Warrior's Sparring Lodge (Lv7 Lodge + Weapon Rack + Dummy -> Lv9 Watch Brazier)
         {
             const plot_geom& pg = camp_plots[quarter_plot(save, 3)];
             rack_w  = camp_screen_to_world(pg.p1_x,  pg.p1_y);
             dummy_w = camp_screen_to_world(pg.p2_x,  pg.p2_y);
-            // Seat the inactive warrior on the east oak stump (Lv2+) or west log (Lv1) facing the fire
             if(has_kael)
             {
                 add_station_prop(rack_w, 4);
-                if(t >= 2)
+                if(lv >= 7)
                 {
                     add_building(camp_screen_to_world(pg.bld_x, pg.bld_y), 3);
                     add_station_prop(dummy_w, 5);
                 }
-                if(t >= 3)
+                if(lv >= 9)
                 {
                     add_brazier(camp_screen_to_world(pg.brz_x, pg.brz_y));
                 }
@@ -489,25 +496,19 @@ scene title_scene(save_data& save)
         }
 
         // Growing campfire seating circle around (0, 14) — south approach stays open!
-        add_seat(-30, 12, 0);               // Lv 1: lone mossy log seat
-        if(t >= 1)
+        add_seat(-30, 12, 0);               // Lv 1: mossy log seat
+        if(lv >= 2) add_seat( 28, 10, 1);   // Lv 2: carved oak stump stool
+        if(lv >= 3) add_seat(-22, -4, 1);   // Lv 3: 2nd oak stump stool
+        if(lv >= 4) add_seat( 22, -4, 2);   // Lv 4: crimson-cushioned camp stool
+        if(lv >= 6) add_seat( 30, 26, 2);   // Lv 6: 2nd crimson stool
+        if(lv >= 8)
         {
-            add_seat( 28, 10, 1);           // Lv 2: pair of carved oak stump stools
-            add_seat(-22, -4, 1);
-        }
-        if(t >= 2)
-        {
-            add_seat( 22, -4, 2);           // Lv 3: crimson-cushioned camp stools
-            add_seat( 30, 26, 2);
-        }
-        if(t >= 3)
-        {
-            add_seat(  0, -10, 3);          // Lv 4: crafted timber hearth bench + final stool
+            add_seat(  0, -10, 3);          // Lv 8: crafted timber hearth bench + 7th seat
             add_seat(-30,  26, 2, true);
         }
 
-        // North Expedition Gate twin braziers at max Camp HQ level
-        if(t >= 3)
+        // Lv 10: Grand Hearth twin North Expedition Gate braziers
+        if(lv >= 10)
         {
             add_brazier(braz_l);
             add_brazier(braz_r);
@@ -752,7 +753,9 @@ scene title_scene(save_data& save)
         bn::core::update();
         hud.set_item(bn::regular_bg_items::menu_camp_open_bg);
 
-        menu::hand_cursor cursor(-108, -21, 0);
+        bn::optional<menu::hand_cursor> cursor_opt;
+        cursor_opt.emplace(-108, -21, 0);
+        menu::hand_cursor& cursor = *cursor_opt;
         auto open_hero_stats = [&]()
         {
             lines.clear();
@@ -1078,6 +1081,7 @@ scene title_scene(save_data& save)
 
         int sel = 0;
         bool enter_edit = false;
+        int stoked_rank = 0;
         bool dirty = true;
         while(true)
         {
@@ -1265,8 +1269,8 @@ scene title_scene(save_data& save)
                     save.camp_xp = bn::max(save.camp_xp, camp_xp_for_rank(rank + 1));
                     store_save(save);
                     tier = camp_tier(save);
-                    bn::sound_items::sfx_ember.play(0.8);
-                    dirty = true;
+                    stoked_rank = camp_rank(save);
+                    break;
                 }
                 else
                 {
@@ -1278,13 +1282,201 @@ scene title_scene(save_data& save)
                 break;
             }
         }
-        bn::sound_items::sfx_select.play(0.5);
+        if(stoked_rank == 0)
+        {
+            bn::sound_items::sfx_select.play(0.5);
+        }
         lines.clear();
         help.clear();
         bn::core::update();
         hud.set_item(bn::regular_bg_items::menu_camp_bg);
-        rebuild_camp_tier(tier);
-        draw_header();
+
+        if(stoked_rank > 0)
+        {
+            // Destroy menu cursor cleanly before the cinematic Stoke celebration
+            cursor_opt.reset();
+            draw_header();
+
+            bn::fixed_point src = project(motor.pos(), 14);
+            bn::fixed_point dst = project(fire_w, 12);
+
+            // Act 1: 7 glowing embers arc gracefully from the hero into the campfire!
+            struct toss_ember
+            {
+                bn::sprite_ptr spr;
+                int start_t;
+                int dur;
+                bn::fixed peak_h;
+                bn::fixed drift_x;
+                bool landed;
+            };
+            bn::vector<toss_ember, 7> orbs;
+            for(int k = 0; k < 7; ++k)
+            {
+                if(auto s = bn::sprite_items::ember.create_sprite_optional(src))
+                {
+                    s->set_camera(camera);
+                    s->set_z_order(-500);
+                    s->set_visible(false);
+                    orbs.push_back(toss_ember{
+                        bn::move(*s),
+                        k * 3,
+                        18 + (k % 2) * 3,
+                        bn::fixed(24 + (k % 3) * 7),
+                        bn::fixed((k - 3) * 3),
+                        false
+                    });
+                }
+            }
+
+            bn::fixed cam_x = camera.x();
+            bn::fixed cam_y = camera.y();
+            for(int t = 0; t < 40; ++t)
+            {
+                cam_x += (bn::fixed(0) - cam_x) / 8;
+                cam_y += (bn::fixed(8) - cam_y) / 8;
+                camera.set_position(cam_x.round_integer(), cam_y.round_integer());
+
+                for(int k = 0; k < orbs.size(); ++k)
+                {
+                    toss_ember& o = orbs[k];
+                    int age = t - o.start_t;
+                    if(age == 0)
+                    {
+                        o.spr.set_visible(true);
+                        bn::sound_items::sfx_ember.play_optional(0.45, bn::fixed(0.85) + bn::fixed(k) * bn::fixed(0.08), 0);
+                    }
+                    if(age >= 0 && age <= o.dur)
+                    {
+                        bn::fixed u = bn::fixed(age) / o.dur;
+                        bn::fixed arc = bn::fixed(4) * u * (bn::fixed(1) - u) * o.peak_h;
+                        bn::fixed ox = src.x() + (dst.x() - src.x()) * u + o.drift_x * (bn::fixed(1) - u);
+                        bn::fixed oy = src.y() + (dst.y() - src.y()) * u - arc;
+                        o.spr.set_position(ox, oy);
+                    }
+                    else if(age > o.dur && ! o.landed)
+                    {
+                        o.landed = true;
+                        o.spr.set_visible(false);
+                    }
+                }
+                animate_camp(++frame);
+                bn::core::update();
+            }
+            orbs.clear();
+
+            // Act 2: Campfire blaze surge + radial 8-spark ring + golden flash as new structures materialize!
+            bn::sound_items::sfx_boom.play_optional(0.55);
+            bn::sound_items::sfx_ember.play_optional(0.95, 1.25, 0);
+            struct burst_spark
+            {
+                bn::sprite_ptr spr;
+                bn::fixed vx, vy;
+                bn::fixed x, y;
+            };
+            static constexpr int bvx[8] = {  14,  10,   0, -10, -14, -10,   0,  10 };
+            static constexpr int bvy[8] = {   0,  -9, -13,  -9,   0,   7,  10,   7 };
+            bn::vector<burst_spark, 8> burst;
+            for(int k = 0; k < 8; ++k)
+            {
+                if(auto s = bn::sprite_items::ember.create_sprite_optional(dst))
+                {
+                    s->set_camera(camera);
+                    s->set_z_order(-600);
+                    burst.push_back(burst_spark{
+                        bn::move(*s),
+                        bn::fixed(bvx[k]) / 8,
+                        bn::fixed(bvy[k]) / 8 - bn::fixed(0.35),
+                        dst.x(),
+                        dst.y()
+                    });
+                }
+            }
+
+            bool rebuilt = false;
+            for(int t = 0; t < 32; ++t)
+            {
+                // Subtle rumble + double-speed fire animation
+                int shk = (t < 18) ? ((t % 2 == 0) ? 2 : -2) : 0;
+                camera.set_position(cam_x.round_integer() + shk, cam_y.round_integer() + (shk / 2));
+
+                bn::fixed flash = (t <= 12) ? (bn::fixed(t) / 14) : (bn::fixed(32 - t) / 24);
+                flash = bn::clamp(flash, bn::fixed(0), bn::fixed(0.85));
+                bn::bg_palettes::set_fade(bn::colors::yellow, flash * bn::fixed(0.7));
+                bn::sprite_palettes::set_fade(bn::colors::white, flash * bn::fixed(0.65));
+
+                if(t == 12 && ! rebuilt)
+                {
+                    rebuilt = true;
+                    rebuild_camp_tier(tier);
+                }
+
+                for(burst_spark& b : burst)
+                {
+                    b.x += b.vx;
+                    b.y += b.vy;
+                    b.vy -= bn::fixed(0.03);
+                    b.spr.set_position(b.x, b.y);
+                }
+
+                animate_camp(frame += 3);
+                bn::core::update();
+            }
+            bn::bg_palettes::set_fade(bn::colors::yellow, 0);
+            bn::sprite_palettes::set_fade(bn::colors::white, 0);
+            camera.set_position(cam_x.round_integer(), cam_y.round_integer());
+            burst.clear();
+
+            // Act 3: Golden celebration banner announcing the new Camp Level & unlocks!
+            static constexpr const char* lv_unlock_msg[max_camp_rank] = {
+                "Campfire Kindled!",
+                "Vesper & Runestone Join!",
+                "Bram & Forge Anvil Join!",
+                "Forge Hall & Furnace Built!",
+                "Pip & Gem Bazaar Arrive!",
+                "Arcane Sanctum Built!",
+                "Warrior Lodge Built!",
+                "Hearth Bench & Full Ring!",
+                "Quarter Braziers Lit!",
+                "Grand Hearth Blazes!",
+            };
+            bn::vector<bn::sprite_ptr, 44> banner;
+            text.set_center_alignment();
+            text.set_bg_priority(0);
+            menu::color_text(text, fonts.tiers[card_tier_count - 1]);
+            bn::string<24> hdr_lv("CAMP LEVEL ");
+            hdr_lv += bn::to_string<4>(stoked_rank);
+            hdr_lv += "!";
+            (void) text.generate_optional(0, -34, hdr_lv, banner);
+            menu::plain_text(text);
+            (void) text.generate_optional(0, -20, lv_unlock_msg[bn::clamp(stoked_rank - 1, 0, max_camp_rank - 1)], banner);
+
+            bn::string<32> perks("+");
+            perks += bn::to_string<4>(camp_hp_bonus(save));
+            perks += " HP  +";
+            perks += bn::to_string<4>(camp_xp_pct(save));
+            perks += "% XP & Embers";
+            menu::color_text(text, fonts.tiers[card_tier_count - 1]);
+            (void) text.generate_optional(0, -7, perks, banner);
+
+            for(int t = 0; t < 85; ++t)
+            {
+                animate_camp(++frame);
+                bn::core::update();
+                if(t > 24 && (bn::keypad::a_pressed() || bn::keypad::b_pressed()))
+                {
+                    break;
+                }
+            }
+            banner.clear();
+            menu::plain_text(text);
+            draw_header();
+        }
+        else
+        {
+            rebuild_camp_tier(tier);
+            draw_header();
+        }
         return enter_edit;
     };
 
