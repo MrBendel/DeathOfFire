@@ -2,7 +2,8 @@
 """Native-resolution arcade combat feedback sketch using existing game assets."""
 import math,json
 from functools import lru_cache
-from PIL import Image,ImageDraw,ImageFont,ImageFilter,ImageOps
+from PIL import Image,ImageDraw
+from display_font import streak_label, STREAK_BANDS, STREAK_EDGE, STREAK_SHADOW
 from hero_art_pipeline import ROOT
 from build_throw_art import rgba
 import build_combo_preview as combo
@@ -10,11 +11,6 @@ import build_combo_preview as combo
 OUT=ROOT/'build/feedback-art'
 LOOP=280
 IVORY=(240,232,208);GOLD=(248,200,88);CYAN=(96,208,216);INK=(24,20,32)
-# Exact sampled colors from the visible Brook Trail crop: pale stone through
-# stone shade, with the deepest foliage shade defining the silhouette.
-STREAK_BANDS=[(226,218,188),(196,188,156),(174,173,145),(162,154,126)]
-STREAK_EDGE=(27,40,32)
-STREAK_SHADOW=(85,68,45)
 FONT={
 '0':[14,17,19,21,25,17,14],'1':[4,12,4,4,4,4,14],'2':[14,17,1,2,4,8,31],
 '3':[30,1,1,14,1,1,30],'4':[2,6,10,18,31,2,2],'5':[31,16,16,30,1,1,30],
@@ -123,31 +119,6 @@ def spin_body():
 @lru_cache(maxsize=1)
 def asset_fx():
     with Image.open(ROOT/'build/attack-art/slash_swipe_candidate.bmp')as im:return rgba(im)
-
-@lru_cache(maxsize=32)
-def streak_label(value):
-    # Render shaped italic serif glyphs, then resolve to a small sprite palette.
-    # The supersampled source preserves curved bowls and tapered strokes.
-    font=ImageFont.truetype('C:/Windows/Fonts/timesbi.ttf',84)
-    bounds=font.getbbox(value)
-    mask=Image.new('L',(bounds[2]-bounds[0]+16,bounds[3]-bounds[1]+8))
-    ImageDraw.Draw(mask).text((8-bounds[0],4-bounds[1]),value,font=font,fill=255)
-    mask=mask.resize((round(mask.width/4),round(mask.height/4)),Image.Resampling.LANCZOS)
-    mask=mask.point(lambda p:255 if p>=100 else 0)
-    box=mask.getbbox();mask=mask.crop(box)
-    mask=ImageOps.expand(mask,border=2)
-    outline=mask.filter(ImageFilter.MaxFilter(3))
-    tile=Image.new('RGBA',mask.size)
-    tile.paste(STREAK_SHADOW+(255,),(0,1),outline)
-    tile.paste(STREAK_EDGE+(255,),(0,0),outline)
-    bands=STREAK_BANDS
-    fill=Image.new('RGBA',mask.size)
-    draw=ImageDraw.Draw(fill)
-    for y in range(mask.height):
-        draw.line((0,y,mask.width,y),fill=bands[min(3,y*4//mask.height)]+(255,))
-    tile.paste(fill,(0,0),mask)
-    return tile
-
 
 def hud(board,tick):
     heart=asset('heart')

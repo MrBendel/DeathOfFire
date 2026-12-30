@@ -11,6 +11,8 @@
     "run": "node harness/cli.mjs run",
     "vars": "node harness/cli.mjs vars",
     "art:study": "python scripts/study_character_art.py",
+    "art:font": "python scripts/build_game_font.py --install",
+    "test:font": "python scripts/build_game_font.py --check && python scripts/build_streak_art.py --check",
     "art:hero": "python scripts/hero_art_pipeline.py docs/art/hero-se.json",
     "art:hero:cyan": "python scripts/hero_art_pipeline.py docs/art/hero-se-cyan.json --out build/hero-art-cyan",
     "art:preview": "node scripts/serve_art.mjs",
