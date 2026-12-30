@@ -540,6 +540,10 @@ scene workshop_scene(save_data& save)
                 line += ", have ";
                 line += bn::to_string<6>(card_gems());
             }
+            else if(c_tier < 2)
+            {
+                line = "Awaken: needs Camp Lv 4";     // camp_tier() 2
+            }
             else
             {
                 line = "Awaken for ";
@@ -959,8 +963,7 @@ scene workshop_scene(save_data& save)
                     int next = card_next_milestone(card());
                     if(c_tier < 2 && attributes[chip_at].locked && attributes[chip_at].source == next)
                     {
-                        note = "Stoke Fire: Camp Lv 3!";
-                        bn::sound_items::sfx_hurt.play(0.3);
+                        bn::sound_items::sfx_hurt.play(0.3);     // the help bar says why
                     }
                     else if(attributes[chip_at].locked && attributes[chip_at].source == next && awaken_card(card()))
                     {
