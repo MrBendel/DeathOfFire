@@ -3730,13 +3730,21 @@ namespace
                 knight_sprite=streamed.create_sprite_optional(project(p));
                 if(!knight_sprite) { ++knight_probe.spawn_skipped; return; }
             }
+            // Room in total isn't always room in one piece, so ask instead of
+            // stopping the game: one fewer foe here too. Bosses must come.
+            bn::optional<bn::sprite_ptr> body = knight_sprite ? bn::move(knight_sprite) :
+                    is_boss(kind) ? bn::optional<bn::sprite_ptr>(item.create_sprite(project(p))) :
+                    item.create_sprite_optional(project(p));
+            if(! body) return;
+            bn::optional<bn::sprite_ptr> shadow = bn::sprite_items::shadow.create_sprite_optional(project(p));
+            if(! shadow) return;
             int base_hp = kind == enemy_kind::imp || kind == enemy_kind::glob || kind == enemy_kind::bramble ? small_foe_hp :
                           kind == enemy_kind::brood_glob ? 42 :
                           kind == enemy_kind::mauler ? 34 : kind == enemy_kind::hurler || kind == enemy_kind::sir_scrape ? 26 : 12;
             int hp = is_boss(kind) ? boss_hp() : scaled_hp(base_hp);
             if(! is_boss(kind)) ++pressure_probe.room_enemies;
             if(base_hp == small_foe_hp) pressure_probe.fodder_hp = hp;
-            _enemies.push_back(enemy{ kind, knight_sprite ? bn::move(*knight_sprite) : item.create_sprite(project(p)), bn::sprite_items::shadow.create_sprite(project(p)),
+            _enemies.push_back(enemy{ kind, bn::move(*body), bn::move(*shadow),
                                       p, bn::fixed_point(), hp, hp });
             enemy& e = _enemies.back();
             e.generation = ++_enemy_generation;
