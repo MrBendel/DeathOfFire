@@ -27,6 +27,15 @@
 #include "bn_regular_bg_items_menu_hearth_bg.h"
 #include "bn_regular_bg_items_menu_hero_stats_bg.h"
 #include "bn_regular_bg_items_menu_stat_popup_bg.h"
+#include "bn_regular_bg_items_menu_dialog_bg.h"
+#include "bn_sprite_items_portrait_sky_64.h"
+#include "bn_sprite_items_portrait_sai_64.h"
+#include "bn_sprite_items_portrait_rose_64.h"
+#include "bn_sprite_items_portrait_wren_64.h"
+#include "bn_sprite_items_portrait_tor_64.h"
+#include "bn_sprite_items_portrait_bram_64.h"
+#include "bn_sprite_items_portrait_pip_64.h"
+#include "bn_sprite_items_portrait_vesper_64.h"
 #include "bn_sprite_items_card_ui_pills.h"
 #include "bn_sprite_items_card_ui_stats.h"
 #include "bn_sprite_items_menu_ui_pip.h"
@@ -619,6 +628,253 @@ scene title_scene(save_data& save)
             else if(id==4) camp_roster_probe.wren_frame=pose;
             else camp_roster_probe.frames[id] = pose;
         }
+    };
+
+    // ------------------------------------------------------------ dialog
+    // Portrait dialog box: 64x64 character portrait in a gilded frame, gold
+    // name plate, word-wrapped typewriter text. A finishes / advances a page,
+    // B skips the rest of the conversation.
+    struct talk_page
+    {
+        const bn::sprite_item* portrait;
+        const char* name;
+        const char* text;
+    };
+
+    auto talk = [&](const talk_page* pages, int count, int& frame)
+    {
+        prompt.clear();
+        bn::core::update();
+        hud.set_item(bn::regular_bg_items::menu_dialog_bg);
+
+        constexpr int text_x = -38;
+        constexpr int name_y = 24;
+        constexpr int line_y0 = 39;
+        constexpr int line_gap = 13;
+        constexpr int wrap_w = 146;
+        constexpr int max_lines = 3;
+
+        bn::optional<bn::sprite_ptr> portrait;
+        bn::vector<bn::sprite_ptr, 12> name_spr;
+        bn::vector<bn::sprite_ptr, 30> done_spr;    // finished lines of the page
+        bn::vector<bn::sprite_ptr, 10> live_spr;    // the line being typed
+        bn::optional<bn::sprite_ptr> next_mark;
+        const bn::sprite_item* shown_portrait = nullptr;
+
+        for(int p = 0; p < count; ++p)
+        {
+            const talk_page& page = pages[p];
+
+            // Portrait + name plate (only rebuilt when the speaker changes)
+            if(page.portrait != shown_portrait)
+            {
+                portrait.reset();
+                bn::core::update();
+                shown_portrait = page.portrait;
+                portrait = page.portrait->create_sprite_optional(-79, 43, 0);
+                if(portrait)
+                {
+                    portrait->set_bg_priority(0);
+                }
+                name_spr.clear();
+                text.set_left_alignment();
+                menu::color_text(text, fonts.tiers[card_tier_count - 1]);
+                (void) text.generate_optional(text_x, name_y, page.name, name_spr);
+            }
+
+            // Word-wrap the page into at most 3 lines that fit the panel
+            menu::plain_text(text);
+            bn::string<48> wrapped[max_lines];
+            int line_count = 0;
+            {
+                bn::string<48> cur;
+                const char* s = page.text;
+                while(*s && line_count < max_lines)
+                {
+                    bn::string<24> word;
+                    while(*s == ' ') ++s;
+                    while(*s && *s != ' ' && word.size() < 23) word.push_back(*s++);
+                    if(word.empty()) break;
+                    bn::string<48> trial = cur;
+                    if(! trial.empty()) trial.push_back(' ');
+                    trial.append(word);
+                    if(text.width(trial) > wrap_w && ! cur.empty())
+                    {
+                        wrapped[line_count++] = cur;
+                        cur = word;
+                    }
+                    else
+                    {
+                        cur = trial;
+                    }
+                }
+                if(! cur.empty() && line_count < max_lines) wrapped[line_count++] = cur;
+            }
+
+            // Typewriter reveal: 1 char every 2 frames, A completes the page
+            done_spr.clear();
+            live_spr.clear();
+            next_mark.reset();
+            int line = 0;
+            int chars = 0;
+            int tick = 0;
+            bool typing = true;
+            bool skip_all = false;
+            while(true)
+            {
+                if(typing)
+                {
+                    bool finish = bn::keypad::a_pressed() && tick > 2;
+                    if(finish)
+                    {
+                        live_spr.clear();
+                        for(int l = line; l < line_count; ++l)
+                        {
+                            (void) text.generate_optional(text_x, line_y0 + l * line_gap, wrapped[l], done_spr);
+                        }
+                        typing = false;
+                    }
+                    else if(tick % 2 == 0)
+                    {
+                        ++chars;
+                        if(chars > wrapped[line].size())
+                        {
+                            // line complete: bank it and start the next one
+                            live_spr.clear();
+                            (void) text.generate_optional(text_x, line_y0 + line * line_gap, wrapped[line], done_spr);
+                            ++line;
+                            chars = 0;
+                            if(line >= line_count) typing = false;
+                        }
+                        else
+                        {
+                            live_spr.clear();
+                            bn::string_view part(wrapped[line].data(), chars);
+                            (void) text.generate_optional(text_x, line_y0 + line * line_gap, part, live_spr);
+                            if(chars % 3 == 1 && wrapped[line][chars - 1] != ' ')
+                            {
+                                bn::sound_items::sfx_select.play_optional(0.12, bn::fixed(1.3) + bn::fixed(chars % 4) / 10, 0);
+                            }
+                        }
+                    }
+                    if(! typing)
+                    {
+                        next_mark = bn::sprite_items::card_ui_keys.create_sprite_optional(104, 66, menu::key_a);
+                        if(next_mark) next_mark->set_bg_priority(0);
+                    }
+                }
+                else
+                {
+                    if(next_mark) next_mark->set_y(66 - ((frame / 16) % 2));
+                    if(bn::keypad::a_pressed())
+                    {
+                        bn::sound_items::sfx_select.play(0.3);
+                        break;
+                    }
+                }
+                if(bn::keypad::b_pressed() && tick > 2)
+                {
+                    skip_all = true;
+                    break;
+                }
+                ++tick;
+                animate_camp(++frame);
+                bn::core::update();
+            }
+            if(skip_all)
+            {
+                bn::sound_items::sfx_select.play(0.3);
+                break;
+            }
+        }
+
+        portrait.reset();
+        name_spr.clear();
+        done_spr.clear();
+        live_spr.clear();
+        next_mark.reset();
+        menu::plain_text(text);
+        text.set_left_alignment();
+        bn::core::update();
+        hud.set_item(bn::regular_bg_items::menu_camp_bg);
+        draw_header();
+    };
+
+    // Met-at-camp flags live in the high bits of rescued_mask (low bits = rescued)
+    constexpr int met_vesper = 1 << 8;
+    constexpr int met_bram   = 1 << 9;
+    constexpr int met_pip    = 1 << 10;
+
+    const bn::sprite_item* hero_portraits[6] = {
+        &bn::sprite_items::portrait_sky_64, &bn::sprite_items::portrait_sky_64,
+        &bn::sprite_items::portrait_sai_64, &bn::sprite_items::portrait_rose_64,
+        &bn::sprite_items::portrait_wren_64, &bn::sprite_items::portrait_tor_64,
+    };
+    static constexpr const char* hero_names[6] = { "Sky", "Sky", "Sai", "Rose", "Wren", "Tor" };
+    static constexpr const char* hero_swap_lines[6][2] = {
+        { "My turn. The fire's still warm - let's not keep it waiting.",  "Alright. One more run, and this time we come home." },
+        { "My turn. The fire's still warm - let's not keep it waiting.",  "Alright. One more run, and this time we come home." },
+        { "Finally! My blades were getting bored. Point me at something!", "Quick in, quicker out. Try to keep up!" },
+        { "Steady breath, clean cut. I'm ready when you are.",              "The woods won't clear themselves. Let's go." },
+        { "I've marked the trail ahead. Stay behind my arrows.",            "Eyes up. I see everything out there." },
+        { "HA! About time! Me and the axe have been itching for this!",     "Let 'em come. Tor's got broad shoulders." },
+    };
+
+    auto talk_npc = [&](int who, int& frame)
+    {
+        // who: 0 = Bram, 1 = Pip, 2 = Vesper
+        const bn::sprite_item* pt = who == 0 ? &bn::sprite_items::portrait_bram_64 :
+                                    who == 1 ? &bn::sprite_items::portrait_pip_64 :
+                                               &bn::sprite_items::portrait_vesper_64;
+        const char* nm = who == 0 ? "Bram" : who == 1 ? "Pip" : "Vesper";
+        int met_bit = who == 0 ? met_bram : who == 1 ? met_pip : met_vesper;
+        bool first = (save.rescued_mask & met_bit) == 0;
+
+        if(first)
+        {
+            static constexpr const char* intro[3][3] = {
+                { "You pulled me out of that mess. Name's Bram - I mend things.",
+                  "Bring me the cards you find out there and I'll hammer 'em stronger.",
+                  "Spares, embers, a bit of patience. That's all it takes." },
+                { "Pip, purveyor of shiny things! Saved by a hero, how dashing.",
+                  "Embers for gems, gems for power. Fair trades, mostly.",
+                  "Stoke that fire higher and I'll bring out the good stock." },
+                { "Ah... the ember in you burns brighter than you know.",
+                  "I am Vesper. I can teach you to draw strength from it.",
+                  "Bring me embers and we shall kindle your skills together." },
+            };
+            talk_page pages[3] = {
+                { pt, nm, intro[who][0] }, { pt, nm, intro[who][1] }, { pt, nm, intro[who][2] },
+            };
+            talk(pages, 3, frame);
+            save.rescued_mask |= met_bit;
+            store_save(save);
+            return;
+        }
+
+        static constexpr const char* greet[3][4] = {
+            { "Forge is hot. What've you brought me?",
+              "Careful with that edge - it's sharper than it looks.",
+              "Every card's got more in it. You just have to strike it right.",
+              "Back in one piece? Good. Let's see your cards." },
+            { "Back again? My gems missed you. Well, your embers did.",
+              "Today's special: everything! Prices may vary.",
+              "Shiny, rare, possibly cursed. Take a look!",
+              "Ah, my favorite customer. Don't tell the others." },
+            { "Sit. Breathe. Let the fire speak to you.",
+              "Each ember you carry home is a lesson learned.",
+              "The flame grows with you. Shall we tend it?",
+              "Your spirit flickers... yet it endures." },
+        };
+        talk_page page = { pt, nm, greet[who][(save.runs + frame / 7) % 4] };
+        talk(&page, 1, frame);
+    };
+
+    auto talk_no_cards = [&](int& frame)
+    {
+        talk_page page = { &bn::sprite_items::portrait_bram_64, "Bram",
+                           "Nothing to work with yet. Find me some cards out there first!" };
+        talk(&page, 1, frame);
     };
 
     // Interactive Camp Layout Editor: glide camera across the 4 plots (NW/NE/SW/SE)
@@ -1930,6 +2186,9 @@ scene title_scene(save_data& save)
                 rebuild_heroes();
                 ++camp_roster_probe.switches;
                 bn::sound_items::sfx_select.play(0.6);
+                talk_page page = { hero_portraits[chosen], hero_names[chosen],
+                                   hero_swap_lines[chosen][camp_roster_probe.switches % 2] };
+                talk(&page, 1, frame);
                 hovered_station = -2;
             }
             if(station == 0)
@@ -1940,6 +2199,7 @@ scene title_scene(save_data& save)
             }
             if(station == 1)
             {
+                talk_npc(2, frame);
                 bn::sound_items::sfx_select.play(0.6);
                 fade_to_black();
                 return scene::hearth;
@@ -1963,15 +2223,19 @@ scene title_scene(save_data& save)
             {
                 if(cards().found_total > 0)
                 {
+                    talk_npc(0, frame);
                     bn::sound_items::sfx_select.play(0.6);
                     fade_to_black();
                     workshop_back = scene::title;
                     return scene::workshop;
                 }
-                bn::sound_items::sfx_hurt.play(0.35);
+                if((save.rescued_mask & met_bram) == 0) talk_npc(0, frame);
+                else talk_no_cards(frame);
+                hovered_station = -2;
             }
             if(station == 5)
             {
+                talk_npc(1, frame);
                 open_gem_shop(frame);
                 hovered_station = -2;
             }

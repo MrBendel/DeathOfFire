@@ -33,4 +33,6 @@ export function selectCampHero(emu,id) {
   assert.equal(readInts(emu,'camp_roster_probe',2)[1],id,'Approaching a seated hero offers that warrior');
   step(BTN.A);idle(15);
   assert.equal(readInts(emu,'camp_roster_probe',1)[0],id,'A transfers control');
+  // The chosen warrior says a line in a portrait dialog: B skips it.
+  step(BTN.B);idle(6);
 }
